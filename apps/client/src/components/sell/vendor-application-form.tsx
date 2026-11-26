@@ -9,6 +9,7 @@ import { newIdempotencyKey } from '@/lib/idempotency';
 import {
   EMPTY_APPLICATION_FORM,
   validateApplication,
+  withShopName,
   type ApplicationField,
   type ApplicationFormValues,
 } from '@/lib/vendor-application';
@@ -17,7 +18,8 @@ import { TextField } from '../common/text-field';
 import { KycFileField } from './kyc-file-field';
 
 /**
- * Seller application (`POST /v1/vendor-applications`): two KYC documents uploaded through
+ * Seller application (`POST /v1/vendor-applications`): the proposed shop name + URL slug (the slug
+ * is suggested from the name until the applicant edits it), two KYC documents uploaded through
  * presigned URLs, tax / national ID numbers and bank details, validated with the core schema.
  * `onSubmitted` fires after the API stored it (also when one was already pending, so the
  * parent re-reads the real status).
@@ -88,6 +90,31 @@ export function VendorApplicationForm({ onSubmitted }: { onSubmitted: () => void
     <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-5">
       <p className="text-body-s text-text-muted">{t('sell.kycNote')}</p>
       <div className="grid gap-5 sm:grid-cols-2">
+        <TextField
+          name="displayName"
+          label={t('sell.shopName')}
+          value={values.displayName}
+          error={errors.displayName}
+          maxLength={120}
+          autoComplete="organization"
+          onChange={(e) => {
+            const name = e.target.value;
+            setValues((prev) => withShopName(prev, name));
+            keyRef.current = null;
+          }}
+        />
+        <TextField
+          name="slug"
+          label={t('sell.shopSlug')}
+          value={values.slug}
+          error={errors.slug}
+          hint={t('sell.shopSlugHint')}
+          maxLength={160}
+          autoCapitalize="none"
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => set('slug', e.target.value)}
+        />
         <KycFileField
           label={t('sell.businessLicense')}
           error={errors.businessLicenseKey}

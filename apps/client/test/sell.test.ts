@@ -13,7 +13,9 @@ import {
   EMPTY_APPLICATION_FORM,
   applicationView,
   canApply,
+  suggestShopSlug,
   validateApplication,
+  withShopName,
 } from '../src/lib/vendor-application';
 
 const ULID = (n: number) => `01JD${String(n).padStart(22, '0')}`;
@@ -23,6 +25,8 @@ function application(n: number, overrides: Partial<VendorApplication> = {}): Ven
     id: ULID(n),
     applicantId: ULID(900),
     status: 'PENDING',
+    displayName: 'Gốm Bát Tràng',
+    slug: 'gom-bat-trang',
     businessLicenseKey: `kyc/${ULID(900)}/${ULID(n)}.pdf`,
     taxId: '0312345678',
     nationalIdNumber: '079123456789',
@@ -174,6 +178,8 @@ describe('applicationView', () => {
 describe('validateApplication', () => {
   const ok = {
     ...EMPTY_APPLICATION_FORM,
+    displayName: 'Gốm Bát Tràng',
+    slug: 'gom-bat-trang',
     businessLicenseKey: 'kyc/u/a.pdf',
     nationalIdKey: 'kyc/u/b.png',
     taxId: '0312345678',
@@ -206,11 +212,69 @@ describe('validateApplication', () => {
     });
   });
 
+  it('requires a shop name and a well-formed slug', () => {
+    expect(validateApplication({ ...ok, displayName: '   ', slug: '' })).toEqual({
+      ok: false,
+      errors: { displayName: 'form.required', slug: 'form.required' },
+    });
+    expect(validateApplication({ ...ok, slug: 'Gốm Bát Tràng' })).toEqual({
+      ok: false,
+      errors: { slug: 'form.invalid' },
+    });
+    expect(validateApplication({ ...ok, displayName: 'x'.repeat(121) })).toEqual({
+      ok: false,
+      errors: { displayName: 'form.tooLong' },
+    });
+  });
+
+  it('trims the shop name before sending', () => {
+    const result = validateApplication({ ...ok, displayName: '  Gốm Bát Tràng ' });
+    expect(result).toMatchObject({ ok: true, value: { displayName: 'Gốm Bát Tràng' } });
+  });
+
   it('refuses the same file used for both documents', () => {
     expect(validateApplication({ ...ok, nationalIdKey: ok.businessLicenseKey })).toEqual({
       ok: false,
       errors: { nationalIdKey: 'form.invalid' },
     });
+  });
+});
+
+describe('suggestShopSlug', () => {
+  it('strips Vietnamese diacritics (incl. đ), lowercases and hyphenates', () => {
+    expect(suggestShopSlug('Gốm Bát Tràng')).toBe('gom-bat-trang');
+    expect(suggestShopSlug('  Đồ Gỗ & Nội Thất 2026!  ')).toBe('do-go-noi-that-2026');
+  });
+
+  it('always yields a slug the core schema accepts, or an empty string', () => {
+    expect(suggestShopSlug('***')).toBe('');
+    const long = suggestShopSlug(`${'a'.repeat(159)} b c`);
+    expect(long).toBe(`${'a'.repeat(159)}`);
+    expect(long.length).toBeLessThanOrEqual(160);
+  });
+});
+
+describe('withShopName', () => {
+  it('suggests the slug while the applicant has not typed their own', () => {
+    const first = withShopName(EMPTY_APPLICATION_FORM, 'Gốm');
+    expect(first).toMatchObject({ displayName: 'Gốm', slug: 'gom' });
+    expect(withShopName(first, 'Gốm Bát Tràng').slug).toBe('gom-bat-trang');
+  });
+
+  it('keeps a slug the applicant edited, and follows again once it is cleared', () => {
+    const edited = { ...withShopName(EMPTY_APPLICATION_FORM, 'Gốm'), slug: 'my-shop' };
+    const renamed = withShopName(edited, 'Gốm Bát Tràng');
+    expect(renamed).toMatchObject({ displayName: 'Gốm Bát Tràng', slug: 'my-shop' });
+    expect(withShopName({ ...renamed, slug: '' }, 'Gốm Sứ').slug).toBe('gom-su');
+  });
+
+  it('changes nothing else in the form', () => {
+    const values = {
+      ...EMPTY_APPLICATION_FORM,
+      taxId: '0312345678',
+      businessLicenseKey: 'kyc/u/a.pdf',
+    };
+    expect(withShopName(values, 'A')).toEqual({ ...values, displayName: 'A', slug: 'a' });
   });
 });
 

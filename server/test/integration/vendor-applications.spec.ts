@@ -33,6 +33,8 @@ async function call(user: User, method: 'GET' | 'POST', url: string, payload?: u
 
 const kycKey = (userId: string) => `kyc/${userId}/${ulid()}.jpg`;
 const application = (userId: string) => ({
+  displayName: 'Proposed Shop',
+  slug: 'proposed-shop',
   businessLicenseKey: kycKey(userId),
   taxId: '0312345678',
   nationalIdNumber: '079123456789',
@@ -45,6 +47,8 @@ const application = (userId: string) => ({
 interface Row {
   id: string;
   status: string;
+  displayName?: string | null;
+  slug?: string | null;
   vendorId?: string | null;
   taxIdMasked?: string;
   bankAccountNumberMasked?: string;
@@ -71,6 +75,59 @@ describe('submit', () => {
     const body = me.json as { latest: Row; history: Row[] };
     expect(body.latest.id).toBe(created.id);
     expect(body.history).toHaveLength(1);
+  });
+
+  it('stores the proposed shop name + slug and returns them to the applicant and to staff', async () => {
+    const user = await makeUser(t.db);
+    const res = await call(user, 'POST', '/vendor-applications', {
+      ...application(user.id),
+      displayName: '  Gốm Bát Tràng  ',
+      slug: 'gom-bat-trang',
+    });
+    expect(res.status).toBe(201);
+    const proposal = { displayName: 'Gốm Bát Tràng', slug: 'gom-bat-trang' };
+    expect(asRow(res.json)).toMatchObject(proposal);
+    const row = await t.db.vendorApplication.findUniqueOrThrow({
+      where: { id: asRow(res.json).id },
+    });
+    expect(row).toMatchObject(proposal);
+
+    const me = (await call(user, 'GET', '/vendor-applications/me')).json as { latest: Row };
+    expect(me.latest).toMatchObject(proposal);
+    const reviewer = await staff();
+    const list = await call(reviewer, 'GET', '/platform/vendor-applications');
+    expect((list.json as { items: Row[] }).items[0]).toMatchObject(proposal);
+    const detail = await call(reviewer, 'GET', `/platform/vendor-applications/${row.id}`);
+    expect(asRow(detail.json)).toMatchObject(proposal);
+    // Only a proposal: no vendor exists until a reviewer approves.
+    expect(await t.db.vendor.count()).toBe(0);
+  });
+
+  it('requires a shop name and a valid slug', async () => {
+    const user = await makeUser(t.db);
+    const { displayName: _name, slug: _slug, ...kycOnly } = application(user.id);
+    for (const body of [
+      kycOnly,
+      { ...kycOnly, displayName: 'Shop' },
+      { ...kycOnly, slug: 'shop' },
+      { ...application(user.id), displayName: '   ' },
+      { ...application(user.id), slug: 'Bad Slug' },
+    ]) {
+      const res = await call(user, 'POST', '/vendor-applications', body);
+      expect(res.status).toBe(422);
+    }
+    expect(await t.db.vendorApplication.count()).toBe(0);
+  });
+
+  it('accepts a proposed slug that an existing shop already uses (checked on approval)', async () => {
+    const { vendor } = await makeVendor(t.db);
+    const user = await makeUser(t.db);
+    const res = await call(user, 'POST', '/vendor-applications', {
+      ...application(user.id),
+      slug: vendor.slug,
+    });
+    expect(res.status).toBe(201);
+    expect(asRow(res.json).slug).toBe(vendor.slug);
   });
 
   it('rejects a second submit while one is PENDING', async () => {
@@ -167,6 +224,10 @@ describe('platform review', () => {
     expect(vendor.status).toBe('ACTIVE');
     expect(vendor.ownerId).toBe(user.id);
     expect(vendor.wallet).toMatchObject({ balanceAmount: 0n, balanceCurrency: 'USD' });
+    // The approve body decides: the applicant's proposal is neither used nor rewritten.
+    expect(vendor.displayName).toBe('My Shop');
+    expect(await t.db.vendor.count({ where: { slug: 'proposed-shop' } })).toBe(0);
+    expect(asRow(res.json)).toMatchObject({ displayName: 'Proposed Shop', slug: 'proposed-shop' });
     const events = await t.db.outboxEvent.findMany({
       where: { eventType: 'vendor.application.approved' },
     });
@@ -180,6 +241,40 @@ describe('platform review', () => {
     const me = await call(user, 'GET', '/auth/me');
     expect(me.json).toMatchObject({ roles: expect.arrayContaining(['CUSTOMER', 'VENDOR_OWNER']) });
     expect(me.json).toMatchObject({ vendorId });
+  });
+
+  it('reads and approves an application submitted before the shop fields existed', async () => {
+    const user = await makeUser(t.db);
+    const legacy = await t.db.vendorApplication.create({
+      data: {
+        id: ulid(),
+        applicantId: user.id,
+        businessLicenseUrl: kycKey(user.id),
+        taxId: '0312345678',
+        nationalIdNumber: '079123456789',
+        nationalIdUrl: kycKey(user.id),
+        bankName: 'Vietcombank',
+        bankAccountNumber: '0071001234567',
+        accountHolder: 'NGUYEN VAN A',
+      },
+    });
+    const none = { displayName: null, slug: null };
+    const me = (await call(user, 'GET', '/vendor-applications/me')).json as { latest: Row };
+    expect(me.latest).toMatchObject({ id: legacy.id, ...none });
+    const reviewer = await staff();
+    const list = await call(reviewer, 'GET', '/platform/vendor-applications');
+    expect((list.json as { items: Row[] }).items[0]).toMatchObject(none);
+    const detail = await call(reviewer, 'GET', `/platform/vendor-applications/${legacy.id}`);
+    expect(detail.status).toBe(200);
+    expect(asRow(detail.json)).toMatchObject(none);
+
+    const res = await call(reviewer, 'POST', `/platform/vendor-applications/${legacy.id}/approve`, {
+      slug: 'legacy-shop',
+      displayName: 'Legacy Shop',
+    });
+    expect(res.status).toBe(200);
+    expect(asRow(res.json)).toMatchObject({ status: 'APPROVED', ...none });
+    expect(await t.db.vendor.count({ where: { slug: 'legacy-shop', ownerId: user.id } })).toBe(1);
   });
 
   it('approving twice, or concurrently, creates exactly one vendor', async () => {

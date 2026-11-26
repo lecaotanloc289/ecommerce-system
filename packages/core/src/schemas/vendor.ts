@@ -20,9 +20,12 @@ export type VendorPublic = z.infer<typeof VendorPublicSchema>;
 /**
  * Body of `POST /v1/vendor-applications`. Documents are referenced by the `kyc` upload keys from
  * `POST /v1/uploads/presign` — the server checks each key belongs to the caller. The applicant
- * comes from the access token, never the body.
+ * comes from the access token, never the body. `displayName` + `slug` are the shop name and URL
+ * slug the applicant proposes; the reviewer may change both on approval (`VendorApproveSchema`).
  */
 export const VendorApplicationCreateSchema = z.object({
+  displayName: requiredText(120),
+  slug: SlugSchema.min(1),
   businessLicenseKey: UploadKeySchema,
   taxId: requiredText(32),
   nationalIdNumber: requiredText(32),
@@ -44,6 +47,9 @@ export const VendorApplicationSchema = z.object({
   id: VendorApplicationIdSchema,
   applicantId: UserIdSchema,
   status: ApplicationStatusSchema,
+  /** Proposed shop name / slug; `null` on applications submitted before these fields existed. */
+  displayName: z.string().nullable(),
+  slug: SlugSchema.nullable(),
   businessLicenseKey: UploadKeySchema,
   taxId: z.string(),
   nationalIdNumber: z.string(),
@@ -86,6 +92,9 @@ export const VendorApplicationListItemSchema = z.object({
   applicantId: UserIdSchema,
   applicantName: z.string(),
   status: ApplicationStatusSchema,
+  /** Proposed shop name / slug; `null` on applications submitted before these fields existed. */
+  displayName: z.string().nullable(),
+  slug: SlugSchema.nullable(),
   taxIdMasked: z.string(),
   nationalIdNumberMasked: z.string(),
   bankName: z.string(),
@@ -110,7 +119,10 @@ export const VendorApplicationDetailSchema = VendorApplicationSchema.extend({
 });
 export type VendorApplicationDetail = z.infer<typeof VendorApplicationDetailSchema>;
 
-/** Body of `POST /v1/platform/vendor-applications/:id/approve`. */
+/**
+ * Body of `POST /v1/platform/vendor-applications/:id/approve`: the final shop name + slug. The
+ * application's own `displayName` / `slug` are only a proposal the reviewer starts from.
+ */
 export const VendorApproveSchema = z.object({
   slug: SlugSchema.min(1),
   displayName: requiredText(120),

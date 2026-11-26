@@ -54,6 +54,8 @@ function toApplication(row: Prisma.VendorApplicationGetPayload<object>): VendorA
     id: row.id,
     applicantId: row.applicantId,
     status: row.status,
+    displayName: row.displayName,
+    slug: row.slug,
     businessLicenseKey: row.businessLicenseUrl,
     taxId: row.taxId,
     nationalIdNumber: row.nationalIdNumber,
@@ -74,6 +76,8 @@ function toListItem(row: ApplicationRow): z.input<typeof VendorApplicationListIt
     applicantId: row.applicantId,
     applicantName: row.applicant.name,
     status: row.status,
+    displayName: row.displayName,
+    slug: row.slug,
     taxIdMasked: maskTail(row.taxId),
     nationalIdNumberMasked: maskTail(row.nationalIdNumber),
     bankName: row.bankName,
@@ -130,6 +134,9 @@ export class VendorApplicationsService {
         data: {
           id: ulid(),
           applicantId: userId,
+          // A proposal only: uniqueness is checked on approval, against the slug the reviewer sends.
+          displayName: input.displayName,
+          slug: input.slug,
           businessLicenseUrl: businessLicenseKey,
           taxId: input.taxId,
           nationalIdNumber: input.nationalIdNumber,
@@ -192,7 +199,7 @@ export class VendorApplicationsService {
 
   /**
    * One `$transaction`: lock the application row, require PENDING, mark APPROVED (+ reviewer),
-   * create the ACTIVE Vendor, its Wallet (platform default currency, balance 0) and the
+   * create the ACTIVE Vendor (name + slug from `input`, never from the application's proposal), its Wallet (platform default currency, balance 0) and the
    * applicant's `VENDOR_OWNER` role, and write outbox `vendor.application.approved`. The applicant
    * sees the role from their next access-token refresh (roles are re-read then).
    */

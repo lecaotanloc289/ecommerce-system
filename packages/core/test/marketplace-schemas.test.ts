@@ -113,6 +113,8 @@ describe('upload', () => {
 
 describe('vendor', () => {
   const create = {
+    displayName: 'Shop A',
+    slug: 'shop-a',
     businessLicenseKey: 'kyc/u/license.pdf',
     taxId: '0312345678',
     nationalIdNumber: '079123456789',
@@ -130,6 +132,25 @@ describe('vendor', () => {
     expect(VendorApplicationCreateSchema.safeParse({ ...create, taxId: '  ' }).success).toBe(false);
   });
 
+  it('application create: shop name and slug are required and validated', () => {
+    const { displayName: _name, ...noName } = create;
+    const { slug: _slug, ...noSlug } = create;
+    expect(VendorApplicationCreateSchema.safeParse(noName).success).toBe(false);
+    expect(VendorApplicationCreateSchema.safeParse(noSlug).success).toBe(false);
+    for (const bad of [
+      { displayName: '   ' },
+      { displayName: 'x'.repeat(121) },
+      { slug: '' },
+      { slug: 'Shop A' },
+      { slug: 'shop--a' },
+    ]) {
+      expect(VendorApplicationCreateSchema.safeParse({ ...create, ...bad }).success).toBe(false);
+    }
+    expect(
+      VendorApplicationCreateSchema.parse({ ...create, displayName: '  Shop A  ' }).displayName,
+    ).toBe('Shop A');
+  });
+
   it('application read, public vendor, reject', () => {
     const app = {
       ...create,
@@ -142,6 +163,11 @@ describe('vendor', () => {
       createdAt: at,
     };
     expect(VendorApplicationSchema.safeParse(app).success).toBe(true);
+    // Applications older than the shop fields carry null for both.
+    expect(
+      VendorApplicationSchema.safeParse({ ...app, displayName: null, slug: null }).success,
+    ).toBe(true);
+    expect(VendorApplicationSchema.safeParse({ ...app, slug: 'Shop A' }).success).toBe(false);
     expect(VendorApplicationSchema.safeParse({ ...app, status: 'DONE' }).success).toBe(false);
     const pub = {
       id: ulid(3),

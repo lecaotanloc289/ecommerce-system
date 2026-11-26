@@ -3618,8 +3618,10 @@ export interface components {
             bankAccountNumber: string;
             bankName: string;
             businessLicenseKey: string;
+            displayName: string;
             nationalIdKey: string;
             nationalIdNumber: string;
+            slug: string;
             taxId: string;
         };
         VendorApplicationDetailDto_Output: {
@@ -3634,6 +3636,7 @@ export interface components {
             businessLicenseUrl: string;
             /** Format: date-time */
             createdAt: string;
+            displayName: string | null;
             id: string;
             nationalIdKey: string;
             nationalIdNumber: string;
@@ -3642,6 +3645,7 @@ export interface components {
             rejectReason: string | null;
             reviewedAt: string | null;
             reviewedById: string | null;
+            slug: string | null;
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED";
             taxId: string;
@@ -3654,9 +3658,11 @@ export interface components {
             bankName: string;
             /** Format: date-time */
             createdAt: string;
+            displayName: string | null;
             id: string;
             nationalIdNumberMasked: string;
             reviewedAt: string | null;
+            slug: string | null;
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED";
             taxIdMasked: string;
@@ -3670,9 +3676,11 @@ export interface components {
                 bankName: string;
                 /** Format: date-time */
                 createdAt: string;
+                displayName: string | null;
                 id: string;
                 nationalIdNumberMasked: string;
                 reviewedAt: string | null;
+                slug: string | null;
                 /** @enum {string} */
                 status: "PENDING" | "APPROVED" | "REJECTED";
                 taxIdMasked: string;
@@ -3689,11 +3697,13 @@ export interface components {
                 businessLicenseKey: string;
                 /** Format: date-time */
                 createdAt: string;
+                displayName: string | null;
                 id: string;
                 nationalIdKey: string;
                 nationalIdNumber: string;
                 rejectReason: string | null;
                 reviewedAt: string | null;
+                slug: string | null;
                 /** @enum {string} */
                 status: "PENDING" | "APPROVED" | "REJECTED";
                 taxId: string;
@@ -3707,11 +3717,13 @@ export interface components {
                 businessLicenseKey: string;
                 /** Format: date-time */
                 createdAt: string;
+                displayName: string | null;
                 id: string;
                 nationalIdKey: string;
                 nationalIdNumber: string;
                 rejectReason: string | null;
                 reviewedAt: string | null;
+                slug: string | null;
                 /** @enum {string} */
                 status: "PENDING" | "APPROVED" | "REJECTED";
                 taxId: string;
@@ -3725,9 +3737,11 @@ export interface components {
             bankName: string;
             /** Format: date-time */
             createdAt: string;
+            displayName: string | null;
             id: string;
             nationalIdNumberMasked: string;
             reviewedAt: string | null;
+            slug: string | null;
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED";
             taxIdMasked: string;
