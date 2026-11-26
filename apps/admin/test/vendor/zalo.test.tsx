@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZaloMessageEventSchema, type Role, type ZaloLoginState } from '@repo/core';
 import { authStore } from '@/auth/session';
 import { useLocaleStore } from '@/i18n/use-locale';
+import { ZALO_LOGIN_MAX_TRANSIENT_FAILURES } from '@/pages/vendor/zalo-login';
 import { appRoutes } from '@/router/routes';
 import { json, makeUser } from '../fixtures';
 import { EMPTY_PAGE, stubApi, type Handler } from './fake-api';
@@ -364,6 +365,58 @@ describe('/vendor/zalo — QR login polling', () => {
     await tick(5000);
     expect(polls()).toBe(4);
   });
+
+  it('keeps polling through a transient failure but gives up after several in a row', async () => {
+    let failing = true;
+    const { polls } = await openPage({
+      'POST /v1/vendor/zalo/login-requests': () => json({ loginId: LOGIN_1 }, 202),
+      [`GET /v1/vendor/zalo/login-requests/${LOGIN_1}`]: () =>
+        failing
+          ? json({ errorCode: 'common.error.internal', params: {} }, 503)
+          : json({ state: 'QR_READY', qrImage: QR }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Zalo' }));
+    await tick();
+    await tick(1000);
+    // One blip: still polling, no error shown yet; the next success resets the count.
+    expect(polls()).toBe(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+    failing = false;
+    await tick(1000);
+    expect(screen.getByRole('img', { name: 'QR code to sign in to Zalo' })).toBeTruthy();
+
+    failing = true;
+    await tick(10_000);
+    expect(polls()).toBe(3 + ZALO_LOGIN_MAX_TRANSIENT_FAILURES);
+    expect(screen.getByRole('alert').textContent).toContain('Something went wrong');
+    expect(screen.getByRole('button', { name: 'Get a new QR code' })).toBeTruthy();
+  });
+
+  it('a late answer for a cancelled login does not close the new one', async () => {
+    let answerFirst: (response: Response) => void = () => undefined;
+    let loginId = LOGIN_1;
+    const { api } = await openPage({
+      'POST /v1/vendor/zalo/login-requests': () => json({ loginId }, 202),
+      [`GET /v1/vendor/zalo/login-requests/${LOGIN_1}`]: () =>
+        new Promise<Response>((resolve) => {
+          answerFirst = resolve;
+        }),
+      [`GET /v1/vendor/zalo/login-requests/${LOGIN_2}`]: () =>
+        json({ state: 'QR_READY', qrImage: QR }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Zalo' }));
+    await tick();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    loginId = LOGIN_2;
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Zalo' }));
+    await tick();
+    expect(api.find(`GET /v1/vendor/zalo/login-requests/${LOGIN_2}`)).toHaveLength(1);
+
+    answerFirst(json({ state: 'SUCCESS', displayName: 'Old' }));
+    await tick(1000);
+    expect(screen.getByRole('img', { name: 'QR code to sign in to Zalo' })).toBeTruthy();
+    expect(api.find(`GET /v1/vendor/zalo/login-requests/${LOGIN_2}`)).toHaveLength(2);
+  });
 });
 
 describe('/vendor/zalo — templates', () => {
@@ -455,9 +508,13 @@ describe('/vendor/zalo — templates', () => {
     await user.click(dialog.getByRole('button', { name: 'Insert Customer name' }));
     const delay = dialog.getByLabelText('Send after (minutes)');
     await user.clear(delay);
-    await user.type(delay, '-5');
-    await user.click(dialog.getByRole('button', { name: 'Save' }));
-    expect(dialog.getByText(/Enter whole minutes from 0 to/)).toBeTruthy();
+    for (const invalid of ['-5', '1e3', '1.5', '86401']) {
+      await user.clear(delay);
+      await user.type(delay, invalid);
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+      expect(dialog.getByText(/Enter whole minutes from 0 to/)).toBeTruthy();
+    }
+    expect(api.find('PUT /v1/vendor/zalo/templates/AFTER_DELIVERY')).toHaveLength(0);
 
     await user.clear(delay);
     await user.type(delay, '2880');
@@ -523,7 +580,8 @@ describe('/vendor/zalo — message log', () => {
     const user = ui();
 
     expect(await screen.findByText('Message 1')).toBeTruthy();
-    expect(screen.getByRole('link', { name: `#${id(601).slice(-8)}` }).getAttribute('href')).toBe(
+    // Labelled with the code the customer saw in the message, linked to the shop's sub-order.
+    expect(screen.getByRole('link', { name: `#${id(501).slice(-8)}` }).getAttribute('href')).toBe(
       `/vendor/orders/${id(601)}`,
     );
     await user.click(screen.getByRole('button', { name: 'Load more' }));

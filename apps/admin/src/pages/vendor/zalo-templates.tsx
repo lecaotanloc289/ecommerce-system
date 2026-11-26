@@ -136,7 +136,10 @@ export function ZaloTemplatesSection() {
           key={editing.event}
           template={editing}
           placeholders={templates.data.placeholders}
-          onClose={() => setEditing(null)}
+          // A save finishing after its dialog was closed must not close another event's dialog.
+          onClose={() =>
+            setEditing((current) => (current?.event === editing.event ? null : current))
+          }
         />
       ) : null}
     </section>
@@ -213,14 +216,9 @@ function TemplateDialog({
       next.body = t('admin.zalo.templates.bodyTooLong', { max: ZALO_TEMPLATE_MAX_LENGTH });
     else if (unknown !== null)
       next.body = t('admin.zalo.templates.unknownPlaceholder', { placeholder: token(unknown) });
-    const minutes = isDelayed ? Number(delay.trim()) : 0;
-    if (
-      isDelayed &&
-      (delay.trim() === '' ||
-        !Number.isInteger(minutes) ||
-        minutes < 0 ||
-        minutes > ZALO_MAX_DELAY_MINUTES)
-    ) {
+    const delayText = delay.trim();
+    const minutes = isDelayed && /^\d+$/.test(delayText) ? Number(delayText) : 0;
+    if (isDelayed && (!/^\d+$/.test(delayText) || minutes > ZALO_MAX_DELAY_MINUTES)) {
       next.delay = t('admin.zalo.templates.delayInvalid', { max: ZALO_MAX_DELAY_MINUTES });
     }
     setErrors(next);

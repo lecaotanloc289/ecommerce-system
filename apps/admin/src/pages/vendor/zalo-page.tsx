@@ -86,7 +86,8 @@ function ZaloAccountSection() {
           {t('admin.table.loading')}
         </p>
       ) : null}
-      {account.isSuccess ? (
+      {/* Kept on a failed refetch (data stays), so an open QR panel is not unmounted. */}
+      {account.data !== undefined ? (
         <div className="flex flex-col gap-4">
           {isLinked && current ? (
             <div className="flex flex-wrap items-center gap-3">

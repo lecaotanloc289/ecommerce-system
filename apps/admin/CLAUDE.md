@@ -67,6 +67,9 @@ A user without the portal role is redirected to `/` (which re-routes them); a us
 narrower role is redirected to the portal dashboard, and the sidebar hides that link. Guards are UX
 only — the API enforces `@Roles` + ownership on every endpoint.
 
+`/vendor/zalo` is open to owner and staff (its connect / disconnect controls are owner only) — see "Vendor Zalo
+automation".
+
 ## Auth (Golden Rule #5)
 
 - **Session store** (`auth-store.ts`, vanilla Zustand, **not persisted**): `status` (`restoring` →
@@ -171,23 +174,27 @@ are gated in the page (the API enforces them too).
   Disconnected), signed-in / last-active times; EXPIRED adds a "reconnect" hint. **Owner only:** Connect / Reconnect
   and Disconnect (confirm dialog → `POST …/account/disconnect`); staff see a note instead.
 - **QR sign-in** (`ZaloConnect`, owner only): the button calls `POST /v1/vendor/zalo/login-requests` (`useApiMutation`,
-  a fresh Idempotency-Key per attempt), then `useQuery` polls `GET …/login-requests/:loginId` every
-  `ZALO_LOGIN_POLL_MS` (1 s) while PENDING / QR_READY / SCANNED or after a transient error. Polling stops on SUCCESS /
-  EXPIRED / DECLINED / FAILED, on a definite error (404 `zalo.error.login-not-found` = expired), on Cancel and on
-  unmount; TanStack skips ticks while the tab is hidden (`refetchIntervalInBackground` false). `qrImage` (a
-  `data:image/…` URL, checked by the core schema) is only ever an `<img src>`; `gcTime: 0`, so a QR is never served
-  from cache. SUCCESS toasts, closes the panel and refetches the account; final states show the reason
-  (`already-linked` / `login-failed`) and "Get a new QR code".
+  a new Idempotency-Key once the previous start succeeded; a failed start is retried with the same key), then
+  `useQuery` polls `GET …/login-requests/:loginId` every `ZALO_LOGIN_POLL_MS` (1 s) while PENDING / QR_READY /
+  SCANNED or after a transient error (at most `ZALO_LOGIN_MAX_TRANSIENT_FAILURES` in a row, then the error shows).
+  Polling stops on SUCCESS / EXPIRED / DECLINED / FAILED, on a definite error (404 `zalo.error.login-not-found` =
+  expired), on Cancel and on unmount; TanStack skips ticks while the tab is hidden (`refetchIntervalInBackground`
+  false). A late answer for a cancelled login is ignored. `qrImage` (a `data:image/…` URL, checked by the core
+  schema) is only ever an `<img src>`; `gcTime: 0`, so a QR is never served from cache. SUCCESS toasts, closes the
+  panel and refetches the account; final states show the reason (`already-linked` / `login-failed`) and "Get a new
+  QR code".
 - **Templates** (`GET/PUT /v1/vendor/zalo/templates[/:event]`, owner + staff): one row per `ZaloMessageEvent`; the edit
   dialog has the on/off switch, the message (trimmed 1..`ZALO_TEMPLATE_MAX_LENGTH`), buttons that insert the API's
   `placeholders` as `{{name}}` at the caret, and — AFTER_DELIVERY only — the delay in whole minutes
   (0..`ZALO_MAX_DELAY_MINUTES`; every other event sends 0). Unknown placeholders are caught before sending with core
   `findUnknownZaloPlaceholder`; a server 422 is shown in the dialog. Template bodies are vendor content, not i18n.
 - **Message log** (`GET /v1/vendor/zalo/messages`, owner + staff): cursor list ("Load more") with a status filter;
-  columns scheduled, event, order (link to the sub-order), status + translated `skipReason`, sent, rendered message.
+  columns scheduled, event, order (`formatOrderCode(orderId)` — the code the customer saw — linked to the sub-order),
+  status + translated `skipReason`, sent, rendered message.
 - Tests: `test/vendor/zalo.test.tsx` (role gating, private fields never rendered, disconnect, QR polling with fake
   timers — QR image, ~1 s cadence, stop on every final state and on 404, retry with a new key, hidden tab, Cancel,
-  unmount —, template list / validation / PUT body + Idempotency-Key / server error, log filter + paging).
+  unmount, transient-failure cap, late answer for a cancelled login —, template list / validation / PUT body +
+  Idempotency-Key / server error, log filter + paging).
 
 ## Env
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient, type Query } from '@tanstack/react-query';
 import { ZaloLoginStartSchema, ZaloLoginStateSchema, type ZaloLoginState } from '@repo/core';
 import { Alert, AlertDescription, Button, toast } from '@repo/ui';
@@ -13,6 +13,9 @@ export const ZALO_ACCOUNT_KEY = ['vendor', 'zalo', 'account'] as const;
 /** How often the login state is read while the flow is live (server docs: ~1 s). */
 export const ZALO_LOGIN_POLL_MS = 1000;
 
+/** Consecutive transient failures (offline, 5xx, 429) after which polling stops and the error shows. */
+export const ZALO_LOGIN_MAX_TRANSIENT_FAILURES = 5;
+
 const FINAL_STATES: ReadonlySet<ZaloLoginState['state']> = new Set([
   'SUCCESS',
   'EXPIRED',
@@ -22,7 +25,8 @@ const FINAL_STATES: ReadonlySet<ZaloLoginState['state']> = new Set([
 
 /**
  * Keep polling while the flow is live (PENDING / QR_READY / SCANNED) or after a transient error;
- * stop on a final state or a definite error (404 = the request expired). TanStack skips interval
+ * stop on a final state or a definite error (404 = the request expired). After
+ * `ZALO_LOGIN_MAX_TRANSIENT_FAILURES` failures in a row the query is disabled and the error shown. TanStack skips interval
  * ticks while the tab is hidden (`refetchIntervalInBackground` false) and stops on unmount.
  */
 function pollInterval(query: Query<ZaloLoginState>): number | false {
@@ -42,27 +46,48 @@ export function ZaloConnect({ label }: { label: string }) {
   const queryClient = useQueryClient();
   const [isOpen, setIsOpen] = useState(false);
   const [loginId, setLoginId] = useState<string | null>(null);
+  const [transientFailures, setTransientFailures] = useState(0);
+  /** The login this panel shows; a response for an older (cancelled) one must not act on it. */
+  const activeLogin = useRef<string | null>(null);
+  const gaveUp = transientFailures >= ZALO_LOGIN_MAX_TRANSIENT_FAILURES;
 
   const start = useApiMutation(
     (_: void, headers) =>
       unwrap(api.POST('/v1/vendor/zalo/login-requests', { params: { header: headers } })).then(
         (data) => ZaloLoginStartSchema.parse(data),
       ),
-    { onSuccess: (data) => setLoginId(data.loginId) },
+    {
+      onSuccess: (data) => {
+        activeLogin.current = data.loginId;
+        setLoginId(data.loginId);
+      },
+    },
   );
 
   const login = useQuery({
     queryKey: ['vendor', 'zalo', 'login', loginId],
-    enabled: isOpen && loginId !== null,
+    enabled: isOpen && loginId !== null && !gaveUp,
     queryFn: async () => {
-      const state = ZaloLoginStateSchema.parse(
-        await unwrap(
-          api.GET('/v1/vendor/zalo/login-requests/{loginId}', {
-            params: { path: { loginId: loginId ?? '' } },
-          }),
-        ),
-      );
+      const id = loginId ?? '';
+      let state: ZaloLoginState;
+      try {
+        state = ZaloLoginStateSchema.parse(
+          await unwrap(
+            api.GET('/v1/vendor/zalo/login-requests/{loginId}', {
+              params: { path: { loginId: id } },
+            }),
+          ),
+        );
+      } catch (error) {
+        if (activeLogin.current === id && isTransientError(error)) {
+          setTransientFailures((count) => count + 1);
+        }
+        throw error;
+      }
+      if (activeLogin.current !== id) return state; // cancelled while the request was in flight
+      setTransientFailures(0);
       if (state.state === 'SUCCESS') {
+        activeLogin.current = null;
         toast.success(t('admin.zalo.login.connected', { name: state.displayName }));
         setIsOpen(false);
         setLoginId(null);
@@ -77,12 +102,15 @@ export function ZaloConnect({ label }: { label: string }) {
   });
 
   function begin() {
+    activeLogin.current = null;
+    setTransientFailures(0);
     setLoginId(null);
     setIsOpen(true);
     start.mutate();
   }
 
   function close() {
+    activeLogin.current = null;
     setIsOpen(false);
     setLoginId(null);
     start.reset();
@@ -92,7 +120,7 @@ export function ZaloConnect({ label }: { label: string }) {
 
   const state = loginId === null ? undefined : login.data;
   const definiteError =
-    start.error ?? (login.error && !isTransientError(login.error) ? login.error : null);
+    start.error ?? (login.error && (gaveUp || !isTransientError(login.error)) ? login.error : null);
   const isOver = definiteError !== null || (state !== undefined && FINAL_STATES.has(state.state));
 
   return (

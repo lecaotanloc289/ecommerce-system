@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import {
+  formatOrderCode,
   ZaloMessagePageSchema,
   ZaloMessageStatusSchema,
   type ZaloMessage,
@@ -54,7 +55,8 @@ export function ZaloLogSection() {
       header: t('admin.zalo.log.order'),
       cell: (row) => (
         <Link to={`/vendor/orders/${row.subOrderId}`} className="text-text-link hover:underline">
-          #{row.subOrderId.slice(-8)}
+          {/* The code the customer sees in the message (parent order), linked to this shop's sub-order. */}
+          {formatOrderCode(row.orderId)}
         </Link>
       ),
     },
