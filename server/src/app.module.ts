@@ -7,6 +7,7 @@ import { CartModule } from './cart/cart.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { DomainErrorFilter } from './common/domain-error.filter';
 import { redactRequestUrl } from './common/log-redaction';
+import { SSR_CLIENT_KEY_HEADER } from './common/rate-limit';
 import { IdempotencyModule } from './common/idempotency/idempotency.module';
 import { ConfigModule } from './config/config.module';
 import { CrmModule } from './crm/crm.module';
@@ -35,7 +36,12 @@ const isDev = process.env.NODE_ENV !== 'production';
   imports: [
     LoggerModule.forRoot({
       pinoHttp: {
-        redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+        redact: [
+          'req.headers.authorization',
+          'req.headers.cookie',
+          `req.headers["${SSR_CLIENT_KEY_HEADER}"]`,
+          'res.headers["set-cookie"]',
+        ],
         // Query-string credentials (CRM one-click unsubscribe `?token=`) never reach the log.
         serializers: { req: redactRequestUrl },
         ...(isDev && {

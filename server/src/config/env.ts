@@ -83,6 +83,12 @@ export const EnvSchema = z
      * Decides which entry is the client IP for rate limiting; 0 = use the socket peer.
      */
     TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+    /**
+     * Shared secret of the storefront SSR (decision H4). A request presenting it may name the end
+     * user's IP, and is then rate-limited per that IP instead of the SSR's own egress IP.
+     * Unset → no caller is trusted (every request is keyed by `clientIp()`).
+     */
+    SSR_CLIENT_KEY: SecretSchema.optional(),
 
     /**
      * Payment gateways (webhook verification only — the worker creates sessions and refunds).
@@ -136,6 +142,10 @@ export const EnvSchema = z
       path: ['CRM_UNSUBSCRIBE_SECRET'],
     },
   )
+  .refine((env) => env.NODE_ENV !== 'production' || !env.SSR_CLIENT_KEY?.startsWith('change-me'), {
+    message: 'Placeholder SSR_CLIENT_KEY is not allowed in production',
+    path: ['SSR_CLIENT_KEY'],
+  })
   // The fake provider hands out a guessable stream key and non-streaming URLs: a missing
   // LIVE_STREAM_PROVIDER in production must fail boot, not silently "work".
   .refine((env) => env.NODE_ENV !== 'production' || env.LIVE_STREAM_PROVIDER !== 'fake', {

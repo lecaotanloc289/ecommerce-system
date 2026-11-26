@@ -1,3 +1,5 @@
+import { timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import rateLimit, { normalizeIP } from '@fastify/rate-limit';
 import { RouteConfig, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DomainError } from '@repo/core';
@@ -33,9 +35,38 @@ export function clientIp(request: FastifyRequest, trustedProxyHops: number): str
   return normalizeIP(ips[Math.min(trustedProxyHops, ips.length - 1)] ?? request.ip);
 }
 
+/** Request header carrying the storefront SSR's shared secret (`SSR_CLIENT_KEY`). Never log it. */
+export const SSR_CLIENT_KEY_HEADER = 'x-ssr-client-key';
+/** Request header carrying the end user's IP as seen by the storefront; honoured only with the key. */
+export const SSR_CLIENT_IP_HEADER = 'x-ssr-client-ip';
+
+/**
+ * End-user IP vouched for by a trusted server-side caller (the storefront SSR, decision H4), or
+ * null. The storefront renders on a Worker, so all its API calls arrive from one egress IP; with
+ * the shared secret it tells us whose page it is rendering. The IP header is read ONLY after the
+ * key header matched `SSR_CLIENT_KEY` (constant-time compare): without a configured key, or with a
+ * missing / wrong key, it is ignored like any other client-supplied header. A matching key with a
+ * missing or malformed IP also yields null (→ the caller falls back to `clientIp()`).
+ */
+export function trustedSsrClientIp(
+  request: FastifyRequest,
+  ssrClientKey: Buffer | undefined,
+): string | null {
+  if (ssrClientKey === undefined) return null;
+  const presented = request.headers[SSR_CLIENT_KEY_HEADER];
+  if (typeof presented !== 'string') return null;
+  const candidate = Buffer.from(presented, 'utf8');
+  if (candidate.length !== ssrClientKey.length || !timingSafeEqual(candidate, ssrClientKey)) {
+    return null;
+  }
+  const ip = request.headers[SSR_CLIENT_IP_HEADER];
+  return typeof ip === 'string' && isIP(ip) !== 0 ? normalizeIP(ip) : null;
+}
+
 /**
  * Registers `@fastify/rate-limit` with the shared Redis store. Every route is limited per client IP
- * (`clientIp`) to `RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW` in one shared bucket;
+ * (`clientIp`, or the end-user IP a trusted SSR caller vouches for — `trustedSsrClientIp`) to
+ * `RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW` in one shared bucket;
  * `@RateLimit('strict')` routes use `RATE_LIMIT_STRICT_MAX` in their own bucket. Over the
  * limit the hook throws a DomainError, which Nest's Fastify error handler sends through
  * DomainErrorFilter → 429 `common.error.rate-limited` (+ `retry-after` header).
@@ -45,12 +76,15 @@ export function clientIp(request: FastifyRequest, trustedProxyHops: number): str
 export async function registerRateLimit(app: NestFastifyApplication): Promise<void> {
   const env = app.get<Env>(ENV);
   const redis = app.get<Redis>(REDIS);
+  const ssrClientKey =
+    env.SSR_CLIENT_KEY === undefined ? undefined : Buffer.from(env.SSR_CLIENT_KEY, 'utf8');
   await app.register(rateLimit, {
     global: true,
     redis,
     nameSpace: 'rl:',
     timeWindow: env.RATE_LIMIT_WINDOW * 1000,
-    keyGenerator: (request) => clientIp(request, env.TRUSTED_PROXY_HOPS),
+    keyGenerator: (request) =>
+      trustedSsrClientIp(request, ssrClientKey) ?? clientIp(request, env.TRUSTED_PROXY_HOPS),
     max: (request) => {
       const tier = request.routeOptions.config.rateLimitTier;
       if (tier === 'strict') return env.RATE_LIMIT_STRICT_MAX;

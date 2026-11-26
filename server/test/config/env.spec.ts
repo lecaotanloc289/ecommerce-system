@@ -55,6 +55,19 @@ describe('parseEnv', () => {
     );
   });
 
+  it('SSR_CLIENT_KEY is optional, 32+ chars, and never a placeholder in production', () => {
+    expect(testEnv().SSR_CLIENT_KEY).toBeUndefined();
+    expect(testEnv({ SSR_CLIENT_KEY: '' }).SSR_CLIENT_KEY).toBeUndefined();
+    expect(() => testEnv({ SSR_CLIENT_KEY: 'short' })).toThrow(/SSR_CLIENT_KEY/);
+    const key = 'ssr-client-key-0123456789abcdef-0123';
+    expect(testEnv({ SSR_CLIENT_KEY: key }).SSR_CLIENT_KEY).toBe(key);
+    const placeholder = 'change-me-ssr-client-key-32-byte-random';
+    expect(() => testEnv({ SSR_CLIENT_KEY: placeholder })).not.toThrow();
+    expect(() => testEnv({ SSR_CLIENT_KEY: placeholder, NODE_ENV: 'production' })).toThrow(
+      /Placeholder SSR_CLIENT_KEY/,
+    );
+  });
+
   it('rejects placeholder secrets in production only', () => {
     const placeholders = {
       JWT_ACCESS_SECRET: 'change-me-access-32-byte-random-base64',
