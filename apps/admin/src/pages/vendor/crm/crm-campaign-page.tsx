@@ -34,7 +34,7 @@ import { ErrorAlert } from '@/components/error-alert';
 import { FormField } from '@/components/form-field';
 import { PageHeader } from '@/components/page-header';
 import { useLocale } from '@/i18n/use-locale';
-import { retryTransient, unwrap } from '@/lib/api-error';
+import { ApiError, retryTransient, unwrap } from '@/lib/api-error';
 import { useApiMutation } from '@/lib/use-api-mutation';
 import {
   CampaignStatusBadge,
@@ -124,7 +124,10 @@ function CampaignView({ campaign }: { campaign: CrmCampaign }) {
           <CampaignForm campaign={campaign} />
         </div>
         <div className="flex flex-col gap-6">
-          {isDraft ? <PreviewPanel campaignId={campaign.id} /> : null}
+          {isDraft ? (
+            // A saved edit changes what the preview would show: start it over.
+            <PreviewPanel key={contentKey(campaign)} campaignId={campaign.id} />
+          ) : null}
           {isOwner && (isDraft || canCancel) ? (
             <OwnerActions campaign={campaign} canSchedule={isDraft} canCancel={canCancel} />
           ) : null}
@@ -132,6 +135,23 @@ function CampaignView({ campaign }: { campaign: CrmCampaign }) {
       </div>
     </>
   );
+}
+
+/** Identity of a draft's saved content (the preview depends on all of it). */
+function contentKey(campaign: CrmCampaign): string {
+  const { name, audience, templateVi, templateEn, couponId } = campaign;
+  return JSON.stringify([name, audience, templateVi, templateEn, couponId]);
+}
+
+/**
+ * Schedule retries only what may succeed on a second try: the weekly campaign limit is a 429 too,
+ * but a definite answer, so it is shown at once instead of after two backed-off retries.
+ */
+export function retrySchedule(failureCount: number, error: unknown): boolean {
+  if (error instanceof ApiError && error.errorCode === 'crm.error.campaign-limit-reached') {
+    return false;
+  }
+  return retryTransient(failureCount, error);
 }
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
@@ -599,6 +619,7 @@ function ScheduleDialog({ campaignId, onClose }: { campaignId: string; onClose: 
         }),
       ),
     {
+      retry: retrySchedule,
       onSuccess: () => {
         toast.success(t('admin.crm.campaigns.scheduled'));
         onClose();

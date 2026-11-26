@@ -82,6 +82,9 @@ describe('platform CRM campaigns', () => {
     const table = await screen.findByRole('table', { name: 'CRM campaigns' });
     expect(within(table).getByText('Spam blast')).toBeTruthy();
     expect(within(table).getByText('Thank you all')).toBeTruthy();
+    // Staff judge a campaign on what it says.
+    expect(within(table).getByRole('columnheader', { name: 'Message' })).toBeTruthy();
+    expect(within(table).getAllByText('Chào {customerName}')).toHaveLength(2);
     // Only unfinished campaigns can be stopped.
     expect(within(table).getByRole('button', { name: 'Stop Spam blast' })).toBeTruthy();
     expect(within(table).queryByRole('button', { name: 'Stop Thank you all' })).toBeNull();
@@ -117,6 +120,13 @@ describe('platform CRM campaigns', () => {
     expect(within(dialog).getByText('Please enter a reason.')).toBeTruthy();
     expect(fake.find(`POST /v1/platform/crm/campaigns/${SCHEDULED.id}/cancel`)).toHaveLength(0);
 
+    // The API needs at least 3 characters: checked before any request.
+    await user.type(within(dialog).getByLabelText('Reason'), 'no');
+    await user.click(within(dialog).getByRole('button', { name: 'Stop' }));
+    expect(within(dialog).getByText('The reason needs at least 3 characters.')).toBeTruthy();
+    expect(fake.find(`POST /v1/platform/crm/campaigns/${SCHEDULED.id}/cancel`)).toHaveLength(0);
+
+    await user.clear(within(dialog).getByLabelText('Reason'));
     await user.type(within(dialog).getByLabelText('Reason'), 'Misleading voucher offer');
     await user.click(within(dialog).getByRole('button', { name: 'Stop' }));
     await waitFor(() =>

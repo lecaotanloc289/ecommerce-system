@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  CancelCrmCampaignSchema,
   CrmCampaignPageSchema,
   CrmCampaignStatusSchema,
   PlatformVendorPageSchema,
@@ -25,6 +26,9 @@ const CAMPAIGNS_KEY = ['platform', 'crm-campaigns'] as const;
 
 /** The platform can stop a campaign until it has finished sending (server: DRAFT / SCHEDULED / SENDING). */
 const STOPPABLE = new Set<CrmCampaign['status']>(['DRAFT', 'SCHEDULED', 'SENDING']);
+
+/** The API's minimum reason length (core `CancelCrmCampaignSchema`), checked before sending. */
+const REASON_MIN_LENGTH = CancelCrmCampaignSchema.shape.reason.minLength ?? 1;
 
 /**
  * `/platform/crm` — every shop's CRM campaigns (C13 anti-abuse): status / shop filters and
@@ -78,6 +82,15 @@ export function PlatformCrmCampaignsPage() {
     {
       header: t('admin.crm.platform.campaign'),
       cell: (c) => <span className="font-medium">{c.name}</span>,
+    },
+    {
+      // What the shop is sending is what staff judge abuse on (Vietnamese text is always set).
+      header: t('admin.crm.platform.message'),
+      cell: (c) => (
+        <p className="line-clamp-2 max-w-xs whitespace-pre-wrap text-body-s" title={c.templateVi}>
+          {c.templateVi}
+        </p>
+      ),
     },
     {
       header: t('admin.platform.common.statusFilter'),
@@ -160,6 +173,7 @@ export function PlatformCrmCampaignsPage() {
         description={`${target?.name ?? ''} — ${t('admin.crm.platform.stopDescription')}`}
         confirmLabel={t('admin.crm.platform.stop')}
         destructive
+        minLength={REASON_MIN_LENGTH}
         pending={stop.isPending}
         error={stop.error}
         onConfirm={(reason) => target && stop.mutate({ id: target.id, reason })}

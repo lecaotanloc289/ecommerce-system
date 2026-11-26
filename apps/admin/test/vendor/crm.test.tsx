@@ -351,6 +351,49 @@ describe('vendor CRM — campaigns', () => {
     expect(await within(dialog).findByText('No customers match this audience.')).toBeTruthy();
   });
 
+  it('shows the weekly limit (429) at once, without retrying the schedule', async () => {
+    const fake = stubApi({
+      ...BASE,
+      [`GET /v1/vendor/crm/campaigns/${CAMPAIGN_ID}`]: () => json(campaign()),
+      [`POST /v1/vendor/crm/campaigns/${CAMPAIGN_ID}/schedule`]: () =>
+        json({ errorCode: 'crm.error.campaign-limit-reached', params: { limit: 2 } }, 429),
+    });
+    const user = userEvent.setup();
+    renderAs(['VENDOR_OWNER'], `/vendor/crm/campaigns/${CAMPAIGN_ID}`);
+    await user.click(await screen.findByRole('button', { name: 'Schedule' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Schedule' }));
+    expect(
+      await within(dialog).findByText(
+        'You have reached the campaign limit for this week. Please try again next week.',
+      ),
+    ).toBeTruthy();
+    expect(fake.find(`POST /v1/vendor/crm/campaigns/${CAMPAIGN_ID}/schedule`)).toHaveLength(1);
+  });
+
+  it('drops a shown preview once the draft is saved with new content', async () => {
+    let current = campaign();
+    stubApi({
+      ...BASE,
+      [`GET /v1/vendor/crm/campaigns/${CAMPAIGN_ID}`]: () => json(current),
+      [`PUT /v1/vendor/crm/campaigns/${CAMPAIGN_ID}`]: async (request) => {
+        current = { ...current, ...((await request.clone().json()) as object) };
+        return json(current);
+      },
+      [`POST /v1/vendor/crm/campaigns/${CAMPAIGN_ID}/preview`]: () =>
+        json({ matchedCustomers: 12, eligibleRecipients: 7, sample: { vi: 'Chào', en: 'Hi' } }),
+    });
+    const user = userEvent.setup();
+    renderAs(['VENDOR_STAFF'], `/vendor/crm/campaigns/${CAMPAIGN_ID}`);
+    await user.click(await screen.findByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText('Matching customers')).toBeTruthy();
+
+    await user.click(screen.getByRole('checkbox', { name: 'New' }));
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(screen.queryByText('Matching customers')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeTruthy();
+  });
+
   it('owner cancels a scheduled campaign', async () => {
     let current = campaign({ status: 'SCHEDULED', scheduledAt: '2026-12-01T02:00:00.000Z' });
     const fake = stubApi({

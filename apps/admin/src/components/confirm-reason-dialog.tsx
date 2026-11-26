@@ -21,6 +21,8 @@ export interface ConfirmReasonDialogProps {
   title: string;
   description?: ReactNode;
   confirmLabel: string;
+  /** Fewest characters the API accepts for the trimmed reason (default 1). */
+  minLength?: number;
   /** Label of the reason field; defaults to the generic "Reason". */
   reasonLabel?: string;
   destructive?: boolean;
@@ -32,7 +34,7 @@ export interface ConfirmReasonDialogProps {
   onConfirm: (reason: string) => void;
 }
 
-/** Confirm dialog that requires a trimmed 1..500 character reason (suspend, block, reject, refund). */
+/** Confirm dialog that requires a trimmed `minLength`..500 character reason (suspend, block, reject, refund). */
 export function ConfirmReasonDialog(props: ConfirmReasonDialogProps) {
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
@@ -50,6 +52,7 @@ function ReasonForm({
   description,
   confirmLabel,
   reasonLabel,
+  minLength = 1,
   destructive,
   pending,
   error,
@@ -65,9 +68,11 @@ function ReasonForm({
   const problem =
     trimmed === ''
       ? t('admin.platform.common.reasonRequired')
-      : trimmed.length > MAX_REASON_LENGTH
-        ? t('admin.platform.common.reasonTooLong')
-        : null;
+      : trimmed.length < minLength
+        ? t('admin.platform.common.reasonTooShort', { min: minLength })
+        : trimmed.length > MAX_REASON_LENGTH
+          ? t('admin.platform.common.reasonTooLong')
+          : null;
 
   function submit(event: FormEvent) {
     event.preventDefault();
