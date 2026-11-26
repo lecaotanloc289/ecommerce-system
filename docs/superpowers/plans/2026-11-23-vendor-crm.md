@@ -236,7 +236,7 @@ Handler cho cả ba nằm ở K5. Dispatcher `@workers/jobs` chỉ claim event c
   - Gửi thất bại → `attempts + 1`, `lastError`, thử lại sau 5 phút · 2^(n−1) (≤ 6 giờ), FAILED ở lần thứ 5.
   - Sau review: email gửi **sau khi commit** (không giữ khoá dòng tin + preference trong lúc SMTP chạy); gửi lỗi → hoàn tác SENT + xoá thông báo rồi thử lại. Mỗi lượt job xử lý tối đa 200 tin. Tin trễ quá 3 ngày so với `scheduledFor` → SKIPPED `STALE` (thêm vào `CrmSkipReason`). `sub-order.completed` chỉ lên lịch THANK_YOU / REVIEW_REQUEST cho đơn chưa từng DELIVERED (tránh gửi hồi tố khi shop bật automation muộn). Tên khách giống link → thay bằng `crm.customerFallbackName`; tên shop giống link → FAILED ngay. Platform huỷ được chiến dịch đang SENDING. Token trong URL one-click bị che trong log server. Hash token cũ (trước khi đổi secret) được làm mới khi gặp.
   - **Email CRM tắt mặc định** (`CRM_EMAIL_ENABLED=false`, chỉ in-app) tới khi có trang storefront `/{locale}/unsubscribe` — mọi email CRM đều trỏ tới trang này.
-  - Chưa có: trang storefront `/{locale}/unsubscribe`, UI thông báo, màn CRM trong admin.
+  - Chưa có: màn CRM trong admin. (Trang storefront `/{locale}/unsubscribe`, UI thông báo và tuỳ chọn theo shop đã có từ T9.3 — `CRM_EMAIL_ENABLED` có thể bật.)
 
 ### K6 — Docs · haiku
 

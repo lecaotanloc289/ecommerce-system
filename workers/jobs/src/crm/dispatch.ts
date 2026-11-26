@@ -23,8 +23,8 @@ export interface CrmDispatchDeps {
   /** `CRM_UNSUBSCRIBE_SECRET` (same value as the API). */
   unsubscribeSecret: string;
   /**
-   * `CRM_EMAIL_ENABLED`: false (default) = in-app only. Turn on once the storefront
-   * `/{locale}/unsubscribe` page linked from every CRM email exists.
+   * `CRM_EMAIL_ENABLED`: false (default) = in-app only. The storefront `/{locale}/unsubscribe`
+   * page linked from every CRM email exists, so it may be turned on.
    */
   emailEnabled: boolean;
 }

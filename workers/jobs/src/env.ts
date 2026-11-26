@@ -52,8 +52,8 @@ const EnvSchema = z.object({
    */
   CRM_UNSUBSCRIBE_SECRET: z.string().min(32),
   /**
-   * Send CRM messages by email too (else in-app only). Keep `false` until the storefront
-   * `/{locale}/unsubscribe` page linked from every CRM email exists (legal opt-out path).
+   * Send CRM messages by email too (else in-app only). Default `false`; may be turned on — the
+   * storefront `/{locale}/unsubscribe` page linked from every CRM email (legal opt-out path) exists.
    */
   CRM_EMAIL_ENABLED: z
     .enum(['true', 'false'])
