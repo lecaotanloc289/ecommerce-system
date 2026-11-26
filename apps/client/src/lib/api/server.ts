@@ -1,4 +1,5 @@
 import { cache } from 'react';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import createClient from 'openapi-fetch';
 import type { paths } from '@repo/sdk';
@@ -22,12 +23,18 @@ import {
 import type { CatalogFilters } from '../catalog-query';
 import { serverApiOrigin } from './config';
 import { parseResult, type FetchResult, type ResponseSchema } from './errors';
+import { VISITOR_IP_HEADER, ssrClientHeaders } from './ssr-client';
 
 /**
  * Server-side (RSC / `generateMetadata`) catalog reads. Public endpoints only — no auth, no
  * cookies forwarded. Every function is wrapped in React `cache()`, so a page and its
  * `generateMetadata` (or two components) asking for the same data in one request share one
- * API call: SSR traffic shares the Worker egress IP's rate-limit bucket on the API.
+ * API call.
+ *
+ * Rate limit: these calls leave from the Worker's egress IP. When `SSR_CLIENT_KEY` is set
+ * (server-only secret shared with the API) each call carries the key + the visitor's IP
+ * (`CF-Connecting-IP` of the page request), so the API counts it in that visitor's bucket; unset →
+ * all SSR traffic shares the egress IP's bucket (`ssr-client.ts`).
  *
  * Pages that call these must render dynamically (`export const dynamic = 'force-dynamic'`):
  * OpenNext runs with a read-only static-assets incremental cache, so ISR / `revalidate` would
@@ -37,8 +44,26 @@ import { parseResult, type FetchResult, type ResponseSchema } from './errors';
  * Errors: a 404 calls `notFound()`; any other non-2xx throws `ApiError` (→ `error.tsx`).
  */
 function client() {
-  return createClient<paths>({ baseUrl: serverApiOrigin() });
+  const api = createClient<paths>({ baseUrl: serverApiOrigin() });
+  api.use({
+    async onRequest({ request }) {
+      const trusted = await trustedClientHeaders();
+      for (const [name, value] of Object.entries(trusted)) request.headers.set(name, value);
+      return request;
+    },
+  });
+  return api;
 }
+
+/**
+ * Key + visitor IP for this page request (resolved once per request). Without a key — local dev,
+ * builds, deployments not behind Cloudflare — the incoming request headers are never read.
+ */
+const trustedClientHeaders = cache(async (): Promise<Record<string, string>> => {
+  const key = process.env.SSR_CLIENT_KEY;
+  if (!key?.trim()) return {};
+  return ssrClientHeaders(key, (await headers()).get(VISITOR_IP_HEADER));
+});
 
 async function read<T>(call: Promise<FetchResult>, schema: ResponseSchema<T>): Promise<T> {
   const result = await call;
