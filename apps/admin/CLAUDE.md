@@ -189,6 +189,14 @@ admin-only rows below (sidebar + route guard + in-page gating; the API enforces 
 | `/platform/settings`     | ADMIN | Commission as percent (`lib/bps.ts`: exact integer bps ↔ percent, ≤ 2 decimals), hold / refund-window days, payment timeout, max coupon stack, currencies. `lib/settings-form.ts` mirrors the server bounds (default ∈ supported)                                                                               |
 | `/platform/users`        | ADMIN | Search; grant / revoke PLATFORM_STAFF / PLATFORM_ADMIN. `params.reason` (`last-platform-admin`, `self-demotion`, `not-platform-admin`) maps to specific texts in `errorMessage`                                                                                                                                 |
 
+`/platform/seasonal-events` (**ADMIN only**, T8.8, `seasonal-events-page`): one row per calendar event
+(`GET /v1/platform/seasonal-events`, a plain list, not a cursor list) with On / Off and its featured
+categories; "Edit" opens a dialog — switch + category checkboxes from `GET /v1/categories` (at most
+`SEASONAL_EVENT_MAX_CATEGORIES`, saved in the order they were ticked, shown as "Order: A → B") →
+`PUT /v1/platform/seasonal-events/:eventId` (the whole setting). Event names come from the shared
+`events.<id>.name` catalog; dates and artwork are code. No categories = the storefront shows top-rated
+products. Like settings and users it is hidden from staff (sidebar + route guard).
+
 Reusable widgets in `src/components/`: `status-badge` (enum → translated coloured badge), `money-text`
 (core `Money` via `formatMoney`), `confirm-reason-dialog` (required trimmed 1..500 reason: suspend, block,
 reject, refund), `cursor-table`, `filter-bar` (`FilterSelect`, `SearchForm`, `FilterBar`).
@@ -197,7 +205,8 @@ reject, refund), `cursor-table`, `filter-bar` (`FilterSelect`, `SearchForm`, `Fi
 
 Tests: `test/platform-lib.test.ts` (bps, slug, settings validation, reason mapping) and
 `test/platform-pages.test.tsx` (approve / reject dialogs, role gating, refund, refund retry, settings, users, dashboard;
-global `fetch` faked). Signed-in flows need the OAuth round-trip, so they are covered by these tests, not
+global `fetch` faked), `test/platform-seasonal-events.test.tsx` (staff gating, list, edit dialog → PUT body +
+Idempotency-Key, category cap, server error). Signed-in flows need the OAuth round-trip, so they are covered by these tests, not
 exercised in a real browser.
 
 ## Adding a portal page (T5.3 / T5.4)

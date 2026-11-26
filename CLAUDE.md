@@ -31,6 +31,7 @@ This file is the **constitution**. Every PR must respect the Golden Rules and NE
 - `packages/streaming` (`@repo/streaming`) — Cloudflare Stream live-input adapter + in-memory fake, timing-safe webhook verification (see `packages/streaming/CLAUDE.md`).
 - `workers/outbox` (`@workers/outbox`) — live-shopping outbox worker: claims only the `live_session.*` event types (everything else belongs to `@workers/jobs`), BullMQ queue + handlers (provision / retire Cloudflare live inputs, disconnect-grace auto-end) (see `workers/outbox/CLAUDE.md`).
 - Vendor CRM (wave 7) — backend done: customer 360 / segments / tags / notes, post-purchase automations config, segment campaigns with coupons, customer notifications + per-shop consent + unsubscribe (see `docs/superpowers/plans/2026-11-23-vendor-crm.md`). Delivery (K5) runs in `@workers/jobs`: automation scheduling on `sub-order.delivered` / `.completed`, campaign start, per-message send with send-time re-checks (in-app; email behind `CRM_EMAIL_ENABLED`, off until the unsubscribe page exists; RFC 8058 one-click unsubscribe); the storefront unsubscribe page / notification UI and admin CRM screens are not built yet.
+- Seasonal events (T8.8, decision H8) — admin-managed: table `seasonal_event_settings` (`SeasonalEventSetting`, 43rd model; on/off + featured category ids per calendar event, no row = on with nothing featured), `GET /v1/seasonal-events` (public) + `GET/PUT /v1/platform/seasonal-events[/:eventId]` (PLATFORM_ADMIN) in `server/src/seasonal-events/`, admin page `/platform/seasonal-events`; the storefront only themes enabled events and takes its picks from the featured categories (top-rated products when none).
 
 Known gap: on the current deploy targets the admin and API are cross-site, so the SameSite=Lax refresh cookie is not sent and admin sign-in does not persist until a shared domain or same-origin `/v1` proxy exists (see `apps/admin/CLAUDE.md`).
 
@@ -440,6 +441,9 @@ Order (parent, customer-facing)
 
 PlatformSettings (singleton row)
   commission_bps, hold_period_days, refund_window_days, supported_currencies, ...
+
+SeasonalEventSetting (optional row per calendar event id from @repo/core SEASONAL_EVENT_IDS)
+  event_id, is_enabled, category_ids[]   (no row = enabled, nothing featured)
 
 OutboxEvent
   aggregate_id, event_type, payload (JSONB), created_at, processed_at?,

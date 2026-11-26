@@ -319,6 +319,6 @@ Runtime: `packages/ui/src/styles/themes.css` (import **sau** `tokens.css`). Mọ
 - `--color-accent-swatch-indigo` = bản ghim của indigo-9, chỉ để vẽ ô màu "Indigo" trong bộ chọn (vì `--color-indigo-9` chính là thứ accent ghi đè).
 - Component **không** tham chiếu `data-accent` — cứ dùng semantic token như bình thường.
 
-**Theo mùa (storefront):** lịch sự kiện (ngày dương / âm lịch / thứ n trong tháng, cửa sổ hiển thị, độ ưu tiên) nằm ở `@repo/core/calendar`; mỗi sự kiện gán 1 accent + 3 motif + danh mục gợi ý trong `apps/client/src/lib/seasonal-themes.ts`. Khi accent người dùng = "Theo mùa", accent của sự kiện đang chạy được áp dụng.
+**Theo mùa (storefront):** lịch sự kiện (ngày dương / âm lịch / thứ n trong tháng, cửa sổ hiển thị, độ ưu tiên) nằm ở `@repo/core/calendar`; mỗi sự kiện gán 1 accent + 3 motif trong `apps/client/src/lib/seasonal-themes.ts`; bật/tắt sự kiện và danh mục gợi ý do admin cấu hình (`/platform/seasonal-events` → `GET /v1/seasonal-events`), sự kiện bị tắt không được trang trí. Khi accent người dùng = "Theo mùa", accent của sự kiện đang chạy được áp dụng.
 
 **Minh họa sự kiện** (`apps/client/src/components/seasonal/`): motif SVG tự vẽ trên lưới 64×64, tô bằng utility token (`fill-danger-9`, `stroke-warning-10`…), giữ màu riêng của motif (đèn lồng luôn đỏ/vàng) bất kể accent. Hiệu ứng rơi/bay: `aria-hidden`, `pointer-events: none`, tắt khi `prefers-reduced-motion` hoặc người dùng tắt.

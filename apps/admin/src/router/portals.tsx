@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import {
+  CalendarDays,
   FileCheck,
   LayoutDashboard,
   Package,
@@ -28,6 +29,7 @@ import { OrdersPage } from '@/pages/platform/orders-page';
 import { PlatformDashboardPage } from '@/pages/platform/platform-dashboard-page';
 import { ProductsPage } from '@/pages/platform/products-page';
 import { RefundsPage } from '@/pages/platform/refunds-page';
+import { SeasonalEventsPage } from '@/pages/platform/seasonal-events-page';
 import { SettingsPage } from '@/pages/platform/settings-page';
 import { UsersPage } from '@/pages/platform/users-page';
 import { VendorsPage } from '@/pages/platform/vendors-page';
@@ -145,6 +147,13 @@ export const PLATFORM_PORTAL: PortalConfig = {
       icon: Settings,
       roles: PLATFORM_ADMIN_ROLES,
       element: <SettingsPage />,
+    },
+    {
+      path: 'seasonal-events',
+      labelKey: 'admin.nav.seasonalEvents',
+      icon: CalendarDays,
+      roles: PLATFORM_ADMIN_ROLES,
+      element: <SeasonalEventsPage />,
     },
     {
       path: 'users',
