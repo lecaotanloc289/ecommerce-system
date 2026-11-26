@@ -22,6 +22,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { RefundsModule } from './refunds/refunds.module';
+import { SeasonalEventsModule } from './seasonal-events/seasonal-events.module';
 import { StorageModule } from './storage/storage.module';
 import { VendorApplicationsModule } from './vendor-applications/vendor-applications.module';
 import { VendorStaffModule } from './vendor-staff/vendor-staff.module';
@@ -66,6 +67,7 @@ const isDev = process.env.NODE_ENV !== 'production';
     NotificationsModule,
     CrmConsentModule,
     ZaloModule,
+    SeasonalEventsModule,
     LiveModule.register({ devRoutes: devLiveRoutesEnabled(process.env) }),
   ],
   providers: [

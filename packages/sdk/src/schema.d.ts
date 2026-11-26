@@ -908,6 +908,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/platform/seasonal-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Setting of every calendar event (stored or defaults) */
+        get: operations["PlatformSeasonalEventsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/seasonal-events/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Setting of one event; unknown event id → 422 */
+        get: operations["PlatformSeasonalEventsController_get"];
+        /**
+         * Replace one event setting: on/off + featured categories (admin only)
+         * @description Up to 8 distinct category ids, kept in the given order; an id that is not an existing category → 422 `common.error.validation-failed {field: categoryIds}`.
+         */
+        put: operations["PlatformSeasonalEventsController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/platform/settings": {
         parameters: {
             query?: never;
@@ -1198,6 +1236,26 @@ export interface paths {
         };
         /** Full-text + trigram product search */
         get: operations["ProductsController_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/seasonal-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Enabled seasonal events with their featured categories (public)
+         * @description An event missing from the list is switched off. `categories` are in the admin order, resolved to `locale`; empty = nothing featured (the storefront falls back to top-rated).
+         */
+        get: operations["SeasonalEventsPublicController_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3453,6 +3511,37 @@ export interface components {
         ScheduleCrmCampaignDto: {
             scheduledAt: string | null;
         };
+        SeasonalEventPublicListDto_Output: {
+            items: {
+                categories: {
+                    id: string;
+                    name: string;
+                    slug: string;
+                }[];
+                /** @enum {string} */
+                eventId: "new-year" | "lunar-new-year" | "lantern-festival" | "valentines-day" | "womens-day" | "hung-kings" | "reunification-day" | "mothers-day" | "childrens-day" | "dragon-boat" | "fathers-day" | "family-day" | "vu-lan" | "national-day" | "mid-autumn" | "vietnamese-womens-day" | "halloween" | "singles-day" | "teachers-day" | "black-friday" | "double-twelve" | "christmas";
+            }[];
+        };
+        SeasonalEventSettingDto_Output: {
+            categoryIds: string[];
+            /** @enum {string} */
+            eventId: "new-year" | "lunar-new-year" | "lantern-festival" | "valentines-day" | "womens-day" | "hung-kings" | "reunification-day" | "mothers-day" | "childrens-day" | "dragon-boat" | "fathers-day" | "family-day" | "vu-lan" | "national-day" | "mid-autumn" | "vietnamese-womens-day" | "halloween" | "singles-day" | "teachers-day" | "black-friday" | "double-twelve" | "christmas";
+            isEnabled: boolean;
+            updatedAt: string | null;
+        };
+        SeasonalEventSettingListDto_Output: {
+            items: {
+                categoryIds: string[];
+                /** @enum {string} */
+                eventId: "new-year" | "lunar-new-year" | "lantern-festival" | "valentines-day" | "womens-day" | "hung-kings" | "reunification-day" | "mothers-day" | "childrens-day" | "dragon-boat" | "fathers-day" | "family-day" | "vu-lan" | "national-day" | "mid-autumn" | "vietnamese-womens-day" | "halloween" | "singles-day" | "teachers-day" | "black-friday" | "double-twelve" | "christmas";
+                isEnabled: boolean;
+                updatedAt: string | null;
+            }[];
+        };
+        SeasonalEventSettingUpdateDto: {
+            categoryIds: string[];
+            isEnabled: boolean;
+        };
         SendLiveChatMessageDto: {
             clientMessageId: string;
             text: string;
@@ -5327,6 +5416,75 @@ export interface operations {
             };
         };
     };
+    PlatformSeasonalEventsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonalEventSettingListDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformSeasonalEventsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: "new-year" | "lunar-new-year" | "lantern-festival" | "valentines-day" | "womens-day" | "hung-kings" | "reunification-day" | "mothers-day" | "childrens-day" | "dragon-boat" | "fathers-day" | "family-day" | "vu-lan" | "national-day" | "mid-autumn" | "vietnamese-womens-day" | "halloween" | "singles-day" | "teachers-day" | "black-friday" | "double-twelve" | "christmas";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonalEventSettingDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformSeasonalEventsController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                eventId: "new-year" | "lunar-new-year" | "lantern-festival" | "valentines-day" | "womens-day" | "hung-kings" | "reunification-day" | "mothers-day" | "childrens-day" | "dragon-boat" | "fathers-day" | "family-day" | "vu-lan" | "national-day" | "mid-autumn" | "vietnamese-womens-day" | "halloween" | "singles-day" | "teachers-day" | "black-friday" | "double-twelve" | "christmas";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeasonalEventSettingUpdateDto"];
+            };
+        };
+        responses: {
+            /** @description The stored setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonalEventSettingDto_Output"];
+                };
+            };
+        };
+    };
     PlatformSettingsController_get: {
         parameters: {
             query?: never;
@@ -5791,6 +5949,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductSummaryPageDto_Output"];
+                };
+            };
+        };
+    };
+    SeasonalEventsPublicController_list: {
+        parameters: {
+            query?: {
+                locale?: "vi" | "en";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonalEventPublicListDto_Output"];
                 };
             };
         };

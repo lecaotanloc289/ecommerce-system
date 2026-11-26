@@ -761,6 +761,21 @@ model PlatformSettings {
   @@map("platform_settings")
 }
 
+/// Admin switch + featured categories of one seasonal event (decision H8). `eventId` is an id of
+/// `@repo/core` SEASONAL_EVENT_IDS — text, not a DB enum: the calendar lives in code and the API
+/// validates the id. No row = the event is enabled with no featured categories. `categoryIds`
+/// keeps the admin's order and has no FK (an array cannot carry one), so readers must drop ids
+/// whose category no longer exists.
+model SeasonalEventSetting {
+  eventId     String   @id @map("event_id")
+  isEnabled   Boolean  @default(true) @map("is_enabled")
+  categoryIds String[] @default([]) @map("category_ids")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("seasonal_event_settings")
+}
+
 model OutboxEvent {
   id            String    @id
   aggregateId   String    @map("aggregate_id")

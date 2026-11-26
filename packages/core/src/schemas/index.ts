@@ -25,3 +25,4 @@ export * from './crm';
 export * from './notification';
 export * from './zalo';
 export * from './live';
+export * from './seasonal-event';
