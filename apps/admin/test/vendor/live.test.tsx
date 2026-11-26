@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,7 @@ import { useLocaleStore } from '@/i18n/use-locale';
 import {
   appendChatMessage,
   CHAT_HISTORY_LIMIT,
+  mergeChatHistory,
   parseLiveEvent,
   removeChatMessage,
 } from '@/pages/vendor/live-events';
@@ -119,6 +120,13 @@ describe('live helpers', () => {
     expect(next.at(-1)?.text).toBe('last');
     expect(next[0]?.text).toBe('m1');
     expect(removeChatMessage([first], first.id)).toEqual([]);
+  });
+
+  it('keeps messages pushed while the history was loading', () => {
+    const [a, b, c] = [message(1, 'a'), message(2, 'b'), message(3, 'c')];
+    expect(mergeChatHistory([a, b], [a, b, c])).toEqual([a, b, c]);
+    expect(mergeChatHistory([a, b, c], [a])).toEqual([a, b, c]);
+    expect(mergeChatHistory([], undefined)).toEqual([]);
   });
 
   it('parses SSE frames and drops malformed ones', () => {
@@ -390,7 +398,7 @@ describe('/vendor/live/:id studio', () => {
       }
     }
     vi.stubGlobal('EventSource', FakeEventSource);
-    stubApi({
+    const fake = stubApi({
       [DETAIL]: () => json(liveSession({ status: 'LIVE', isEncoderConnected: true })),
       [CHAT]: () => json([message(1, 'hello')]),
     });
@@ -410,5 +418,15 @@ describe('/vendor/live/:id studio', () => {
     await waitFor(() => expect(within(chat).queryByText('hello')).toBeNull());
     source.emit('viewers.updated', { type: 'viewers.updated', sessionId: SESSION, count: 12 });
     expect(await screen.findByText('12 watching')).toBeTruthy();
+
+    // A refused stream (429 / 5xx) closes for good: say so, refetch, re-open after a backoff.
+    const detailCalls = fake.find(DETAIL).length;
+    source.readyState = FakeEventSource.CLOSED;
+    act(() => source.onerror?.());
+    expect(await screen.findByText(/reconnecting/)).toBeTruthy();
+    await waitFor(() => expect(fake.find(DETAIL).length).toBeGreaterThan(detailCalls));
+    await waitFor(() => expect(sources).toHaveLength(2), { timeout: 4000 });
+    act(() => sources[1]?.onopen?.());
+    await waitFor(() => expect(screen.queryByText(/reconnecting/)).toBeNull());
   });
 });

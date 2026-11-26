@@ -9,7 +9,12 @@ import { StatusPill } from '@/components/status-badge';
 import { useLocale } from '@/i18n/use-locale';
 import { toApiError, unwrap } from '@/lib/api-error';
 import { useApiMutation } from '@/lib/use-api-mutation';
-import { CHAT_HISTORY_LIMIT, removeChatMessage, type LiveStreamStatus } from './live-events';
+import {
+  CHAT_HISTORY_LIMIT,
+  mergeChatHistory,
+  removeChatMessage,
+  type LiveStreamStatus,
+} from './live-events';
 
 export const chatKey = (sessionId: string) => ['vendor', 'live', sessionId, 'chat'] as const;
 
@@ -42,7 +47,12 @@ export function LiveChatPanel({
         api.GET('/v1/live-sessions/{id}/messages', {
           params: { path: { id: sessionId }, query: { limit: CHAT_HISTORY_LIMIT } },
         }),
-      ).then((data) => LiveChatMessageSchema.array().parse(data)),
+      ).then((data) =>
+        mergeChatHistory(
+          LiveChatMessageSchema.array().parse(data),
+          queryClient.getQueryData<LiveChatMessage[]>(chatKey(sessionId)),
+        ),
+      ),
   });
 
   const remove = useApiMutation(

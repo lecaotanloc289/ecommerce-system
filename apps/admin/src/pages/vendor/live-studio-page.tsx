@@ -34,8 +34,11 @@ import { IngestCredentialsSection } from './live-ingest';
 import { VENDOR_LIVE_KEY } from './live-page';
 import { LiveProductPicker, productName, useLiveProductCatalog } from './live-products';
 
-/** While the provider input is being created (outbox worker), poll the session. */
-const PROVISIONING_POLL_MS = 3000;
+/**
+ * Poll a SCHEDULED session until it is provisioned (outbox worker) and its encoder is connected:
+ * the SSE events for both are best-effort, and Go live depends on them.
+ */
+const SETUP_POLL_MS = 3000;
 
 const sessionKey = (id: string) => [...VENDOR_LIVE_KEY, 'detail', id] as const;
 const isOpenStatus = (session: VendorLiveSession) =>
@@ -64,8 +67,9 @@ export function LiveStudioPage() {
       ),
     refetchInterval: (q) => {
       const session = q.state.data;
-      return session?.status === 'SCHEDULED' && !session.isProvisioned
-        ? PROVISIONING_POLL_MS
+      return session?.status === 'SCHEDULED' &&
+        (!session.isProvisioned || !session.isEncoderConnected)
+        ? SETUP_POLL_MS
         : false;
     },
   });
@@ -82,6 +86,10 @@ export function LiveStudioPage() {
   const streamStatus = useLiveEvents(id, isOpen, {
     onOpen: () => {
       void refresh();
+    },
+    // The stream was refused (over, rate-limited, edge error): a refetch shows whether it is over.
+    onClosed: () => {
+      void queryClient.invalidateQueries({ queryKey: sessionKey(id) });
     },
     onEvent: (event: LiveEvent) => {
       switch (event.type) {
