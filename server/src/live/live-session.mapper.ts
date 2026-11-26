@@ -1,11 +1,14 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   type LivePlayback,
-  type LiveSession,
   type LiveSessionProduct,
   LiveSessionProductSchema,
-  LiveSessionSchema,
   LiveSessionStatus,
+  type ProductSummary,
+  type PublicLiveSession,
+  type PublicLiveSessionDetail,
+  PublicLiveSessionDetailSchema,
+  PublicLiveSessionSchema,
   type VendorLiveSession,
   VendorLiveSessionSchema,
 } from '@repo/core';
@@ -22,6 +25,16 @@ export type LiveSessionRow = Prisma.LiveSessionGetPayload<{
   include: typeof LIVE_SESSION_INCLUDE;
 }>;
 
+/** Storefront reads also carry the shop (`PublicLiveSession.vendor`). */
+export const LIVE_SESSION_PUBLIC_INCLUDE = {
+  ...LIVE_SESSION_INCLUDE,
+  vendor: { select: { id: true, slug: true, displayName: true, logoUrl: true } },
+} satisfies Prisma.LiveSessionInclude;
+
+export type PublicLiveSessionRow = Prisma.LiveSessionGetPayload<{
+  include: typeof LIVE_SESSION_PUBLIC_INCLUDE;
+}>;
+
 type LiveSessionProductRow = LiveSessionRow['products'][number];
 
 const iso = (date: Date | null): string | null => (date === null ? null : date.toISOString());
@@ -33,8 +46,20 @@ export class LiveSessionMapper {
 
   constructor(@Inject(STREAM_PROVIDER) private readonly stream: StreamProvider) {}
 
-  toPublic(row: LiveSessionRow): LiveSession {
-    return LiveSessionSchema.parse(this.publicShape(row));
+  toPublic(row: PublicLiveSessionRow): PublicLiveSession {
+    return PublicLiveSessionSchema.parse({ ...this.publicShape(row), vendor: row.vendor });
+  }
+
+  /** Public session + the catalog cards of its line-up (already filtered and ordered). */
+  toPublicDetail(
+    row: PublicLiveSessionRow,
+    productSummaries: readonly ProductSummary[],
+  ): PublicLiveSessionDetail {
+    return PublicLiveSessionDetailSchema.parse({
+      ...this.publicShape(row),
+      vendor: row.vendor,
+      productSummaries,
+    });
   }
 
   /** Owner / platform view: public fields + provisioning, encoder, end note, createdAt. */

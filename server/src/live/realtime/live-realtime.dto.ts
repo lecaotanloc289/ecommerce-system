@@ -1,4 +1,9 @@
-import { MuteLiveUserSchema, SendLiveChatMessageSchema, SendLiveReactionSchema } from '@repo/core';
+import {
+  LiveChatMessageSchema,
+  MuteLiveUserSchema,
+  SendLiveChatMessageSchema,
+  SendLiveReactionSchema,
+} from '@repo/core';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
@@ -6,6 +11,7 @@ import { z } from 'zod';
 export class SendLiveChatMessageDto extends createZodDto(SendLiveChatMessageSchema) {}
 export class SendLiveReactionDto extends createZodDto(SendLiveReactionSchema) {}
 export class MuteLiveUserDto extends createZodDto(MuteLiveUserSchema) {}
+export class LiveChatMessageDto extends createZodDto(LiveChatMessageSchema) {}
 
 /**
  * `GET /live-sessions/:id/messages?limit=` — server-local until it moves to `@repo/core`

@@ -277,6 +277,22 @@ describe('Live sessions HTTP', () => {
     expect(detail.statusCode).toBe(200);
     expect(detail.json()).toMatchObject({ id: session.id, playback: null });
     expect(detail.json()).not.toHaveProperty('isProvisioned');
+    expect(detail.json()).toMatchObject({
+      vendor: { id: expect.any(String), displayName: expect.any(String) },
+      productSummaries: [expect.objectContaining({ name: 'Test Product (vi)' })],
+    });
+    const en = await ctx.app.inject({
+      method: 'GET',
+      url: `/v1/live-sessions/${session.id}?locale=en`,
+    });
+    expect(en.json<{ productSummaries: { name: string }[] }>().productSummaries[0]?.name).toBe(
+      'Test Product',
+    );
+    const badLocale = await ctx.app.inject({
+      method: 'GET',
+      url: `/v1/live-sessions/${session.id}?locale=fr`,
+    });
+    expect(badLocale.statusCode).toBe(422);
 
     await ctx.app.inject({
       method: 'POST',

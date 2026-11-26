@@ -649,7 +649,7 @@ describe('LiveSessionService (Postgres + Redis)', () => {
       await expect(ctx.service.listPublic('CANCELLED')).rejects.toMatchObject({
         code: 'common.error.validation-failed',
       });
-      await expect(ctx.service.getPublic(cancelled.id)).rejects.toMatchObject({
+      await expect(ctx.service.getPublic(cancelled.id, 'vi')).rejects.toMatchObject({
         code: 'live.error.not-found',
       });
 
@@ -659,8 +659,9 @@ describe('LiveSessionService (Postgres + Redis)', () => {
       await expect(ctx.service.attachRecording(liveInputId, 'video123')).resolves.toBe(true);
       // First recording wins.
       await expect(ctx.service.attachRecording(liveInputId, 'video456')).resolves.toBe(false);
-      const replay = await ctx.service.getPublic(live.id);
+      const { productSummaries, ...replay } = await ctx.service.getPublic(live.id, 'vi');
       expect(replay.playback).toEqual(ctx.stream.videoPlayback('video123'));
+      expect(productSummaries.map((p) => p.id)).toEqual([productA]);
       await expect(ctx.service.listPublic('ENDED')).resolves.toEqual([replay]);
       expect(await events.forSession(live.id)).toContainEqual({
         type: 'recording.ready',
@@ -668,11 +669,41 @@ describe('LiveSessionService (Postgres + Redis)', () => {
       });
     });
 
+    it('carries the shop, and the detail the visible line-up as catalog cards', async () => {
+      const session = await createSession(owner, [productC, productA, productB]);
+      await ctx.db.product.update({ where: { id: productA }, data: { status: 'ARCHIVED' } });
+      const shop = await ctx.db.vendor.findUniqueOrThrow({ where: { id: vendorId } });
+      const vendor = {
+        id: shop.id,
+        slug: shop.slug,
+        displayName: shop.displayName,
+        logoUrl: shop.logoUrl,
+      };
+
+      const [listed] = await ctx.service.listPublic('SCHEDULED');
+      expect(listed).toMatchObject({ id: session.id, vendor });
+      expect(listed).not.toHaveProperty('productSummaries');
+
+      const en = await ctx.service.getPublic(session.id, 'en');
+      expect(en.vendor).toEqual(vendor);
+      // Whole line-up in `products`; the archived product has no card; line-up order kept.
+      expect(en.products.map((p) => p.productId)).toEqual([productC, productA, productB]);
+      expect(en.productSummaries.map((p) => p.id)).toEqual([productC, productB]);
+      expect(en.productSummaries[0]).toMatchObject({
+        vendorId,
+        name: 'Test Product',
+        basePrice: expect.objectContaining({ currency: expect.any(String) }),
+        rating: { average: null, count: 0 },
+      });
+      const vi = await ctx.service.getPublic(session.id, 'vi');
+      expect(vi.productSummaries[0]?.name).toBe('Test Product (vi)');
+    });
+
     it('hides sessions of a suspended vendor', async () => {
       const { session } = await liveSession();
       await ctx.db.vendor.update({ where: { id: vendorId }, data: { status: 'SUSPENDED' } });
       await expect(ctx.service.listPublic()).resolves.toEqual([]);
-      await expect(ctx.service.getPublic(session.id)).rejects.toMatchObject({
+      await expect(ctx.service.getPublic(session.id, 'vi')).rejects.toMatchObject({
         code: 'live.error.not-found',
       });
     });

@@ -123,7 +123,8 @@ Checked at checkout and payment retry (`payment.error.provider-currency-unsuppor
 - **Live (`schemas/live.ts`):** request/read shapes, the realtime `LiveEventSchema` union (SSE
   payloads) and `LiveOutboxEventSchema` (outbox rows the worker consumes) — the shared contract of
   `docs/superpowers/plans/2026-11-23-live-shopping.md` §1. `ReactionKind` lives here, not in
-  `enums/`, because it is never persisted. Request datetimes accept an offset; read datetimes are UTC `Z`.
+  `enums/`, because it is never persisted. Storefront reads: `PublicLiveSession` (+ `vendor: LiveSessionVendor`)
+  and `PublicLiveSessionDetail` (+ `productSummaries: ProductSummary[]`). Request datetimes accept an offset; read datetimes are UTC `Z`.
 
 ## Commands
 
