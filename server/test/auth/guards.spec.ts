@@ -10,9 +10,8 @@ import {
   currentUserFactory,
   oauthProfileFactory,
 } from '../../src/auth/decorators/current-user.decorator';
-import { OAUTH_STATE_COOKIE } from '../../src/auth/auth.http';
 import { AccessTokenClaimsSchema, type AccessTokenClaimsInput } from '../../src/auth/auth.schemas';
-import { fakeReply, fakeRequest, httpContext } from '../helpers';
+import { fakeReply, fakeRequest, httpContext, testEnv } from '../helpers';
 
 const USER_ID = '01J9ZQ4V6N5X8Y7W3T2R1P0M9K';
 const VENDOR_ID = '01J9ZQ4V6N5X8Y7W3T2R1P0VND';
@@ -168,40 +167,90 @@ describe('@CurrentUser / @CurrentOAuthProfile factories', () => {
 });
 
 describe('OAuth state (login-CSRF) guards', () => {
-  it('start guard binds a random state + app to an HttpOnly cookie and passes it to Passport', () => {
-    const guard = new (OAuthStartGuard('google'))();
+  const env = testEnv({
+    OAUTH_CALLBACK_ORIGIN_WEB: 'https://shop.example.com',
+    OAUTH_CALLBACK_ORIGIN_ADMIN: 'https://admin.example.com',
+  });
+  const cookieOptions = expect.objectContaining({
+    httpOnly: true,
+    secure: true,
+    sameSite: 'lax',
+    path: '/v1/auth',
+  });
+
+  it("start guard binds the state to the app's cookie and sends that app's callback URL", () => {
+    const guard = new (OAuthStartGuard('google'))(env);
     const reply = fakeReply();
     const options = guard.getAuthenticateOptions(
       httpContext(fakeRequest({ query: { app: 'admin' } }), reply),
     );
 
-    expect(options).toEqual({ session: false, state: expect.stringMatching(/^[\w-]{43}$/) });
+    expect(options).toEqual({
+      session: false,
+      state: expect.stringMatching(/^admin\.[\w-]{43}$/),
+      callbackURL: 'https://admin.example.com/v1/auth/google/callback',
+    });
     expect(reply.setCookie).toHaveBeenCalledWith(
-      OAUTH_STATE_COOKIE,
-      `${options?.state}.admin`,
-      expect.objectContaining({ httpOnly: true, secure: true, sameSite: 'lax', path: '/v1/auth' }),
+      'oauth_state_admin',
+      options?.state,
+      cookieOptions,
     );
   });
 
   it('start guard falls back to app=web for an unknown app', () => {
-    const guard = new (OAuthStartGuard('facebook'))();
+    const guard = new (OAuthStartGuard('facebook'))(env);
     const reply = fakeReply();
     const options = guard.getAuthenticateOptions(
       httpContext(fakeRequest({ query: { app: 'evil' } }), reply),
     );
-    expect(reply.setCookie.mock.calls[0][1]).toBe(`${options?.state}.web`);
+    expect(options).toMatchObject({
+      state: expect.stringMatching(/^web\./),
+      callbackURL: 'https://shop.example.com/v1/auth/facebook/callback',
+    });
+    expect(reply.setCookie).toHaveBeenCalledWith('oauth_state_web', options?.state, cookieOptions);
   });
 
   it.each([
-    ['no state cookie', {}, { state: 'abc' }],
-    ['no state param', { [OAUTH_STATE_COOKIE]: 'abc.web' }, {}],
-    ['mismatched state', { [OAUTH_STATE_COOKIE]: 'abc.web' }, { state: 'abd' }],
+    ['no state cookie', {}, { state: 'web.abc' }],
+    ['no state param', { oauth_state_web: 'web.abc' }, {}],
+    ['mismatched state', { oauth_state_web: 'web.abc' }, { state: 'web.abd' }],
+    ['a state that names no app', { oauth_state_web: 'abc' }, { state: 'abc' }],
+    [
+      "a state held by the other app's cookie",
+      { oauth_state_web: 'admin.abc' },
+      { state: 'admin.abc' },
+    ],
   ])('callback guard rejects %s before contacting the provider', (_case, cookies, query) => {
-    const guard = new (OAuthCallbackGuard('google'))();
-    const reply = fakeReply();
-    expect(() => guard.canActivate(httpContext(fakeRequest({ cookies, query }), reply))).toThrow(
+    const guard = new (OAuthCallbackGuard('google'))(env);
+    const request = fakeRequest({ cookies, query });
+    expect(() => guard.canActivate(httpContext(request, fakeReply()))).toThrow(
       expect.objectContaining({ code: 'auth.error.oauth-failed' }),
     );
-    expect(reply.clearCookie).toHaveBeenCalledWith(OAUTH_STATE_COOKIE, expect.anything());
+    expect(request).not.toHaveProperty('oauthApp');
+  });
+
+  it('callback guard clears the state cookie of the app the state names (single use)', () => {
+    const guard = new (OAuthCallbackGuard('google'))(env);
+    const reply = fakeReply();
+    const request = fakeRequest({
+      cookies: { oauth_state_admin: 'admin.abc' },
+      query: { state: 'admin.abd' },
+    });
+    expect(() => guard.canActivate(httpContext(request, reply))).toThrow();
+    expect(reply.clearCookie).toHaveBeenCalledWith('oauth_state_admin', cookieOptions);
+  });
+
+  it("callback guard exchanges the code with the verified app's callback URL", () => {
+    const guard = new (OAuthCallbackGuard('facebook'))(env);
+    expect(
+      guard.getAuthenticateOptions(httpContext({ ...fakeRequest(), oauthApp: 'admin' })),
+    ).toEqual({
+      session: false,
+      property: 'oauthProfile',
+      callbackURL: 'https://admin.example.com/v1/auth/facebook/callback',
+    });
+    expect(() => guard.getAuthenticateOptions(httpContext(fakeRequest()))).toThrow(
+      expect.objectContaining({ code: 'auth.error.oauth-failed' }),
+    );
   });
 });

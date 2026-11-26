@@ -64,6 +64,25 @@ describe('parseEnv', () => {
     expect(() => testEnv({ ...placeholders, NODE_ENV: 'production' })).toThrow(/Placeholder/);
   });
 
+  it('defaults the per-app OAuth callback origins to the local API and requires real ones in production', () => {
+    expect(testEnv()).toMatchObject({
+      OAUTH_CALLBACK_ORIGIN_WEB: 'http://localhost:3001',
+      OAUTH_CALLBACK_ORIGIN_ADMIN: 'http://localhost:3001',
+    });
+    expect(() => testEnv({ OAUTH_CALLBACK_ORIGIN_ADMIN: 'not a url' })).toThrow(
+      /OAUTH_CALLBACK_ORIGIN_ADMIN/,
+    );
+    expect(() =>
+      testEnv({ NODE_ENV: 'production', OAUTH_CALLBACK_ORIGIN_WEB: 'https://shop.example.com' }),
+    ).toThrow(/OAUTH_CALLBACK_ORIGIN_WEB and OAUTH_CALLBACK_ORIGIN_ADMIN/);
+  });
+
+  it('keeps API_PROXY_SECRET optional but at least 32 characters', () => {
+    expect(testEnv().API_PROXY_SECRET).toBeUndefined();
+    expect(testEnv({ API_PROXY_SECRET: 'p'.repeat(32) }).API_PROXY_SECRET).toHaveLength(32);
+    expect(() => testEnv({ API_PROXY_SECRET: 'short' })).toThrow(/API_PROXY_SECRET/);
+  });
+
   describe('live streaming', () => {
     const cloudflare = {
       LIVE_STREAM_PROVIDER: 'cloudflare',
@@ -94,13 +113,15 @@ describe('parseEnv', () => {
         /LIVE_STREAM_PROVIDER/,
       );
       expect(() => testEnv({ NODE_ENV: 'production' })).toThrow(/LIVE_STREAM_PROVIDER/);
-      // Production also requires non-localhost storage URLs (see the S3 refine).
-      const productionStorage = {
+      // Production also requires non-localhost storage URLs and OAuth callback origins.
+      const productionUrls = {
         S3_ENDPOINT: 'https://account.r2.cloudflarestorage.com',
         MEDIA_PUBLIC_BASE_URL: 'https://media.example.com',
+        OAUTH_CALLBACK_ORIGIN_WEB: 'https://shop.example.com',
+        OAUTH_CALLBACK_ORIGIN_ADMIN: 'https://admin.example.com',
       };
       expect(() =>
-        testEnv({ NODE_ENV: 'production', ...productionStorage, ...cloudflare }),
+        testEnv({ NODE_ENV: 'production', ...productionUrls, ...cloudflare }),
       ).not.toThrow();
     });
 

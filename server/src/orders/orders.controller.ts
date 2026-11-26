@@ -26,6 +26,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { trustedProxyHops } from '../common/api-proxy';
 import { IDEMPOTENCY_KEY_HEADER } from '../common/idempotency/idempotency.interceptor';
 import { Idempotent } from '../common/idempotency/idempotent.decorator';
 import { clientIp, RateLimit } from '../common/rate-limit';
@@ -84,7 +85,7 @@ export class OrdersController {
   ): Promise<Order> {
     // Already validated by @Idempotent(); parsed again for the type.
     const key = IdempotencyKeySchema.parse(idempotencyKey);
-    const ip = clientIp(request, this.env.TRUSTED_PROXY_HOPS);
+    const ip = clientIp(request, trustedProxyHops(request, this.env));
     const orderId = await this.checkoutService.checkout(user.id, body, key, ip);
     return this.orders.get(user.id, orderId);
   }
@@ -154,7 +155,7 @@ export class OrdersController {
     @Body() body: PaymentRetryDto,
     @Req() request: FastifyRequest,
   ): Promise<PaymentSession> {
-    const ip = clientIp(request, this.env.TRUSTED_PROXY_HOPS);
+    const ip = clientIp(request, trustedProxyHops(request, this.env));
     return this.orders.retryPayment(user.id, params.id, body, ip);
   }
 

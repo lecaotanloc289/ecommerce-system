@@ -45,10 +45,16 @@ export const EnvSchema = z
 
     GOOGLE_OAUTH_CLIENT_ID: z.string().min(1),
     GOOGLE_OAUTH_CLIENT_SECRET: z.string().min(1),
-    GOOGLE_OAUTH_CALLBACK_URL: z.url(),
     FACEBOOK_OAUTH_CLIENT_ID: z.string().min(1),
     FACEBOOK_OAUTH_CLIENT_SECRET: z.string().min(1),
-    FACEBOOK_OAUTH_CALLBACK_URL: z.url(),
+    /**
+     * Origin the OAuth provider sends the browser back to, per app that started the login; the
+     * callback is `<origin>/v1/auth/<provider>/callback`. In production: the app's own origin (its
+     * same-origin `/v1` proxy), so the state and refresh cookies are first-party there. Locally
+     * both default to the API itself.
+     */
+    OAUTH_CALLBACK_ORIGIN_WEB: z.url().default('http://localhost:3001'),
+    OAUTH_CALLBACK_ORIGIN_ADMIN: z.url().default('http://localhost:3001'),
 
     /** S3-compatible storage (RustFS in docker-compose locally, Cloudflare R2 in prod). */
     S3_ENDPOINT: z.url().default('http://localhost:9000'),
@@ -83,6 +89,12 @@ export const EnvSchema = z
      * Decides which entry is the client IP for rate limiting; 0 = use the socket peer.
      */
     TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+    /**
+     * Shared with the same-origin `/v1` proxies (storefront Worker, admin Pages Function). A
+     * request carrying it in `x-api-proxy-secret` counts as one more trusted hop: its client IP is
+     * the X-Forwarded-For entry the proxy wrote. Unset → no request gets the extra hop.
+     */
+    API_PROXY_SECRET: SecretSchema.optional(),
 
     /**
      * Payment gateways (webhook verification only — the worker creates sessions and refunds).
@@ -117,6 +129,18 @@ export const EnvSchema = z
     {
       message: 'S3_ENDPOINT and MEDIA_PUBLIC_BASE_URL must not point at localhost in production',
       path: ['S3_ENDPOINT'],
+    },
+  )
+  // The defaults would send every production login back to localhost.
+  .refine(
+    (env) =>
+      env.NODE_ENV !== 'production' ||
+      (!env.OAUTH_CALLBACK_ORIGIN_WEB.includes('localhost') &&
+        !env.OAUTH_CALLBACK_ORIGIN_ADMIN.includes('localhost')),
+    {
+      message:
+        'OAUTH_CALLBACK_ORIGIN_WEB and OAUTH_CALLBACK_ORIGIN_ADMIN must be the public app origins in production',
+      path: ['OAUTH_CALLBACK_ORIGIN_WEB'],
     },
   )
   .refine(

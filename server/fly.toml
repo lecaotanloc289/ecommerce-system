@@ -10,7 +10,9 @@ primary_region = "sin"
 [env]
   PORT = "3001"
   NODE_ENV = "production"
-  # One proxy (Fly edge) appends X-Forwarded-For; see server/CLAUDE.md "Client IP".
+  # One proxy (Fly edge) appends X-Forwarded-For; see server/CLAUDE.md "Client IP". Stays 1 with
+  # the frontends' /v1 proxies in front: their hop is counted per request, only when it carries
+  # API_PROXY_SECRET (a Fly secret) — this host is also reachable without them.
   TRUSTED_PROXY_HOPS = "1"
 
 [http_service]

@@ -29,7 +29,6 @@ import { MeResponseDto, TokenResponseDto } from './auth.dto';
 import {
   clearRefreshCookie,
   oauthRedirectUrl,
-  readOAuthStateCookie,
   readRefreshCookie,
   setRefreshCookie,
 } from './auth.http';
@@ -165,7 +164,7 @@ export class AuthController {
   ): Promise<void> {
     const refreshToken = await this.auth.loginWithOAuth(profile);
     setRefreshCookie(reply, refreshToken, this.env);
-    const app = readOAuthStateCookie(request)?.app ?? 'web';
-    await reply.redirect(oauthRedirectUrl(this.env, app), 302);
+    // Set by OAuthCallbackGuard after the state check.
+    await reply.redirect(oauthRedirectUrl(this.env, request.oauthApp ?? 'web'), 302);
   }
 }

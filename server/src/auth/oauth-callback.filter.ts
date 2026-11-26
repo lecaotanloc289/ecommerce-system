@@ -9,7 +9,7 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
-import { oauthRedirectUrl, readOAuthStateCookie } from './auth.http';
+import { oauthRedirectUrl, oauthStateApp, readOAuthStateParam } from './auth.http';
 
 /**
  * The OAuth callback is a browser navigation, not an XHR — so instead of a JSON error the user
@@ -29,7 +29,8 @@ export class OAuthCallbackFilter implements ExceptionFilter {
     const reply = http.getResponse<FastifyReply>();
     this.logger.warn({ err: exception }, 'oauth callback failed');
 
-    const app = readOAuthStateCookie(request)?.app ?? 'web';
+    // The app named by `?state` is unverified here; it only picks one of two fixed landing pages.
+    const app = request.oauthApp ?? oauthStateApp(readOAuthStateParam(request)) ?? 'web';
     void reply.redirect(oauthRedirectUrl(this.env, app, 'auth.error.oauth-failed'), 302);
   }
 }

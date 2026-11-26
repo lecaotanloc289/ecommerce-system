@@ -173,10 +173,11 @@ function apiEnv(): NodeJS.ProcessEnv {
     // OAuth is never exercised (sessions are minted); the API only needs the keys to boot.
     GOOGLE_OAUTH_CLIENT_ID: 'e2e',
     GOOGLE_OAUTH_CLIENT_SECRET: 'e2e',
-    GOOGLE_OAUTH_CALLBACK_URL: `${ORIGINS.api}/v1/auth/google/callback`,
     FACEBOOK_OAUTH_CLIENT_ID: 'e2e',
     FACEBOOK_OAUTH_CLIENT_SECRET: 'e2e',
-    FACEBOOK_OAUTH_CALLBACK_URL: `${ORIGINS.api}/v1/auth/facebook/callback`,
+    // The e2e frontends call the API directly (NEXT_PUBLIC_API_URL / VITE_API_URL below).
+    OAUTH_CALLBACK_ORIGIN_WEB: ORIGINS.api,
+    OAUTH_CALLBACK_ORIGIN_ADMIN: ORIGINS.api,
     S3_ACCESS_KEY_ID: 'e2e',
     S3_SECRET_ACCESS_KEY: 'e2e',
     WEB_ORIGIN: ORIGINS.web,

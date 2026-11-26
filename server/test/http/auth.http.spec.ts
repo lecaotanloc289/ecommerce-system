@@ -19,7 +19,10 @@ import { InMemoryRefreshTokenStore, testEnv } from '../helpers';
  * filters; Prisma mocked, Redis replaced by the in-memory store, and the provider's code
  * exchange stubbed at the Passport level.
  */
-const env = testEnv();
+const env = testEnv({
+  OAUTH_CALLBACK_ORIGIN_WEB: 'https://shop.example.com',
+  OAUTH_CALLBACK_ORIGIN_ADMIN: 'https://admin.example.com',
+});
 const USER_ID = '01J9ZQ4V6N5X8Y7W3T2R1P0M9K';
 const googleProfile: OAuthProfile = {
   provider: 'GOOGLE',
@@ -100,74 +103,146 @@ describe('Auth HTTP flow', () => {
     tx.oAuthIdentity.findUnique.mockResolvedValue({ userId: USER_ID });
   });
 
-  /** Replace the real Google strategy's code exchange with a fixed successful profile. */
-  function stubGoogleExchange() {
+  /**
+   * Replace the real Google strategy's code exchange with a fixed successful profile. Returns the
+   * callback URLs Passport was given on the callback route (what the real strategy would send as
+   * `redirect_uri` with the code). The start route runs the same strategy; it is not recorded.
+   */
+  function stubGoogleExchange(): string[] {
+    const callbackUrls: string[] = [];
     passport.use('google', {
       name: 'google',
-      authenticate(this: passport.StrategyCreated<passport.Strategy>) {
+      authenticate(
+        this: passport.StrategyCreated<passport.Strategy>,
+        _req: unknown,
+        options: { callbackURL: string; property?: string },
+      ) {
+        if (options.property === 'oauthProfile') callbackUrls.push(options.callbackURL);
         this.success(googleProfile);
       },
     });
+    return callbackUrls;
   }
 
-  async function startLogin(query = '') {
-    const res = await app.inject({ method: 'GET', url: `/v1/auth/google${query}` });
-    const state = cookieNamed(res.cookies, 'oauth_state');
-    return { res, state };
+  type App = 'web' | 'admin';
+
+  /** `GET /auth/google` for `app`; `state` is that app's state cookie. */
+  async function startLogin(target: App = 'web') {
+    const res = await app.inject({ method: 'GET', url: `/v1/auth/google?app=${target}` });
+    const state = cookieNamed(res.cookies, `oauth_state_${target}`);
+    return { res, state, value: state?.value ?? '' };
+  }
+
+  /** The provider's redirect back, carrying `state` and the browser's state cookies. */
+  function providerReturn(state: string, cookies: Record<string, string>) {
+    return app.inject({
+      method: 'GET',
+      url: `/v1/auth/google/callback?code=c&state=${state}`,
+      cookies,
+    });
   }
 
   async function login(): Promise<string> {
-    const { state } = await startLogin();
-    const value = state?.value ?? '';
-    const res = await app.inject({
-      method: 'GET',
-      url: `/v1/auth/google/callback?code=c&state=${value.split('.')[0]}`,
-      cookies: { oauth_state: value },
-    });
+    const { value } = await startLogin();
+    const res = await providerReturn(value, { oauth_state_web: value });
     expect(res.statusCode).toBe(302);
     return cookieNamed(res.cookies, 'refresh_token')?.value ?? '';
   }
 
-  it('GET /auth/google redirects to Google with a state bound to an HttpOnly cookie', async () => {
-    const { res, state } = await startLogin('?app=admin');
+  it.each([
+    ['web', 'https://shop.example.com/v1/auth/google/callback'],
+    ['admin', 'https://admin.example.com/v1/auth/google/callback'],
+  ] as const)(
+    'GET /auth/google?app=%s redirects to Google with that app’s callback URL and state cookie',
+    async (target, callbackUrl) => {
+      const { res, state } = await startLogin(target);
 
-    expect(res.statusCode).toBe(302);
-    const location = new URL(String(res.headers.location));
-    expect(location.origin + location.pathname).toBe(
-      'https://accounts.google.com/o/oauth2/v2/auth',
-    );
-    expect(location.searchParams.get('client_id')).toBe('google-id');
-    expect(location.searchParams.get('scope')).toBe('openid email profile');
-    expect(state).toMatchObject({
-      httpOnly: true,
-      secure: true,
-      sameSite: 'Lax',
-      path: '/v1/auth',
-    });
-    expect(state?.value).toBe(`${location.searchParams.get('state')}.admin`);
-  });
+      expect(res.statusCode).toBe(302);
+      const location = new URL(String(res.headers.location));
+      expect(location.origin + location.pathname).toBe(
+        'https://accounts.google.com/o/oauth2/v2/auth',
+      );
+      expect(location.searchParams.get('client_id')).toBe('google-id');
+      expect(location.searchParams.get('scope')).toBe('openid email profile');
+      expect(location.searchParams.get('redirect_uri')).toBe(callbackUrl);
+      expect(state).toMatchObject({
+        httpOnly: true,
+        secure: true,
+        sameSite: 'Lax',
+        path: '/v1/auth',
+      });
+      expect(state?.value).toMatch(new RegExp(`^${target}\\.[\\w-]{43}$`));
+      expect(location.searchParams.get('state')).toBe(state?.value);
+      // Only this app's cookie is set.
+      expect(res.cookies.map((c) => c.name)).toEqual([`oauth_state_${target}`]);
+    },
+  );
 
   it('callback with a forged state redirects back with an error and sets no session', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/v1/auth/google/callback?code=c&state=forged',
-      cookies: { oauth_state: 'real.admin' },
-    });
+    const res = await providerReturn('admin.forged', { oauth_state_admin: 'admin.real' });
     expect(res.statusCode).toBe(302);
     expect(res.headers.location).toBe(
       'http://localhost:5173/auth/callback?error=auth.error.oauth-failed',
     );
     expect(cookieNamed(res.cookies, 'refresh_token')).toBeUndefined();
+    expect(cookieNamed(res.cookies, 'oauth_state_admin')?.value).toBe('');
+    expect(store.families.size).toBe(0);
+  });
+
+  it('callback exchanges the code with the callback URL of the app that started the login and returns there', async () => {
+    const callbackUrls = stubGoogleExchange();
+
+    const admin = await startLogin('admin');
+    const adminBack = await providerReturn(admin.value, { oauth_state_admin: admin.value });
+    expect(adminBack.statusCode).toBe(302);
+    expect(adminBack.headers.location).toBe('http://localhost:5173/auth/callback');
+    expect(cookieNamed(adminBack.cookies, 'refresh_token')?.value).toBeTruthy();
+    expect(cookieNamed(adminBack.cookies, 'oauth_state_admin')?.value).toBe('');
+
+    const web = await startLogin('web');
+    const webBack = await providerReturn(web.value, { oauth_state_web: web.value });
+    expect(webBack.headers.location).toBe('http://localhost:3000/auth/callback');
+
+    expect(callbackUrls).toEqual([
+      'https://admin.example.com/v1/auth/google/callback',
+      'https://shop.example.com/v1/auth/google/callback',
+    ]);
+  });
+
+  it('a web and an admin login started side by side on one host both complete', async () => {
+    stubGoogleExchange();
+    const web = await startLogin('web');
+    const admin = await startLogin('admin');
+    const jar = { oauth_state_web: web.value, oauth_state_admin: admin.value };
+
+    const webBack = await providerReturn(web.value, jar);
+    expect(webBack.headers.location).toBe('http://localhost:3000/auth/callback');
+    const adminBack = await providerReturn(admin.value, jar);
+    expect(adminBack.headers.location).toBe('http://localhost:5173/auth/callback');
+  });
+
+  it('rejects a state that is only held by the other app’s cookie', async () => {
+    const callbackUrls = stubGoogleExchange();
+    const web = await startLogin('web');
+
+    // The web state replayed on an origin that only holds an admin cookie with the same value.
+    const res = await providerReturn(web.value, { oauth_state_admin: web.value });
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe(
+      'http://localhost:3000/auth/callback?error=auth.error.oauth-failed',
+    );
+    expect(cookieNamed(res.cookies, 'refresh_token')).toBeUndefined();
+    expect(callbackUrls).toEqual([]);
     expect(store.families.size).toBe(0);
   });
 
   it('full flow: callback → refresh (rotation) → /me → reuse detection', async () => {
     stubGoogleExchange();
-    const { state } = await startLogin();
+    const { value } = await startLogin();
     const callback = await app.inject({
       method: 'GET',
-      url: `/v1/auth/google/callback?code=c&state=${state?.value.split('.')[0]}`,
-      cookies: { oauth_state: state?.value ?? '' },
+      url: `/v1/auth/google/callback?code=c&state=${value}`,
+      cookies: { oauth_state_web: value },
     });
 
     expect(callback.statusCode).toBe(302);
