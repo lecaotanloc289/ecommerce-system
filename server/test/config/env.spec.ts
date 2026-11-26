@@ -55,6 +55,26 @@ describe('parseEnv', () => {
     );
   });
 
+  it('SSR_CLIENT_KEY is optional, 32+ chars, and never a placeholder in production', () => {
+    expect(testEnv().SSR_CLIENT_KEY).toBeUndefined();
+    expect(testEnv({ SSR_CLIENT_KEY: '' }).SSR_CLIENT_KEY).toBeUndefined();
+    expect(() => testEnv({ SSR_CLIENT_KEY: 'short' })).toThrow(/SSR_CLIENT_KEY/);
+    const key = 'ssr-client-key-0123456789abcdef-0123';
+    expect(testEnv({ SSR_CLIENT_KEY: key }).SSR_CLIENT_KEY).toBe(key);
+    // `openssl rand -base64 32` output (+, /, =) is accepted.
+    const base64 = 'AAAA+BBBB/CCCC+DDDD/EEEE+FFFF/GGGG+HHHH/III=';
+    expect(testEnv({ SSR_CLIENT_KEY: base64 }).SSR_CLIENT_KEY).toBe(base64);
+    // It is compared with an HTTP header value: whitespace or non-ASCII could never match.
+    for (const unsendable of [`${key}\n`, `${key.slice(0, 10)} ${key.slice(10)}`, `mật-${key}`]) {
+      expect(() => testEnv({ SSR_CLIENT_KEY: unsendable })).toThrow(/SSR_CLIENT_KEY/);
+    }
+    const placeholder = 'change-me-ssr-client-key-32-byte-random';
+    expect(() => testEnv({ SSR_CLIENT_KEY: placeholder })).not.toThrow();
+    expect(() => testEnv({ SSR_CLIENT_KEY: placeholder, NODE_ENV: 'production' })).toThrow(
+      /Placeholder SSR_CLIENT_KEY/,
+    );
+  });
+
   it('rejects placeholder secrets in production only', () => {
     const placeholders = {
       JWT_ACCESS_SECRET: 'change-me-access-32-byte-random-base64',

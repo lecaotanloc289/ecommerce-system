@@ -96,6 +96,16 @@ export const EnvSchema = z
      * → no request gets the extra hop.
      */
     API_PROXY_SECRET: SecretSchema.optional(),
+    /**
+     * Shared secret of the storefront SSR (decision H4). A request presenting it may name the end
+     * user's IP, and is then rate-limited per that IP instead of the SSR's own egress IP.
+     * Unset → no caller is trusted (every request is keyed by `clientIp()`).
+     * Visible ASCII only: it travels in an HTTP header, where a space, a newline or a non-ASCII
+     * character would never arrive intact — such a key could not match (or breaks the caller).
+     */
+    SSR_CLIENT_KEY: SecretSchema.regex(/^[\x21-\x7e]+$/, {
+      message: 'Must be printable ASCII without whitespace (it is sent in an HTTP header)',
+    }).optional(),
 
     /**
      * Payment gateways (webhook verification only — the worker creates sessions and refunds).
@@ -168,6 +178,10 @@ export const EnvSchema = z
       path: ['CRM_UNSUBSCRIBE_SECRET'],
     },
   )
+  .refine((env) => env.NODE_ENV !== 'production' || !env.SSR_CLIENT_KEY?.startsWith('change-me'), {
+    message: 'Placeholder SSR_CLIENT_KEY is not allowed in production',
+    path: ['SSR_CLIENT_KEY'],
+  })
   // The fake provider hands out a guessable stream key and non-streaming URLs: a missing
   // LIVE_STREAM_PROVIDER in production must fail boot, not silently "work".
   .refine((env) => env.NODE_ENV !== 'production' || env.LIVE_STREAM_PROVIDER !== 'fake', {

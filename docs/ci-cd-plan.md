@@ -102,6 +102,16 @@ The storefront renders SSR on a Worker built by `@opennextjs/cloudflare` (roadma
 
 Caching: `open-next.config.ts` uses the read-only static-assets incremental cache, so no R2 bucket / KV / Durable Object is needed yet. When pages start using ISR or `revalidate`, switch to the R2 incremental cache and add the bucket + `WORKER_SELF_REFERENCE` service binding to `wrangler.jsonc` (https://opennext.js.org/cloudflare/caching). Custom domains: add a `routes` entry per env in `wrangler.jsonc`.
 
+Runtime secret (optional, one-time per env, kept across deploys): `SSR_CLIENT_KEY` — the storefront's server-side API reads send it with the visitor's IP (`CF-Connecting-IP`) so the API rate-limits them per visitor instead of per Worker egress IP. Same value on the Worker and on the API of that environment:
+
+```bash
+KEY=$(openssl rand -base64 32)
+fly secrets set --app elma-api-dev SSR_CLIENT_KEY="$KEY"
+cd apps/client && printf '%s' "$KEY" | pnpm exec wrangler secret put SSR_CLIENT_KEY --env dev
+```
+
+Unset on either side (or different values) → SSR traffic shares the Worker egress IP's bucket, nothing breaks. It is a runtime secret, not a build variable: it is not in GitHub secrets and never `NEXT_PUBLIC_`.
+
 Local check of the Workers build: `pnpm --filter @apps/web preview` (OpenNext build + `wrangler dev`).
 
 ## Cloudflare Pages — admin project to create
