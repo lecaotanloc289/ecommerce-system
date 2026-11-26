@@ -63,6 +63,8 @@ wrangler.jsonc             Pages project config: `dist` output + `API_ORIGIN` pe
 | `/platform`, `/platform/*` | `PLATFORM_STAFF`, `PLATFORM_ADMIN` | applications, vendors, products, orders, refunds, live; settings, users + seasonal events **admin only**     |
 | `*`                        | —                                  | 404 (inside the portal layout under `/vendor/*`, `/platform/*`)                                              |
 
+**Code splitting (T10.3):** every portal page is a `React.lazy` chunk declared in `router/portals.tsx`; `PortalLayout` wraps the outlet in `Suspense` (`admin.splash.loadingPage` under the header, sidebar kept). The entry chunk holds the shell, auth, sign-in / callback / invite / home pages and the shared libraries: 1,008 → 839 kB (294 → 257 kB gzip), and a vendor never downloads the platform console or the other way round. A chunk that fails to load (tab left open across a deploy) hits the route error page, whose button reloads. **Caching:** `public/_headers` (copied into `dist/`) marks `/assets/*` (content-hashed) `public, max-age=31536000, immutable`; Pages would otherwise send `max-age=0, must-revalidate`. Never list `/` or `index.html` there.
+
 A user without the portal role is redirected to `/` (which re-routes them); a user lacking a page's
 narrower role is redirected to the portal dashboard, and the sidebar hides that link. Guards are UX
 only — the API enforces `@Roles` + ownership on every endpoint.
@@ -134,7 +136,7 @@ automation".
 ## i18n
 
 - `useT()` / `useLocale()` from `@/i18n/use-locale`; all text under `admin.*` in
-  `packages/i18n/src/messages/{en,vi}.ts` (en first — it is the shape source). Vietnamese uses Inter
+  `packages/i18n/src/messages/admin-{en,vi}.ts` (en first — it is the shape source). Vietnamese uses Inter
   (`src/index.css`, `html[lang='vi']`).
 - **Locale storage:** a Zustand store remembered in `localStorage` (`admin.locale`, default `vi`). An SPA
   has no locale URL segment or server cookie, and a locale preference is not sensitive. `App` keeps
@@ -357,7 +359,7 @@ API, roles and error codes: `server/CLAUDE.md` "Vendor CRM"; decisions C1–C13 
 
 1. Create the page in `src/pages/<portal>/<name>-page.tsx` (kebab-case file, `export function XxxPage`),
    starting with `<PageHeader title={t('admin.nav.<name>')} />`.
-2. In `src/router/portals.tsx`, replace that entry's `comingSoon(...)` with
+2. In `src/router/portals.tsx`, declare the page lazily (`const XxxPage = lazy(() => import('@/pages/<portal>/<name>-page').then((m) => ({ default: m.XxxPage })))`, never a static import — it would pull the page into the entry chunk) and add
    `{ path, labelKey, icon, roles?, element: <XxxPage /> }`. Keep `roles` for owner/admin-only pages —
    it drives both the sidebar and the route guard. Sub-routes (`products/:id`) go in `routes.tsx` under
    the same portal (wrap them in `RequireRole` with the same `roles`).

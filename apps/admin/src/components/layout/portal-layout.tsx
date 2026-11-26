@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowLeftRight, Menu } from 'lucide-react';
+import { Suspense, useState } from 'react';
+import { ArrowLeftRight, Loader2, Menu } from 'lucide-react';
 import { Link, Outlet } from 'react-router';
 import {
   Button,
@@ -16,6 +16,21 @@ import { useT } from '@/i18n/use-locale';
 import type { PortalConfig } from '@/router/portals';
 import { SidebarNav } from './sidebar-nav';
 import { UserMenu } from './user-menu';
+
+/** Shown in the content area while a portal page's chunk loads. */
+function PageLoading() {
+  const t = useT();
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex items-center gap-2 text-body-s text-text-muted"
+    >
+      <Loader2 className="size-4 animate-spin" aria-hidden />
+      {t('admin.splash.loadingPage')}
+    </div>
+  );
+}
 
 /**
  * Shell for `/vendor/*` and `/platform/*`: fixed sidebar on desktop, drawer on mobile, topbar with
@@ -82,7 +97,10 @@ export function PortalLayout({ config }: { config: PortalConfig }) {
           </div>
         </header>
         <main className="flex-1 p-4 sm:p-6">
-          <Outlet />
+          {/* Portal pages are lazy chunks (router/portals.tsx); the sidebar stays while one loads. */}
+          <Suspense fallback={<PageLoading />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

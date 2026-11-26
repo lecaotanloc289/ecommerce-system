@@ -9,6 +9,7 @@ export const adminEn = {
   appName: 'Elma Admin',
   splash: {
     restoring: 'Restoring your session…',
+    loadingPage: 'Loading page…',
   },
   login: {
     title: 'Sign in to Elma Admin',

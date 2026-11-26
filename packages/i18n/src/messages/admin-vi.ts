@@ -5,6 +5,7 @@ export const adminVi: AdminMessages = {
   appName: 'Elma Admin',
   splash: {
     restoring: 'Đang khôi phục phiên đăng nhập…',
+    loadingPage: 'Đang tải trang…',
   },
   login: {
     title: 'Đăng nhập Elma Admin',
