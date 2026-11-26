@@ -212,6 +212,11 @@ function CreateLiveDialog({ onClose }: { onClose: () => void }) {
             />
           </FormField>
           {catalog.error ? <ErrorAlert error={catalog.error} /> : null}
+          {catalog.isPending ? (
+            <p role="status" className="text-body-s text-text-muted">
+              {t('admin.table.loading')}
+            </p>
+          ) : null}
           {catalog.data ? (
             <LiveProductPicker
               products={catalog.data}

@@ -53,15 +53,15 @@ wrangler.jsonc             Pages project config: `dist` output + `API_ORIGIN` pe
 
 ## Routes
 
-| Path                       | Access                             | Notes                                                                                         |
-| -------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------- |
-| `/login`                   | public (authenticated → `/`)       | Google / Facebook buttons → `${API}/v1/auth/<provider>?app=admin`                             |
-| `/auth/callback`           | public                             | OAuth landing; shows `?error=<errorCode>` translated                                          |
-| `/invite?token=`           | public                             | Staff invitation: signed out → `/login` (deep link kept); signed in → Accept → `/vendor`      |
-| `/`                        | signed in                          | 0 portals → "no access" + sign out; 1 → redirect; 2 → workspace chooser                       |
-| `/vendor`, `/vendor/*`     | `VENDOR_OWNER`, `VENDOR_STAFF`     | dashboard, products (+`new`, `:id`), orders (+`:id`), shipping; wallet + staff **owner only** |
-| `/platform`, `/platform/*` | `PLATFORM_STAFF`, `PLATFORM_ADMIN` | applications, vendors, products, orders, refunds; settings + users **admin only**             |
-| `*`                        | —                                  | 404 (inside the portal layout under `/vendor/*`, `/platform/*`)                               |
+| Path                       | Access                             | Notes                                                                                                        |
+| -------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `/login`                   | public (authenticated → `/`)       | Google / Facebook buttons → `${API}/v1/auth/<provider>?app=admin`                                            |
+| `/auth/callback`           | public                             | OAuth landing; shows `?error=<errorCode>` translated                                                         |
+| `/invite?token=`           | public                             | Staff invitation: signed out → `/login` (deep link kept); signed in → Accept → `/vendor`                     |
+| `/`                        | signed in                          | 0 portals → "no access" + sign out; 1 → redirect; 2 → workspace chooser                                      |
+| `/vendor`, `/vendor/*`     | `VENDOR_OWNER`, `VENDOR_STAFF`     | dashboard, products (+`new`, `:id`), orders (+`:id`), shipping, live (+`:id`); wallet + staff **owner only** |
+| `/platform`, `/platform/*` | `PLATFORM_STAFF`, `PLATFORM_ADMIN` | applications, vendors, products, orders, refunds, live; settings, users + seasonal events **admin only**     |
+| `*`                        | —                                  | 404 (inside the portal layout under `/vendor/*`, `/platform/*`)                                              |
 
 A user without the portal role is redirected to `/` (which re-routes them); a user lacking a page's
 narrower role is redirected to the portal dashboard, and the sidebar hides that link. Guards are UX
@@ -272,6 +272,8 @@ entry "Live" in both portals (`router/portals.tsx`), owners **and** staff / plat
   answer (429 over the stream caps, 5xx, 404 once over) closes an `EventSource` for good: the hook then shows
   "reconnecting", refetches the session (an ended one disables the hook) and re-opens the stream with backoff
   (`RECONNECT_DELAYS_MS`, 2 s → 30 s). jsdom has no `EventSource`: the hook is a no-op there; tests stub it.
+  Known gap: the public stream registers every connection as a viewer, so each open studio tab counts in
+  the viewer count and `peakViewers` (no vendor-only stream exists yet).
 - **Chat moderation (`live-chat.tsx`):** delete / mute / unmute are 204 routes (`expectNoContent`). The API has no
   "list mutes" endpoint, so the "Muted" badge / Unmute button reflect mutes made during this page visit only.
   Messages render as plain text.

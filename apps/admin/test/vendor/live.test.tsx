@@ -211,6 +211,10 @@ describe('/vendor/live/:id studio', () => {
     renderAt(`/vendor/live/${SESSION}`);
     expect(await screen.findByText(/Preparing the stream input/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Get stream credentials' })).toBeNull();
+    // The disabled Go live button points at the text that says why.
+    const goLive = screen.getByRole('button', { name: 'Go live' });
+    expect(goLive.getAttribute('aria-describedby')).toBe('live-go-live-hint');
+    expect(document.getElementById('live-go-live-hint')?.textContent).toMatch(/Preparing/);
   });
 
   it('goes live once the encoder is connected', async () => {

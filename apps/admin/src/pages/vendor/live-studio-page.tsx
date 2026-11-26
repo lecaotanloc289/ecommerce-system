@@ -278,7 +278,7 @@ export function LiveStudioPage() {
               </p>
             ) : null}
             {session.status === 'SCHEDULED' && !session.isProvisioned ? (
-              <p role="status" className="text-body-s text-text-muted">
+              <p id="live-go-live-hint" role="status" className="text-body-s text-text-muted">
                 {t('admin.live.studio.preparing')}
               </p>
             ) : null}
