@@ -396,9 +396,11 @@ Every message is a durable `crm_messages` row (C9) — no BullMQ delays.
   only), headers `List-Unsubscribe: <API_PUBLIC_URL/v1/crm/unsubscribe/one-click?token=…&scope=…>` +
   `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058; scope MARKETING on marketing mail, ALL on service
   mail). Token = `deriveUnsubscribeToken(CRM_UNSUBSCRIBE_SECRET, userId, vendorId)`. No tracking pixel.
-- **Known gaps / limits:** `CRM_EMAIL_ENABLED` stays `false` (in-app only) until the storefront
-  `/{locale}/unsubscribe` page exists — every CRM email links to it; the notification UI does not exist yet
-  either. Campaign start resolves and inserts the whole audience in one 60 s transaction — fine for thousands of
+- **Email switch:** `CRM_EMAIL_ENABLED` defaults to `false` (in-app only). The storefront
+  `/{locale}/unsubscribe` page every CRM email links to exists (T9.3; the in-app notifications and per-shop
+  preferences too — `apps/client/CLAUDE.md` "Customer CRM"), so it can now be set to `true` per environment once
+  `WEB_ORIGIN`, `API_PUBLIC_URL`, SMTP and the shared `CRM_UNSUBSCRIBE_SECRET` are configured there.
+- **Known gaps / limits:** Campaign start resolves and inserts the whole audience in one 60 s transaction — fine for thousands of
   recipients, not for 100k+ (then chunk it; watch for campaigns SCHEDULED long past `scheduled_at`). The CRM part
   of `sub-order.delivered` shares the event with the delivery email: an SMTP outage retries both, and if the
   event dead-letters (10 attempts) no THANK_YOU / REVIEW_REQUEST is scheduled — requeue it. No Zalo channel (C6).
@@ -418,7 +420,7 @@ VNPay enabled); `STRIPE_SECRET_KEY` (→ Stripe enabled; `STRIPE_WEBHOOK_SECRET`
 `OUTBOX_RETENTION_DAYS` (30); `REFUND_RECONCILE_AFTER_MINUTES` (15, ≥ 0: how long a Refund must have
 been PENDING before `reconcile-pending-refunds` asks the provider); `CRM_UNSUBSCRIBE_SECRET` (required, ≥ 32 chars, `change-me…` refused in
 production — the SAME value as the API's, or every emailed unsubscribe link 404s); `CRM_EMAIL_ENABLED`
-(`false`: CRM messages in-app only — see "CRM"); live shopping: `LIVE_STREAM_PROVIDER` (`fake`
+(default `false`: CRM messages in-app only; may be turned on now that the storefront unsubscribe page exists — see "CRM"); live shopping: `LIVE_STREAM_PROVIDER` (`fake`
 default — in-memory, **refused when `NODE_ENV=production`** — or `cloudflare`, which requires
 `CLOUDFLARE_STREAM_ACCOUNT_ID`, `CLOUDFLARE_STREAM_API_TOKEN` (Stream: Edit) and
 `CLOUDFLARE_STREAM_CUSTOMER_CODE`; same values as the API's — the image sets

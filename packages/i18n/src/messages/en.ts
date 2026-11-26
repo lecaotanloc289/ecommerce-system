@@ -685,6 +685,52 @@ export const en = {
       serviceOptOut: 'Opt out of order and service emails',
     },
   },
+  /** Storefront CRM screens: navbar bell, `/account/notifications`, `/account/preferences`, `/unsubscribe`. */
+  customerCrm: {
+    bell: {
+      label: 'Notifications',
+      labelUnread: 'Notifications, {count} unread',
+    },
+    notifications: {
+      title: 'Notifications',
+      nav: 'Notifications',
+      empty: 'You have no notifications yet.',
+      loadFailed: 'We couldn’t load your notifications.',
+      loadMore: 'Show older',
+      unread: 'Unread',
+      markRead: 'Mark as read',
+      markReadNamed: 'Mark “{title}” as read',
+      markAllRead: 'Mark all as read',
+    },
+    preferences: {
+      title: 'Shop messages',
+      nav: 'Shop messages',
+      intro:
+        'Choose what each shop you bought from may send you, in the app and by email. Order and payment updates from Elma are not affected.',
+      empty: 'Shops you buy from will appear here.',
+      loadFailed: 'We couldn’t load your shop preferences.',
+      marketing: 'Promotions and offers',
+      marketingHint: 'Vouchers, new products and campaigns from this shop.',
+      service: 'Order follow-ups',
+      serviceHint: 'Thank-you notes and review requests after an order.',
+      saved: 'Saved.',
+    },
+    unsubscribe: {
+      title: 'Unsubscribe',
+      intro: 'Choose which messages you no longer want from this shop, by email and in the app.',
+      introAll: 'Stop all messages from this shop, by email and in the app?',
+      scopeLabel: 'Unsubscribe from',
+      scopeMarketing: 'Promotions and offers only',
+      scopeAll: 'All messages from this shop (promotions and order follow-ups)',
+      confirm: 'Unsubscribe',
+      doneMarketing: 'Done. You will no longer receive promotions from this shop.',
+      doneAll: 'Done. You will no longer receive messages from this shop.',
+      invalid: 'This unsubscribe link is invalid or has expired.',
+      invalidHint: 'Open the link from the email again, or manage shop messages in your account.',
+      managePreferences: 'Manage messages from all shops',
+      backHome: 'Back to the store',
+    },
+  },
   /** Transactional emails rendered by the worker (`@workers/jobs`) in the recipient's locale. */
   email: {
     greeting: 'Hi {name},',

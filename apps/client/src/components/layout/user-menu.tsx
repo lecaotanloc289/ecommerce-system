@@ -32,6 +32,12 @@ export function UserMenu() {
   );
 }
 
+/**
+ * Pages whose query carries a secret (the CRM unsubscribe token, which is also gone after the
+ * OAuth reload): sign-in from them returns to a fixed page and never copies the query.
+ */
+const RETURN_TO_OVERRIDES = new Map([['/unsubscribe', '/account/preferences']]);
+
 function AccountSlotWithQuery() {
   return <AccountSlot search={useSearchParams().toString()} />;
 }
@@ -45,7 +51,9 @@ function AccountSlot({ search }: { search: string }) {
   const [open, setOpen] = React.useState(false);
 
   if (status !== 'authenticated' || !user) {
-    const returnTo = new URLSearchParams({ returnTo: search ? `${pathname}?${search}` : pathname });
+    const returnTo = new URLSearchParams({
+      returnTo: RETURN_TO_OVERRIDES.get(pathname) ?? (search ? `${pathname}?${search}` : pathname),
+    });
     return (
       <Link
         href={`/sign-in?${returnTo.toString()}`}
