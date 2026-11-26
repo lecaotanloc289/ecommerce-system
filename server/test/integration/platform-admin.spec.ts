@@ -313,6 +313,67 @@ describe('platform admin API (Testcontainers)', () => {
       expect(code(res.json())).toBe('vendor.error.suspended');
     });
 
+    it('a platform user cannot moderate a vendor they own or staff (self-moderation)', async () => {
+      const { vendor, owner } = await makeVendor(t.db);
+      const product = await makeProduct(t.db, { vendorId: vendor.id });
+      // The shop's owner also holds PLATFORM_STAFF; a shop staff member holds PLATFORM_ADMIN.
+      await t.db.userRole.create({
+        data: { id: ulid(), userId: owner.id, role: 'PLATFORM_STAFF' },
+      });
+      const shopStaff = await makeUser(t.db, { roles: ['PLATFORM_ADMIN'] });
+      await t.db.userRole.create({
+        data: { id: ulid(), userId: shopStaff.id, role: 'VENDOR_STAFF', vendorId: vendor.id },
+      });
+      const colleague = await staff();
+      expect(
+        (await call(colleague, 'POST', `/platform/vendors/${vendor.id}/suspend`, { reason: 'r' }))
+          .status,
+      ).toBe(200);
+      expect(
+        (
+          await call(colleague, 'POST', `/platform/products/${product.id}/block`, {
+            reason: 'r',
+          })
+        ).status,
+      ).toBe(200);
+
+      for (const member of [owner, shopStaff]) {
+        for (const url of [
+          `/platform/vendors/${vendor.id}/reactivate`,
+          `/platform/products/${product.id}/unblock`,
+        ]) {
+          const res = await call(member, 'POST', url);
+          expect({ url, status: res.status, code: code(res.body) }).toEqual({
+            url,
+            status: 403,
+            code: 'common.error.forbidden',
+          });
+        }
+      }
+      // the member's own shop cannot be suspended / its products blocked by them either
+      const other = await makeProduct(t.db, { vendorId: vendor.id });
+      expect(
+        (await call(owner, 'POST', `/platform/products/${other.id}/block`, { reason: 'r' })).status,
+      ).toBe(403);
+      expect((await t.db.vendor.findUniqueOrThrow({ where: { id: vendor.id } })).status).toBe(
+        'SUSPENDED',
+      );
+      expect((await t.db.product.findUniqueOrThrow({ where: { id: product.id } })).status).toBe(
+        'BLOCKED',
+      );
+      expect((await t.db.product.findUniqueOrThrow({ where: { id: other.id } })).status).not.toBe(
+        'BLOCKED',
+      );
+
+      // another platform user still can
+      expect(
+        (await call(colleague, 'POST', `/platform/vendors/${vendor.id}/reactivate`)).status,
+      ).toBe(200);
+      expect(
+        (await call(colleague, 'POST', `/platform/products/${product.id}/unblock`)).status,
+      ).toBe(200);
+    });
+
     it('guards transitions, unknown ids and a blank reason', async () => {
       const s = await staff();
       const { vendor } = await makeVendor(t.db);

@@ -10,6 +10,7 @@ import {
 import type { Prisma } from '@repo/db';
 import { cursorPageArgs, toPage } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertNotVendorMember } from './platform-admin-guard';
 
 const WITH_OWNER = {
   include: { owner: { select: { name: true, email: true } } },
@@ -36,7 +37,8 @@ function toPlatformVendor(row: VendorRow): PlatformVendor {
  * Vendor moderation. Suspension is enforced where vendors act: catalog, cart and checkout only
  * accept ACTIVE vendors, and every vendor write re-reads `vendors.status` (`assertVendorActive`).
  * Access tokens issued before the suspension keep their vendor role for up to 15 minutes, but the
- * DB re-check stops writes at once.
+ * DB re-check stops writes at once. A platform user who owns or staffs the vendor cannot moderate it
+ * (403 `common.error.forbidden`, `assertNotVendorMember`).
  */
 @Injectable()
 export class PlatformVendorsService {
@@ -70,7 +72,7 @@ export class PlatformVendorsService {
 
   /** ACTIVE → SUSPENDED (any other status → 409). Locks the vendor row. */
   async suspend(actorId: string, id: string, reason: string): Promise<PlatformVendor> {
-    const row = await this.transition(id, 'ACTIVE', {
+    const row = await this.transition(actorId, id, 'ACTIVE', {
       status: 'SUSPENDED',
       suspendedReason: reason,
     });
@@ -80,7 +82,7 @@ export class PlatformVendorsService {
 
   /** SUSPENDED → ACTIVE, clearing the reason (any other status → 409). */
   async reactivate(actorId: string, id: string): Promise<PlatformVendor> {
-    const row = await this.transition(id, 'SUSPENDED', {
+    const row = await this.transition(actorId, id, 'SUSPENDED', {
       status: 'ACTIVE',
       suspendedReason: null,
     });
@@ -89,6 +91,7 @@ export class PlatformVendorsService {
   }
 
   private transition(
+    actorId: string,
     id: string,
     from: 'ACTIVE' | 'SUSPENDED',
     data: Prisma.VendorUpdateInput,
@@ -98,6 +101,7 @@ export class PlatformVendorsService {
         SELECT status::text AS status FROM vendors WHERE id = ${id} FOR UPDATE`;
       const status = rows[0]?.status;
       if (status === undefined) throw new DomainError('vendor.error.not-found', { id });
+      await assertNotVendorMember(tx, actorId, id);
       if (status !== from) throw new DomainError('common.error.conflict', { id, status });
       return tx.vendor.update({ where: { id }, data, ...WITH_OWNER });
     });
