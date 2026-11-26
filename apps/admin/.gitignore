@@ -1,1 +1,4 @@
 /.tsc-node-out
+# wrangler local state + local Pages secrets (`wrangler pages dev`)
+.wrangler/
+.dev.vars*

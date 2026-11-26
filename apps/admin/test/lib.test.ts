@@ -65,6 +65,13 @@ describe('normalizeApiUrl', () => {
   ])('%s → %s', (raw, expected) => {
     expect(normalizeApiUrl(raw)).toBe(expected);
   });
+
+  it('a production build without VITE_API_URL calls /v1 on its own origin (the Pages proxy)', () => {
+    expect(normalizeApiUrl(undefined, true)).toBe('');
+    expect(normalizeApiUrl('  ', true)).toBe('');
+    // An explicit origin still wins (e2e, or a build aimed straight at an API).
+    expect(normalizeApiUrl('https://api.example.com/v1', true)).toBe('https://api.example.com');
+  });
 });
 
 describe('return path after OAuth', () => {

@@ -1,0 +1,19 @@
+// Cloudflare Pages project `elma-admin`: the built SPA (`dist/`) + the `/v1/*` proxy function
+// (`functions/v1/[[path]].ts`). Deployed by `.github/workflows/deploy-admin.yml` with
+// `wrangler pages deploy` from this directory. Pages has two environments: `production` (branch
+// `prod`) and `preview` (every other branch, i.e. `dev`). `vars` are not inherited — each
+// environment lists its own. The secret `API_PROXY_SECRET` is set with
+// `wrangler pages secret put` (see docs/ci-cd-plan.md), never here.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "elma-admin",
+  "pages_build_output_dir": "dist",
+  // Not newer than the workerd bundled with this workspace's wrangler, or `pages dev` refuses to start.
+  "compatibility_date": "2026-05-01",
+  // Local `wrangler pages dev`: the API started by `pnpm --filter @server/api dev`.
+  "vars": { "API_ORIGIN": "http://localhost:3001" },
+  "env": {
+    "preview": { "vars": { "API_ORIGIN": "https://elma-api-dev.fly.dev" } },
+    "production": { "vars": { "API_ORIGIN": "https://elma-api-prod.fly.dev" } },
+  },
+}
