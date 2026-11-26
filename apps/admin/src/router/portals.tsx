@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import {
   CalendarDays,
   FileCheck,
+  HeartHandshake,
   LayoutDashboard,
+  Megaphone,
   Package,
   RotateCcw,
   Settings,
@@ -25,6 +27,7 @@ import {
   type Portal,
 } from '@/auth/roles';
 import { ApplicationsPage } from '@/pages/platform/applications-page';
+import { PlatformCrmCampaignsPage } from '@/pages/platform/crm-campaigns-page';
 import { OrdersPage } from '@/pages/platform/orders-page';
 import { PlatformDashboardPage } from '@/pages/platform/platform-dashboard-page';
 import { ProductsPage } from '@/pages/platform/products-page';
@@ -33,6 +36,12 @@ import { SeasonalEventsPage } from '@/pages/platform/seasonal-events-page';
 import { SettingsPage } from '@/pages/platform/settings-page';
 import { UsersPage } from '@/pages/platform/users-page';
 import { VendorsPage } from '@/pages/platform/vendors-page';
+import { CrmAutomationsPage } from '@/pages/vendor/crm/crm-automations-page';
+import { CrmCampaignPage } from '@/pages/vendor/crm/crm-campaign-page';
+import { CrmCampaignsPage } from '@/pages/vendor/crm/crm-campaigns-page';
+import { CrmCustomerDetailPage } from '@/pages/vendor/crm/crm-customer-detail-page';
+import { CrmCustomersPage } from '@/pages/vendor/crm/crm-customers-page';
+import { CrmSegmentsPage } from '@/pages/vendor/crm/crm-segments-page';
 import { OrderDetailPage } from '@/pages/vendor/order-detail-page';
 import { OrdersPage as VendorOrdersPage } from '@/pages/vendor/orders-page';
 import { ProductEditPage } from '@/pages/vendor/product-edit-page';
@@ -98,6 +107,12 @@ export const VENDOR_PORTAL: PortalConfig = {
     },
     { path: 'shipping', labelKey: 'admin.nav.shipping', icon: Truck, element: <ShippingPage /> },
     {
+      path: 'crm',
+      labelKey: 'admin.crm.nav',
+      icon: HeartHandshake,
+      element: <CrmCustomersPage />,
+    },
+    {
       path: 'wallet',
       labelKey: 'admin.nav.wallet',
       icon: Wallet,
@@ -116,6 +131,12 @@ export const VENDOR_PORTAL: PortalConfig = {
     { path: 'products/new', element: <ProductEditPage /> },
     { path: 'products/:id', element: <ProductEditPage /> },
     { path: 'orders/:id', element: <OrderDetailPage /> },
+    { path: 'crm/customers/:customerId', element: <CrmCustomerDetailPage /> },
+    { path: 'crm/segments', element: <CrmSegmentsPage /> },
+    { path: 'crm/automations', element: <CrmAutomationsPage /> },
+    { path: 'crm/campaigns', element: <CrmCampaignsPage /> },
+    { path: 'crm/campaigns/new', element: <CrmCampaignPage /> },
+    { path: 'crm/campaigns/:id', element: <CrmCampaignPage /> },
   ],
 };
 
@@ -141,6 +162,12 @@ export const PLATFORM_PORTAL: PortalConfig = {
     { path: 'products', labelKey: 'admin.nav.products', icon: Package, element: <ProductsPage /> },
     { path: 'orders', labelKey: 'admin.nav.orders', icon: ShoppingBag, element: <OrdersPage /> },
     { path: 'refunds', labelKey: 'admin.nav.refunds', icon: RotateCcw, element: <RefundsPage /> },
+    {
+      path: 'crm',
+      labelKey: 'admin.crm.platform.nav',
+      icon: Megaphone,
+      element: <PlatformCrmCampaignsPage />,
+    },
     {
       path: 'settings',
       labelKey: 'admin.nav.settings',

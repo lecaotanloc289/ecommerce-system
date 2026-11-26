@@ -249,6 +249,36 @@ global `fetch` faked), `test/platform-seasonal-events.test.tsx` (staff gating, l
 Idempotency-Key, category cap, server error). Signed-in flows need the OAuth round-trip, so they are covered by these tests, not
 exercised in a real browser.
 
+## Vendor CRM (`/vendor/crm/*`) + platform campaigns (`/platform/crm`) (T9.4)
+
+API, roles and error codes: `server/CLAUDE.md` "Vendor CRM"; decisions C1–C13 in
+`docs/superpowers/plans/2026-11-23-vendor-crm.md`. Pages in `src/pages/vendor/crm/` (shared bits in
+`crm-common.tsx`: `CrmNav` section links, `useIsVendorOwner`, segment / campaign badges, `parseTagList`,
+`issuesByField`) and `src/pages/platform/crm-campaigns-page.tsx`; text under `admin.crm.*`.
+
+| Path                                      | Who                     | Notes                                                                                                                                                                                                                                                                         |
+| ----------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/vendor/crm` (sidebar "CRM")             | owner + staff           | Customers: segment / sort selects, name-or-id search, tag filter — all in the URL (`?segment=&tag=&q=&sort=`), opaque server cursor ("Load more"). Name, segment, orders, spend per currency, last order, province, tags, marketing opt-in. **Never email / phone (C4)**      |
+| `/vendor/crm/customers/:customerId`       | owner + staff           | Summary, recent orders (link to `/vendor/orders/:id`), reviews on the shop's products; tags editor (`PUT …/tags`, whole list); notes add / delete (delete: author or owner — the API answers 403 to other staff, shown inline)                                                |
+| `/vendor/crm/segments`                    | owner + staff           | Customers + marketing opt-ins per segment; each row links to `/vendor/crm?segment=…`                                                                                                                                                                                          |
+| `/vendor/crm/automations`                 | owner edits, staff read | One card per kind: enabled switch, delay (range per kind mirrored from the server's `CRM_AUTOMATION_DELAY` in `AUTOMATION_DELAY`), vi / en text (empty = platform default, shown as placeholder), voucher id on REORDER_REMINDER only. Staff: fieldset disabled, no Save      |
+| `/vendor/crm/campaigns`, `…/new`, `…/:id` | owner + staff           | List with recipients, sent / skipped / failed, voucher uses. Create / edit a DRAFT (segments, tags, up to 20 of the shop's first 100 products, ordered-within days, vi / en text, voucher id); other statuses read-only + delivery stats. Preview (staff too; writes nothing) |
+| ↳ schedule / cancel                       | **owner only** (C13)    | Schedule dialog: send now (`scheduledAt: null`) or a `datetime-local` time within 30 days; cancel (DRAFT / SCHEDULED) with a confirm. Hidden for staff (note shown); the API enforces it                                                                                      |
+| `/platform/crm` (sidebar "CRM campaigns") | PLATFORM_STAFF / ADMIN  | All shops' campaigns, status + shop filters (shop list = first 100 of `GET /v1/platform/vendors`; campaign rows carry no shop). "Stop" on DRAFT / SCHEDULED / SENDING → reason dialog → `POST /v1/platform/crm/campaigns/:id/cancel {reason}` (server: 3–500 chars)           |
+
+- Templates are validated in the form with the core schemas (`CreateCrmCampaignSchema`, `UpdateCrmAutomationSchema`):
+  a link or an unknown placeholder shows the translated domain error (`crm.error.links-not-allowed`, …) via
+  `issuesByField` before any request; the server's own refusals (empty audience, weekly limit 429, coupon, not
+  editable) come back through `ErrorAlert` / `errorMessage`.
+- No vendor coupon endpoint exists, so the voucher is typed as its id (must be a ULID; the API checks ownership /
+  validity → `crm.error.coupon-invalid`).
+- Every write goes through `useApiMutation` (Idempotency-Key); the preview is a plain `useMutation` (its route
+  declares no key and writes nothing). Writes invalidate `['vendor', 'crm']`.
+- Tests: `test/vendor/crm.test.tsx` (customer filters + detail + tags + note, segments link, automation save +
+  range check + link rejection + staff read-only, campaign create → preview → schedule, schedule error, cancel,
+  staff gating, list stats) and `test/platform-crm.test.tsx` (filters, stop with reason + Idempotency-Key, API
+  refusal, sidebar).
+
 ## Adding a portal page (T5.3 / T5.4)
 
 1. Create the page in `src/pages/<portal>/<name>-page.tsx` (kebab-case file, `export function XxxPage`),
