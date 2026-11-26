@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { DomainError, type Currency, type Locale, type Money } from '@repo/core';
 import { assertCurrency, assertPositiveAmount, single } from '../internal';
 import type {
@@ -6,6 +7,8 @@ import type {
   FetchLike,
   PaymentProvider,
   RefundInput,
+  RefundLookupInput,
+  RefundLookupResult,
   RefundResult,
   WebhookPaymentResult,
   WebhookRequest,
@@ -33,8 +36,13 @@ export interface VnpayConfig {
   orderType?: string;
   /** IP of the server calling the refund API (`vnp_IpAddr`). Default `127.0.0.1`. */
   serverIpAddr?: string;
-  /** Injected HTTP client (refund API). Default: global `fetch`. */
+  /** Injected HTTP client (refund + querydr API). Default: global `fetch`. */
   fetch?: FetchLike;
+  /**
+   * `vnp_RequestId` of a `querydr` call (Alphanumeric[1,32], unique per request — VNPay answers
+   * `94` to a repeated id). Default: a random UUID without dashes.
+   */
+  requestId?: () => string;
   /** Injected clock. Default: `() => new Date()`. */
   now?: () => Date;
 }
@@ -150,12 +158,51 @@ export const REFUND_RESPONSE_HASH_FIELDS = [
   'vnp_OrderInfo',
 ] as const;
 
+/** `querydr` request checksum field order (`vnp_TransactionNo` is optional and never signed). */
+export const QUERY_REQUEST_HASH_FIELDS = [
+  'vnp_RequestId',
+  'vnp_Version',
+  'vnp_Command',
+  'vnp_TmnCode',
+  'vnp_TxnRef',
+  'vnp_TransactionDate',
+  'vnp_CreateDate',
+  'vnp_IpAddr',
+  'vnp_OrderInfo',
+] as const;
+
+/** `querydr` response checksum field order (same `|` format). */
+export const QUERY_RESPONSE_HASH_FIELDS = [
+  'vnp_ResponseId',
+  'vnp_Command',
+  'vnp_ResponseCode',
+  'vnp_Message',
+  'vnp_TmnCode',
+  'vnp_TxnRef',
+  'vnp_Amount',
+  'vnp_BankCode',
+  'vnp_PayDate',
+  'vnp_TransactionNo',
+  'vnp_TransactionType',
+  'vnp_TransactionStatus',
+  'vnp_OrderInfo',
+  'vnp_PromotionCode',
+  'vnp_PromotionAmount',
+] as const;
+
 function pipeData(fields: readonly string[], values: Readonly<Record<string, string>>): string {
   return fields.map((field) => values[field] ?? '').join('|');
 }
 
 /** VNPay refund response codes that mean "refused — don't retry the same request". */
 const REFUND_REFUSED = new Set(['02', '03', '91', '95', '97']);
+
+/** `querydr` response codes that mean VNPay refused the lookup itself (terminal / format / checksum). */
+const QUERY_REFUSED = new Set(['02', '03', '97']);
+/** `vnp_TransactionType` of a refund transaction: `02` full, `03` partial (`01` is the payment). */
+const REFUND_TRANSACTION_TYPES = new Set(['02', '03']);
+/** `vnp_TransactionStatus` of a refund that ended without paying the customer back (error / rejected). */
+const REFUND_STATUS_FAILED = new Set(['02', '09']);
 
 export type VnpayProvider = PaymentProvider & { readonly id: 'VNPAY' };
 
@@ -165,6 +212,28 @@ export function createVnpayProvider(config: VnpayConfig): VnpayProvider {
   const serverIpAddr = config.serverIpAddr ?? '127.0.0.1';
   const fetchFn: FetchLike = config.fetch ?? ((input, init) => fetch(input, init));
   const now = config.now ?? (() => new Date());
+  const requestId = config.requestId ?? (() => randomUUID().replaceAll('-', ''));
+
+  /** POSTs a merchant-webapi command; transport and parse failures are `provider-unavailable`. */
+  async function callApi(request: Readonly<Record<string, string>>): Promise<VnpayRefundResponse> {
+    let response: Response;
+    try {
+      response = await fetchFn(config.apiUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(request),
+      });
+    } catch {
+      throw unavailable('network');
+    }
+    if (!response.ok) throw unavailable('http', { status: response.status });
+    try {
+      return parseRefundResponse(await response.json());
+    } catch (error) {
+      if (error instanceof DomainError) throw error;
+      throw unavailable('malformed-response');
+    }
+  }
 
   function sign(params: Readonly<Record<string, string>>): string {
     return hmacSha512(config.hashSecret, buildSignData(params));
@@ -288,25 +357,7 @@ export function createVnpayProvider(config: VnpayConfig): VnpayProvider {
       pipeData(REFUND_REQUEST_HASH_FIELDS, request),
     );
 
-    let response: Response;
-    try {
-      response = await fetchFn(config.apiUrl, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(request),
-      });
-    } catch {
-      throw unavailable('network');
-    }
-    if (!response.ok) throw unavailable('http', { status: response.status });
-
-    let body: VnpayRefundResponse;
-    try {
-      body = parseRefundResponse(await response.json());
-    } catch (error) {
-      if (error instanceof DomainError) throw error;
-      throw unavailable('malformed-response');
-    }
+    const body = await callApi(request);
 
     const code = body.vnp_ResponseCode ?? '';
     if (code === '00') {
@@ -337,5 +388,93 @@ export function createVnpayProvider(config: VnpayConfig): VnpayProvider {
     throw unavailable('refund-error', { code });
   }
 
-  return { id: 'VNPAY', currencies: CURRENCIES, createSession, verifyWebhook, refund };
+  /**
+   * `querydr`: VNPay's view of the transaction behind `vnp_TxnRef` (= the payment). It has no
+   * per-refund key, so the answer is attributed to this refund only when it describes a refund
+   * transaction (`vnp_TransactionType` 02 / 03) of exactly this amount — hence `exact: false`.
+   * The payment transaction itself (type 01), another amount, or code 91 → `NOT_FOUND`.
+   */
+  async function lookupRefund(input: RefundLookupInput): Promise<RefundLookupResult> {
+    assertCurrency('VNPAY', CURRENCIES, input.amount);
+    assertPositiveAmount(input.amount);
+    if (input.providerRef === null || !/^\d{14}$/.test(input.providerRef)) {
+      // vnp_TransactionDate must be the pay request's vnp_CreateDate (createSession's providerRef).
+      throw new DomainError('common.error.validation-failed', {
+        field: 'providerRef',
+        provider: 'VNPAY',
+      });
+    }
+
+    const request: Record<string, string> = {
+      vnp_RequestId: requestId(),
+      vnp_Version: VERSION,
+      vnp_Command: 'querydr',
+      vnp_TmnCode: config.tmnCode,
+      vnp_TxnRef: input.paymentId,
+      vnp_OrderInfo: sanitizeOrderInfo(
+        `Truy van hoan tien ${input.paymentId}`,
+        'Truy van hoan tien',
+      ),
+      vnp_TransactionDate: input.providerRef,
+      vnp_CreateDate: formatVnpDate(now()),
+      vnp_IpAddr: serverIpAddr,
+    };
+    request.vnp_SecureHash = hmacSha512(
+      config.hashSecret,
+      pipeData(QUERY_REQUEST_HASH_FIELDS, request),
+    );
+
+    const body = await callApi(request);
+    const code = body.vnp_ResponseCode ?? '';
+    const notFound: RefundLookupResult = {
+      status: 'NOT_FOUND',
+      providerRefundId: null,
+      failureCode: null,
+      exact: false,
+      raw: body,
+    };
+    if (code === '91') return { ...notFound, failureCode: code };
+    if (QUERY_REFUSED.has(code)) {
+      throw new DomainError('common.error.validation-failed', { provider: 'VNPAY', code });
+    }
+    // 94 (this request id was used moments ago), 99 or an unknown code: ask again later.
+    if (code !== '00') throw unavailable('query-error', { code });
+
+    // Never act on a forged or replayed answer.
+    const expected = hmacSha512(config.hashSecret, pipeData(QUERY_RESPONSE_HASH_FIELDS, body));
+    if (!safeEqualHex(expected, body.vnp_SecureHash ?? '')) {
+      throw invalidSignature('query-response');
+    }
+    if (body.vnp_TxnRef !== request.vnp_TxnRef) throw invalidSignature('query-response-mismatch');
+
+    if (
+      !REFUND_TRANSACTION_TYPES.has(body.vnp_TransactionType ?? '') ||
+      body.vnp_Amount !== toVnpAmount(input.amount)
+    ) {
+      // The payment itself, or a refund of another amount (e.g. a sibling sub-order's).
+      return notFound;
+    }
+    const transactionStatus = body.vnp_TransactionStatus ?? '';
+    const providerRefundId = body.vnp_TransactionNo || null;
+    if (transactionStatus === '00') {
+      return { status: 'SUCCEEDED', providerRefundId, failureCode: null, exact: false, raw: body };
+    }
+    return {
+      // 05 / 06 (VNPay or the bank still processing) and anything unexpected: keep waiting.
+      status: REFUND_STATUS_FAILED.has(transactionStatus) ? 'FAILED' : 'PENDING',
+      providerRefundId,
+      failureCode: transactionStatus,
+      exact: false,
+      raw: body,
+    };
+  }
+
+  return {
+    id: 'VNPAY',
+    currencies: CURRENCIES,
+    createSession,
+    verifyWebhook,
+    refund,
+    lookupRefund,
+  };
 }

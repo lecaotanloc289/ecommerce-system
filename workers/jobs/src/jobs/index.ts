@@ -4,6 +4,7 @@ import { autoCompleteSubOrders } from './auto-complete-sub-orders';
 import { dispatchDueCrmMessages, startDueCampaigns } from './crm';
 import { expireUnpaidOrders } from './expire-unpaid-orders';
 import { pruneOutbox } from './outbox-retention';
+import { reconcilePendingRefunds, type ReconcileRefundsConfig } from './reconcile-pending-refunds';
 import { releasePayouts } from './release-payouts';
 import type { JobSummary } from './run';
 
@@ -12,6 +13,7 @@ export const JOB_NAMES = [
   'expire-unpaid-orders',
   'auto-complete-sub-orders',
   'release-payouts',
+  'reconcile-pending-refunds',
   'outbox-retention',
   'crm-start-campaigns',
   'crm-dispatch-messages',
@@ -27,6 +29,8 @@ export interface JobsConfig {
   batchSize: number;
   /** Processed outbox rows older than this are deleted by `outbox-retention`. */
   outboxRetentionDays: number;
+  /** Payment providers + minimum PENDING age for `reconcile-pending-refunds`. */
+  refunds: ReconcileRefundsConfig;
   /** Mailer, origins and unsubscribe secret for `crm-dispatch-messages`. */
   crm: CrmDispatchDeps;
 }
@@ -46,6 +50,8 @@ export function createJobs(config: JobsConfig, log: Logger): Record<JobName, Job
     'auto-complete-sub-orders': (signal) =>
       autoCompleteSubOrders(ctx('auto-complete-sub-orders', signal)),
     'release-payouts': (signal) => releasePayouts(ctx('release-payouts', signal)),
+    'reconcile-pending-refunds': (signal) =>
+      reconcilePendingRefunds({ ...ctx('reconcile-pending-refunds', signal), ...config.refunds }),
     'outbox-retention': (signal) =>
       pruneOutbox({
         ...ctx('outbox-retention', signal),

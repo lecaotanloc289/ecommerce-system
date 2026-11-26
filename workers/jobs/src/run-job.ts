@@ -3,6 +3,7 @@ import { createSmtpMailer } from './email/mailer';
 import { parseEnv } from './env';
 import { createJobs, isJobName, JOB_NAMES } from './jobs';
 import { createLogger, describeError } from './logger';
+import { createProviders } from './payments/providers';
 
 /**
  * One-off run of a scheduled job, without Redis/BullMQ: `node dist/run-job.js <job-name>`
@@ -29,6 +30,10 @@ async function runJob(): Promise<void> {
       {
         batchSize: env.JOB_BATCH_SIZE,
         outboxRetentionDays: env.OUTBOX_RETENTION_DAYS,
+        refunds: {
+          providers: createProviders(env),
+          afterMinutes: env.REFUND_RECONCILE_AFTER_MINUTES,
+        },
         crm: {
           mailer,
           webOrigin: env.WEB_ORIGIN,

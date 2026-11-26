@@ -61,7 +61,29 @@ export interface WebhookIgnoredResult {
   raw: unknown;
 }
 
-export type WebhookResult = WebhookPaymentResult | WebhookIgnoredResult;
+/**
+ * A verified status change of a refund this platform requested (Stripe `refund.updated`,
+ * `refund.failed`, `charge.refund.updated`). The server checks it against the `Refund` row
+ * (payment, amount) and settles a PENDING one.
+ */
+export interface WebhookRefundResult {
+  status: 'REFUND';
+  /** `Refund.id` — the `metadata.refundId` the adapter set when it created the refund. */
+  refundId: string;
+  /** Provider refund id (Stripe `re_...`). */
+  providerRefundId: string;
+  /** Provider transaction the refund belongs to (Stripe PaymentIntent id), if reported. */
+  providerTxnId: string | null;
+  /** Where the refund stands now. */
+  outcome: RefundOutcome;
+  /** Stripe failure reason / status when not SUCCEEDED. */
+  failureCode: string | null;
+  /** Refunded amount the provider reports, integer minor units. */
+  amount: Money;
+  raw: unknown;
+}
+
+export type WebhookResult = WebhookPaymentResult | WebhookRefundResult | WebhookIgnoredResult;
 
 /** Full or partial refund of a confirmed payment (roadmap D12: one whole sub-order). */
 export interface RefundInput {
@@ -85,7 +107,8 @@ export interface RefundInput {
 
 /**
  * - `SUCCEEDED` — the provider accepted and completed (or irrevocably accepted) the refund.
- * - `PENDING`   — accepted but still in flight / already requested earlier; reconcile later.
+ * - `PENDING`   — accepted but still in flight / already requested earlier; `lookupRefund` (and
+ *                 Stripe's refund webhook events) tell the final outcome later.
  * - `FAILED`    — the provider refused it (see `failureCode`); retrying the same request won't help.
  * Transient failures (network, 5xx) are thrown as `payment.error.provider-unavailable` instead, so
  * the worker retries with backoff.
@@ -100,6 +123,40 @@ export interface RefundResult {
   raw: unknown;
 }
 
+/** Asks the provider where a refund requested earlier stands (reconciliation of PENDING refunds). */
+export interface RefundLookupInput {
+  /** `Refund.id` — the request / idempotency id `refund` was called with. */
+  refundId: string;
+  /** `Refund.providerRefundId`, when an earlier answer carried one. */
+  providerRefundId: string | null;
+  /** `Payment.id` (= VNPay `vnp_TxnRef`). */
+  paymentId: string;
+  /** `Payment.providerTxnId` (Stripe PaymentIntent id / VNPay `vnp_TransactionNo`). */
+  providerTxnId: string;
+  /** `CreateSessionResult.providerRef` of the payment (VNPay requires it; Stripe ignores it). */
+  providerRef: string | null;
+  /** The refund's amount. */
+  amount: Money;
+}
+
+/** `NOT_FOUND` — the provider knows no such refund (it may never have received the request). */
+export type RefundLookupStatus = RefundOutcome | 'NOT_FOUND';
+
+export interface RefundLookupResult {
+  status: RefundLookupStatus;
+  providerRefundId: string | null;
+  /** Provider status / failure reason when not SUCCEEDED. */
+  failureCode: string | null;
+  /**
+   * `true`: the provider matched this very refund (Stripe: refund id or `metadata.refundId`).
+   * `false`: it matched **a** refund of the payment with this amount (VNPay `querydr` has no
+   * per-refund key) — the caller must not act on it when another refund of the same payment has
+   * the same amount.
+   */
+  exact: boolean;
+  raw: unknown;
+}
+
 export interface PaymentProvider {
   readonly id: PaymentProviderId;
   /** Currencies this adapter (as configured) can charge. */
@@ -108,6 +165,12 @@ export interface PaymentProvider {
   /** Verifies authenticity (throws `payment.error.signature-invalid`) and maps the outcome. Synchronous, no I/O. */
   verifyWebhook(req: WebhookRequest): WebhookResult;
   refund(input: RefundInput): Promise<RefundResult>;
+  /**
+   * Read-only: the current state of a refund requested with `refund`. Throws
+   * `payment.error.provider-unavailable` on transient failures and
+   * `common.error.validation-failed` when the provider refuses the lookup itself.
+   */
+  lookupRefund(input: RefundLookupInput): Promise<RefundLookupResult>;
 }
 
 /** Subset of the WHATWG `fetch` the adapters use — inject a fake in tests. */

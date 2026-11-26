@@ -33,6 +33,9 @@ function fakeProvider(
       calls.push(input);
       return behaviour(input);
     },
+    lookupRefund() {
+      return Promise.reject(new Error('not used by this handler'));
+    },
   };
 }
 

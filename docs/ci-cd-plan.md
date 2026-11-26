@@ -147,6 +147,12 @@ of that environment (not the webhook secrets). Like the API it **refuses to boot
 default `fake` provider or a missing key — set these secrets before deploying a worker image that has the live
 handlers. Its Redis must be durable (`maxmemory-policy noeviction`, AOF): delayed grace jobs live only there.
 
+Stripe webhook endpoint (Stripe dashboard, per environment): `POST https://<api>/v1/payments/webhook/stripe`,
+subscribed to `checkout.session.*` **and** the refund events `refund.updated`, `refund.failed`,
+`charge.refund.updated` (they settle PENDING refunds). The worker's `reconcile-pending-refunds` job is the
+backstop for both providers; its defaults (`JOB_RECONCILE_PENDING_REFUNDS_EVERY_MS` 10 min,
+`REFUND_RECONCILE_AFTER_MINUTES` 15) need no secret.
+
 Run exactly one machine per worker app for now (`fly scale count 1`); more are safe (claims use `FOR UPDATE SKIP LOCKED`) but not needed.
 
 `server/fly.toml`:
