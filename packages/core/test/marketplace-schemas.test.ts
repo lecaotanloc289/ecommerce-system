@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CouponInputSchema,
   CouponSchema,
+  DuplicatePaymentListQuerySchema,
+  DuplicatePaymentPageSchema,
+  DuplicatePaymentSchema,
   LedgerEntrySchema,
   MeResponseSchema,
   OrderSchema,
@@ -16,6 +19,8 @@ import {
   ProfileUpdateSchema,
   RatingSummarySchema,
   RefundCreateSchema,
+  RefundListItemSchema,
+  RefundRequestedEventSchema,
   RefundSchema,
   ReviewCreateBodySchema,
   ReviewCreateSchema,
@@ -501,6 +506,55 @@ describe('refund', () => {
     };
     expect(RefundSchema.safeParse(refund).success).toBe(true);
     expect(RefundSchema.safeParse({ ...refund, status: 'DONE' }).success).toBe(false);
+  });
+
+  it('order-level refund (duplicate payment): no sub-order, no vendor; event without sub-order', () => {
+    const refund = {
+      id: ulid(1),
+      subOrderId: null,
+      paymentId: ulid(3),
+      amount: vnd(1000),
+      status: 'PENDING',
+      reason: 'duplicate payment',
+      providerRefundId: null,
+      requestedById: ulid(4),
+      createdAt: at,
+      updatedAt: at,
+    };
+    expect(RefundSchema.safeParse(refund).success).toBe(true);
+    const row = { ...refund, orderId: ulid(5), vendorId: null };
+    expect(RefundListItemSchema.safeParse(row).success).toBe(true);
+    expect(RefundListItemSchema.safeParse({ ...row, orderId: null }).success).toBe(false);
+
+    const event = { refundId: ulid(1), orderId: ulid(5), subOrderId: null };
+    expect(RefundRequestedEventSchema.safeParse(event).success).toBe(true);
+    expect(RefundRequestedEventSchema.safeParse({ ...event, subOrderId: ulid(2) }).success).toBe(
+      true,
+    );
+    expect(
+      RefundRequestedEventSchema.safeParse({ refundId: ulid(1), orderId: ulid(5) }).success,
+    ).toBe(false);
+  });
+
+  it('duplicate payment row and page', () => {
+    const payment = {
+      id: ulid(1),
+      orderId: ulid(2),
+      attemptNo: 2,
+      provider: 'VNPAY',
+      amount: vnd(230_000),
+      providerTxnId: '14400001',
+      confirmedAt: at,
+    };
+    expect(DuplicatePaymentSchema.safeParse(payment).success).toBe(true);
+    expect(DuplicatePaymentSchema.safeParse({ ...payment, provider: 'PAYPAL' }).success).toBe(
+      false,
+    );
+    expect(
+      DuplicatePaymentPageSchema.safeParse({ items: [payment], nextCursor: null }).success,
+    ).toBe(true);
+    expect(DuplicatePaymentListQuerySchema.parse({}).limit).toBe(20);
+    expect(DuplicatePaymentListQuerySchema.safeParse({ limit: 0 }).success).toBe(false);
   });
 });
 

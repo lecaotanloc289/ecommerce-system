@@ -133,6 +133,80 @@ describe('marketplace ops schema', () => {
     });
   });
 
+  // `add_order_level_refunds`: a refund of a whole duplicate payment, tied to no sub-order.
+  describe('order-level refunds', () => {
+    async function setup(tx: Prisma.TransactionClient) {
+      const { user, order, subOrder, payment } = await createPaidSubOrder(tx);
+      const duplicate = await tx.payment.create({
+        data: {
+          id: ulid(),
+          orderId: order.id,
+          provider: 'VNPAY',
+          status: 'CONFIRMED',
+          attemptNo: 2,
+          amount: 100_000n,
+          currency: 'VND',
+        },
+      });
+      const base = {
+        amount: 100_000n,
+        currency: 'VND' as const,
+        reason: 'duplicate payment',
+        requestedById: user.id,
+      };
+      const orderLevel = { ...base, orderId: order.id, paymentId: duplicate.id };
+      return { order, subOrder, payment, duplicate, base, orderLevel };
+    }
+
+    it('allows a retry after a FAILED one but at most one non-FAILED order-level refund per payment', async () => {
+      await withRollback(async (tx) => {
+        const { subOrder, payment, base, orderLevel } = await setup(tx);
+        await tx.refund.create({ data: { id: ulid(), ...orderLevel, status: 'FAILED' } });
+        const row = await tx.refund.create({ data: { id: ulid(), ...orderLevel } });
+        expect(row).toMatchObject({ subOrderId: null, status: RefundStatus.PENDING });
+        // Sub-order refunds of the same order keep their own "one active per sub-order" rule,
+        // and several order-level rows (sub_order_id NULL) never collide on that index.
+        await tx.refund.create({
+          data: { id: ulid(), ...base, subOrderId: subOrder.id, paymentId: payment.id },
+        });
+        await tx.refund.create({
+          data: { id: ulid(), ...orderLevel, paymentId: payment.id, status: 'SUCCEEDED' },
+        });
+        await expect(
+          tx.refund.create({ data: { id: ulid(), ...orderLevel } }),
+        ).rejects.toMatchObject({ code: 'P2002' });
+      });
+    });
+
+    it('still rejects a second non-FAILED refund of a sub-order', async () => {
+      await withRollback(async (tx) => {
+        const { subOrder, payment, base } = await setup(tx);
+        const subLevel = { ...base, subOrderId: subOrder.id, paymentId: payment.id };
+        await tx.refund.create({ data: { id: ulid(), ...subLevel } });
+        await expect(tx.refund.create({ data: { id: ulid(), ...subLevel } })).rejects.toMatchObject(
+          {
+            code: 'P2002',
+          },
+        );
+      });
+    });
+
+    it('rejects a refund with both targets, or with none (CHECK refunds_target_check)', async () => {
+      await withRollback(async (tx) => {
+        const { subOrder, orderLevel } = await setup(tx);
+        await expect(
+          tx.refund.create({ data: { id: ulid(), ...orderLevel, subOrderId: subOrder.id } }),
+        ).rejects.toThrow(/refunds_target_check/);
+      });
+      await withRollback(async (tx) => {
+        const { duplicate, base } = await setup(tx);
+        await expect(
+          tx.refund.create({ data: { id: ulid(), ...base, paymentId: duplicate.id } }),
+        ).rejects.toThrow(/refunds_target_check/);
+      });
+    });
+  });
+
   it('stores vendor invitations with a unique token hash', async () => {
     await withRollback(async (tx) => {
       const { user, vendor } = await createPaidSubOrder(tx);

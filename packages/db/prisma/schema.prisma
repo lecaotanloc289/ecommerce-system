@@ -525,6 +525,8 @@ model Order {
   payments          Payment[]
   ledgerEntries     LedgerEntry[]
   couponRedemptions CouponRedemption[]
+  /// Order-level refunds only (duplicate payments); sub-order refunds hang off `SubOrder`.
+  refunds           Refund[]
 
   @@index([customerId])
   @@index([status])
@@ -778,13 +780,19 @@ model OutboxEvent {
   @@map("outbox_events")
 }
 
-/// Full refund of one sub-order (roadmap D12, admin-initiated); a worker calls the provider and
-/// flips `status`. At most one non-FAILED refund per sub-order: partial unique index
-/// `refunds_sub_order_id_active_key` (hand-written SQL in `add_marketplace_ops_fields`; Prisma
-/// cannot model a WHERE clause).
+/// Full refund of one sub-order (roadmap D12, admin-initiated), or — order-level (H6) — of one
+/// whole duplicate payment that is tied to no sub-order; a worker calls the provider and flips
+/// `status`. Exactly one of `subOrderId` / `orderId` is set (CHECK `refunds_target_check`).
+/// At most one non-FAILED refund per sub-order (partial unique index
+/// `refunds_sub_order_id_active_key`, hand-written SQL in `add_marketplace_ops_fields`) and at
+/// most one non-FAILED order-level refund per payment (`refunds_order_level_payment_id_active_key`,
+/// `add_order_level_refunds`); Prisma cannot model a WHERE clause or a CHECK.
 model Refund {
   id               String       @id
-  subOrderId       String       @map("sub_order_id")
+  /// Null for an order-level refund.
+  subOrderId       String?      @map("sub_order_id")
+  /// Set only for an order-level refund (the order of the duplicate payment); null otherwise.
+  orderId          String?      @map("order_id")
   paymentId        String       @map("payment_id")
   amount           BigInt
   currency         Currency
@@ -795,11 +803,13 @@ model Refund {
   createdAt        DateTime     @default(now()) @map("created_at")
   updatedAt        DateTime     @updatedAt @map("updated_at")
 
-  subOrder    SubOrder @relation(fields: [subOrderId], references: [id], onDelete: Restrict)
-  payment     Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
-  requestedBy User     @relation("RefundRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  subOrder    SubOrder? @relation(fields: [subOrderId], references: [id], onDelete: Restrict)
+  order       Order?    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  payment     Payment   @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  requestedBy User      @relation("RefundRequester", fields: [requestedById], references: [id], onDelete: Restrict)
 
   @@index([subOrderId])
+  @@index([orderId])
   @@index([paymentId])
   @@index([requestedById])
   @@index([status])
