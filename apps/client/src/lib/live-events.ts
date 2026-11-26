@@ -13,6 +13,7 @@ import {
 import {
   LIVE_EVENT_TYPES,
   canStream,
+  changesLineup,
   initialLiveState,
   isTerminalEvent,
   needsRefetch,
@@ -61,8 +62,16 @@ export function useLiveEvents(initial: PublicLiveSessionDetail): UseLiveEvents {
     let source: EventSource | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
+    // Session reads can overlap (open + lifecycle events) and finish out of order; only the
+    // newest one is applied. A read during which a line-up / pin event arrived may predate that
+    // event (snapshots carry no revision), so it is followed by another read.
+    let lastRequested = 0;
+    let lastApplied = 0;
+    let lineupChanges = 0;
 
     const refetchSession = async (): Promise<SessionProbe> => {
+      const request = ++lastRequested;
+      const changesAtStart = lineupChanges;
       try {
         const session = await fetchLiveSession(sessionId, locale);
         if (disposed) return { kind: 'error' };
@@ -70,7 +79,11 @@ export function useLiveEvents(initial: PublicLiveSessionDetail): UseLiveEvents {
           dispatch({ type: 'gone' });
           return { kind: 'not-found' };
         }
-        dispatch({ type: 'session', session });
+        if (request > lastApplied) {
+          lastApplied = request;
+          dispatch({ type: 'session', session });
+          if (lineupChanges !== changesAtStart) void refetchSession();
+        }
         return { kind: 'session', status: session.status };
       } catch {
         return { kind: 'error' };
@@ -113,6 +126,7 @@ export function useLiveEvents(initial: PublicLiveSessionDetail): UseLiveEvents {
     const onFrame = (type: string) => (message: MessageEvent<string>) => {
       const event = parseLiveEventFrame(type, message.data, sessionId);
       if (!event) return;
+      if (changesLineup(event)) lineupChanges++;
       dispatch({ type: 'event', event });
       if (isTerminalEvent(event)) stop();
       if (needsRefetch(event)) void refetchSession();

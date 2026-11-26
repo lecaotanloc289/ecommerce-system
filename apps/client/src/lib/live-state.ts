@@ -243,6 +243,18 @@ export function needsRefetch(event: LiveEvent): boolean {
   );
 }
 
+/**
+ * Events that change the line-up or the pin. A session snapshot read over REST while one of these
+ * arrived may predate it (no revision to compare), so the hook reads the session again.
+ */
+export function changesLineup(event: LiveEvent): boolean {
+  return (
+    event.type === 'products.updated' ||
+    event.type === 'product.pinned' ||
+    event.type === 'product.unpinned'
+  );
+}
+
 /** The server closes the stream after these; reconnecting would only get a 404. */
 export function isTerminalEvent(event: LiveEvent): boolean {
   return event.type === 'session.ended' || event.type === 'session.cancelled';

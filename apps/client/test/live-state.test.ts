@@ -13,6 +13,7 @@ import {
   MAX_MESSAGES,
   RECONNECT_MAX_MS,
   canStream,
+  changesLineup,
   compareMessageIds,
   initialLiveState,
   isTerminalEvent,
@@ -270,6 +271,23 @@ describe('event classification', () => {
     expect(needsRefetch(updated)).toBe(true);
     expect(isTerminalEvent(updated)).toBe(false);
     expect(needsRefetch(event({ type: 'viewers.updated', sessionId: SESSION, count: 1 }))).toBe(
+      false,
+    );
+  });
+
+  it('flags line-up / pin events (a REST snapshot read meanwhile is re-read)', () => {
+    expect(
+      changesLineup(event({ type: 'products.updated', sessionId: SESSION, products: [] })),
+    ).toBe(true);
+    expect(
+      changesLineup(
+        event({ type: 'product.pinned', sessionId: SESSION, productId: P1, pinnedAt: NOW }),
+      ),
+    ).toBe(true);
+    expect(
+      changesLineup(event({ type: 'product.unpinned', sessionId: SESSION, productId: P1 })),
+    ).toBe(true);
+    expect(changesLineup(event({ type: 'viewers.updated', sessionId: SESSION, count: 1 }))).toBe(
       false,
     );
   });

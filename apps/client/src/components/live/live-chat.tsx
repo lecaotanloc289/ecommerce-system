@@ -125,13 +125,15 @@ export function LiveChatComposer({
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!draft.trim() || sending) return;
+    const text = draft;
     keyRef.current ??= newIdempotencyKey();
     setSending(true);
     setError(null);
     try {
-      await onSend(draft, keyRef.current);
+      await onSend(text, keyRef.current);
       keyRef.current = null;
-      setDraft('');
+      // Text typed while the message was being sent is the next message: keep it.
+      setDraft((current) => (current === text ? '' : current));
     } catch (err) {
       setError(describeError(locale, err));
     } finally {
