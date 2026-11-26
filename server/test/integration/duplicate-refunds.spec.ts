@@ -509,6 +509,62 @@ describe('duplicate payment refunds API (Testcontainers)', () => {
     );
   });
 
+  it('the late payment of an OLDER attempt is the duplicate: confirmation order, not attempt number', async () => {
+    const { order, total, first, second } = await orderWithTwoAttempts();
+    // The retry (attempt 2) pays the order; the customer then also pays the superseded attempt 1.
+    await ipn(vnpayQuery(second.id, total, { txnNo: 'sale-txn' }));
+    await ipn(vnpayQuery(first.id, total, { txnNo: 'late-txn' }));
+    expect(await escrowBalance(order.id)).toBe(BigInt(2 * total));
+
+    const a = await admin();
+    expect((await listDuplicates(a)).json<Page<DuplicateBody>>().items).toMatchObject([
+      { id: first.id, attemptNo: 1, providerTxnId: 'late-txn' },
+    ]);
+    const sale = await refundDuplicate(a, second.id);
+    expect(sale.statusCode).toBe(409);
+    expect(sale.json<ErrorBody>().params).toEqual({
+      paymentId: second.id,
+      reason: 'not-duplicate',
+    });
+
+    const res = await refundDuplicate(a, first.id);
+    expect(res.statusCode).toBe(201);
+    expect(res.json<RefundBody>()).toMatchObject({ subOrderId: null, paymentId: first.id });
+    expect(await escrowBalance(order.id)).toBe(BigInt(total));
+  });
+
+  it('stays refundable after the whole sale was refunded and the sale payment is REFUNDED', async () => {
+    const { order, total, sale, duplicate } = await paidTwice();
+    const a = await admin();
+    for (const so of order.subOrders) {
+      const res = await refundSubOrder(a, so.id);
+      expect(res.statusCode).toBe(201);
+      expect(res.json<RefundBody>().paymentId).toBe(sale.id);
+    }
+    // Settled as the worker does: refunds SUCCEEDED, the sale payment REFUNDED — the duplicate is
+    // now the order's only CONFIRMED payment, and must not be mistaken for the sale payment.
+    await t.db.refund.updateMany({ where: { paymentId: sale.id }, data: { status: 'SUCCEEDED' } });
+    await t.db.payment.update({ where: { id: sale.id }, data: { status: 'REFUNDED' } });
+    expect(await escrowBalance(order.id)).toBe(BigInt(total));
+
+    expect((await listDuplicates(a)).json<Page<DuplicateBody>>().items.map((p) => p.id)).toEqual([
+      duplicate.id,
+    ]);
+    const refunded = await refundDuplicate(a, sale.id);
+    expect(refunded.statusCode).toBe(409);
+    expect(refunded.json<ErrorBody>().params['reason']).toBe('payment-not-confirmed');
+
+    const res = await refundDuplicate(a, duplicate.id);
+    expect(res.statusCode).toBe(201);
+    expect(res.json<RefundBody>()).toMatchObject({
+      subOrderId: null,
+      paymentId: duplicate.id,
+      amount: { amount: total, currency: 'VND' },
+    });
+    expect(await escrowBalance(order.id)).toBe(0n);
+    await ledgerGroups(order.id);
+  });
+
   describe('retry of a FAILED order-level refund', () => {
     /** The duplicate was refunded and the provider then refused it (as the worker records). */
     async function failedDuplicateRefund() {

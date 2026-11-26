@@ -414,7 +414,8 @@ export class PaymentConfirmationService {
     this.logger.error(
       `payment ${paymentId} (${amount.amount} ${amount.currency}) confirmed for order ${orderId} ` +
         `but not applied (${reason}): held in escrow, refund it from the platform console ` +
-        `(duplicate payments)`,
+        `(duplicate payments); if it is not listed there (the order's only confirmed payment), ` +
+        `investigate the order first`,
     );
   }
 
