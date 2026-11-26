@@ -10,14 +10,17 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { ApiOperation, ApiParam } from '@nestjs/swagger';
 import type { LiveChatMessage, LiveSessionId } from '@repo/core';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { ZodResponse } from 'nestjs-zod';
 import type { AuthUser } from '../../auth/auth.schemas';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { ALL_ROLES, Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { LiveSessionIdPipe } from '../live-params.pipe';
+import { LIVE_SESSION_ID_PARAM, LiveChatMessageListDto } from '../vendor-live.dto';
 import { LiveChatService } from './live-chat.service';
 import {
   ListLiveChatMessagesQueryDto,
@@ -49,6 +52,9 @@ export class LiveRealtimeController {
     return this.sse.stream(id, request.ip, reply);
   }
 
+  @ApiOperation({ summary: 'Last N chat messages, oldest first' })
+  @ApiParam(LIVE_SESSION_ID_PARAM)
+  @ZodResponse({ status: 200, description: 'Chat messages', type: LiveChatMessageListDto })
   @Get(':id/messages')
   messages(
     @Param('id', LiveSessionIdPipe) id: LiveSessionId,

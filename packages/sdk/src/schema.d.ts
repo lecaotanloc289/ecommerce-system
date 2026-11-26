@@ -354,6 +354,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Last N chat messages, oldest first */
         get: operations["LiveRealtimeController_messages"];
         put?: never;
         post: operations["LiveRealtimeController_sendMessage"];
@@ -2859,6 +2860,15 @@ export interface components {
             }[];
             nextCursor: string | null;
         };
+        LiveChatMessageListDto_Output: {
+            displayName: string;
+            id: string;
+            /** Format: date-time */
+            sentAt: string;
+            sessionId: string;
+            text: string;
+            userId: string;
+        }[];
         LiveIngestCredentialsDto_Output: {
             /** Format: starts_with */
             rtmpsUrl: string;
@@ -4771,16 +4781,22 @@ export interface operations {
                 limit?: number;
             };
             header?: never;
-            path?: never;
+            path: {
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description Chat messages */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LiveChatMessageListDto_Output"];
+                };
             };
         };
     };

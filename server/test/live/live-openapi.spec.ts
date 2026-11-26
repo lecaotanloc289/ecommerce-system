@@ -6,6 +6,9 @@ import { RolesGuard } from '../../src/auth/guards/roles.guard';
 import { LiveSessionService } from '../../src/live/live-session.service';
 import { PlatformLiveSessionsController } from '../../src/live/platform-live-sessions.controller';
 import { LiveChatService } from '../../src/live/realtime/live-chat.service';
+import { LiveReactionsService } from '../../src/live/realtime/live-reactions.service';
+import { LiveRealtimeController } from '../../src/live/realtime/live-realtime.controller';
+import { LiveSseService } from '../../src/live/realtime/live-sse.service';
 import { VendorLiveModerationController } from '../../src/live/realtime/vendor-live-moderation.controller';
 import { VendorLiveSessionsController } from '../../src/live/vendor-live-sessions.controller';
 import { buildOpenApiDocument } from '../../src/openapi/openapi';
@@ -13,7 +16,7 @@ import { buildOpenApiDocument } from '../../src/openapi/openapi';
 const allow = { canActivate: () => true };
 
 /**
- * The admin live studio calls these routes through the typed `@repo/sdk`: each must document its
+ * The admin live studio (and its chat history read) calls these routes through the typed `@repo/sdk`: each must document its
  * path params and response schema, or the generated client cannot type the call.
  */
 describe('live vendor / platform routes in OpenAPI', () => {
@@ -26,10 +29,13 @@ describe('live vendor / platform routes in OpenAPI', () => {
         VendorLiveSessionsController,
         PlatformLiveSessionsController,
         VendorLiveModerationController,
+        LiveRealtimeController,
       ],
       providers: [
         { provide: LiveSessionService, useValue: {} },
         { provide: LiveChatService, useValue: {} },
+        { provide: LiveSseService, useValue: {} },
+        { provide: LiveReactionsService, useValue: {} },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -74,6 +80,7 @@ describe('live vendor / platform routes in OpenAPI', () => {
     ['post', '/v1/vendor/live-sessions/{id}/mutes', ['id']],
     ['post', '/v1/vendor/live-sessions/{id}/mutes/{userId}/unmute', ['id', 'userId']],
     ['post', '/v1/platform/live-sessions/{id}/terminate', ['id']],
+    ['get', '/v1/live-sessions/{id}/messages', ['id']],
   ] as const)('%s %s documents its path params', (method, path, params) => {
     expect(pathParams(method, path)).toEqual([...params].sort());
   });
@@ -96,6 +103,9 @@ describe('live vendor / platform routes in OpenAPI', () => {
     );
     expect(responseRef('get', '/v1/platform/live-sessions', '200')).toContain(
       'VendorLiveSessionListDto',
+    );
+    expect(responseRef('get', '/v1/live-sessions/{id}/messages', '200')).toContain(
+      'LiveChatMessageListDto',
     );
     expect(operation('post', '/v1/vendor/live-sessions/{id}/mutes').responses['204']).toBeDefined();
   });
