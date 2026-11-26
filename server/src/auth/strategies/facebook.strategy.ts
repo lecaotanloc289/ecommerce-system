@@ -3,6 +3,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { type Profile, Strategy } from 'passport-facebook';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
+import { oauthCallbackUrl } from '../auth.http';
 import type { OAuthProfile } from '../auth.schemas';
 import { toOAuthProfile } from './oauth-profile';
 
@@ -12,7 +13,8 @@ export class FacebookStrategy extends PassportStrategy(Strategy, 'facebook') {
     super({
       clientID: env.FACEBOOK_OAUTH_CLIENT_ID,
       clientSecret: env.FACEBOOK_OAUTH_CLIENT_SECRET,
-      callbackURL: env.FACEBOOK_OAUTH_CALLBACK_URL,
+      // Default only: the OAuth guards pass the callback URL of the app that started the login.
+      callbackURL: oauthCallbackUrl(env, 'web', 'facebook'),
       scope: ['email', 'public_profile'],
       profileFields: ['id', 'displayName', 'emails', 'photos'],
     });

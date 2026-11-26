@@ -16,16 +16,21 @@ function resolve(value: string | undefined, name: string): string {
 }
 
 /**
- * Browser-side API origin. `NEXT_PUBLIC_API_URL` is inlined at build time, so it must be a
- * literal `process.env.NEXT_PUBLIC_API_URL` access (no dynamic lookup).
+ * Browser-side API base. Unset (the default, and every deployed build): `''` — the browser calls
+ * `/v1/...` on the storefront's own origin and `app/v1/[...path]/route.ts` forwards it to the
+ * API, so the refresh and OAuth state cookies are first-party. Set (`NEXT_PUBLIC_API_URL`, e.g.
+ * the e2e stack): that origin is called directly. `value` defaults to the literal
+ * `process.env.NEXT_PUBLIC_API_URL`, which Next inlines at build time.
  */
-export function browserApiOrigin(): string {
-  return resolve(process.env.NEXT_PUBLIC_API_URL, 'NEXT_PUBLIC_API_URL');
+export function browserApiOrigin(
+  value: string | undefined = process.env.NEXT_PUBLIC_API_URL,
+): string {
+  return value?.trim() ? normalizeApiOrigin(value) : '';
 }
 
 /**
- * Server-side (RSC / route handler) API origin: `API_URL` when set (e.g. an internal address the
- * Worker can reach), else the public `NEXT_PUBLIC_API_URL`. Read at request time.
+ * Server-side (RSC / the `/v1` route handler) API origin: `API_URL`, else the public
+ * `NEXT_PUBLIC_API_URL`. Read at request time (Workers: a `vars` entry in `wrangler.jsonc`).
  */
 export function serverApiOrigin(): string {
   // `||`: an empty API_URL (set but blank) falls back too.

@@ -24,8 +24,9 @@ jobs:
     permissions:
       contents: read
       deployments: write
-    env:
-      VITE_API_URL: https://elma-api-${{ github.ref_name }}.fly.dev
+    # VITE_API_URL stays unset on purpose: the production bundle then calls `/v1` on the admin
+    # origin, which the Pages Function `apps/admin/functions/v1/[[path]].ts` forwards to the
+    # `API_ORIGIN` of `apps/admin/wrangler.jsonc` (preview = dev API, production = prod API).
     steps:
       - uses: actions/checkout@v4
 
@@ -44,9 +45,13 @@ jobs:
       - name: Build (Vite)
         run: pnpm turbo build --filter=@apps/admin
 
+      # Run from apps/admin: wrangler picks up `functions/` (the /v1 proxy) and `wrangler.jsonc`
+      # (API_ORIGIN per environment) from the working directory, not from the deployed folder.
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy apps/admin/dist --project-name=elma-admin --branch=${{ github.ref_name }}
+          workingDirectory: apps/admin
+          packageManager: pnpm
+          command: pages deploy dist --project-name=elma-admin --branch=${{ github.ref_name }}

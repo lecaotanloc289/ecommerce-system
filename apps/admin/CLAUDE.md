@@ -27,7 +27,7 @@ done (T5.3, see "Vendor portal" below) and platform console done (T5.4, see "Pla
 src/
   main.tsx                 boot: restoreSession() (silent refresh) + render <App/>
   app.tsx                  QueryClientProvider + RouterProvider + Toaster; syncs <html lang>, clears cache on sign-out
-  env.ts                   VITE_API_URL → API origin (`normalizeApiUrl`)
+  env.ts                   VITE_API_URL → API base (`normalizeApiUrl`); unset in a production build → `''` (same-origin `/v1`)
   auth/
     auth-store.ts          createSession(): Zustand auth store + @repo/sdk client wired together
     session.ts             app singletons `authStore`, `api`; hooks useAuth(selector), useCurrentUser()
@@ -46,7 +46,9 @@ src/
   lib/                     api-error (ApiError, unwrap, errorMessage), idempotency, use-api-mutation, query-client,
                            money-input, use-cursor-list, upload, row-id, compact, bps, slug, settings-form
   i18n/use-locale.ts       useLocale() / useT() + locale store
-test/                      Vitest: guards.test.tsx, auth-store.test.ts, idempotency.test.tsx, lib.test.ts
+test/                      Vitest: guards.test.tsx, auth-store.test.ts, idempotency.test.tsx, lib.test.ts, v1-proxy.test.ts
+functions/v1/[[path]].ts   Cloudflare Pages Function: same-origin `/v1/*` → API (see "Same-origin `/v1` proxy")
+wrangler.jsonc             Pages project config: `dist` output + `API_ORIGIN` per environment
 ```
 
 ## Routes
@@ -159,18 +161,41 @@ only — the API enforces `@Roles` + ownership on every endpoint.
 
 ## Env
 
-| Var            | Example                 | Notes                                                                                       |
-| -------------- | ----------------------- | ------------------------------------------------------------------------------------------- |
-| `VITE_API_URL` | `http://localhost:3001` | API **origin** (no `/v1`; a trailing `/v1` is stripped). **Public** — inlined in the bundle |
+| Var                | Where                                            | Notes                                                                                                                                                                        |
+| ------------------ | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_URL`     | build time (bundle, **public**)                  | API **origin** (no `/v1`; a trailing `/v1` is stripped). Unset: the dev server uses `http://localhost:3001`, a production build uses `''` = `/v1` on the admin's own origin  |
+| `API_ORIGIN`       | Pages Function (`wrangler.jsonc` `vars` per env) | Where the `/v1` proxy forwards to: `preview` → `https://elma-api-dev.fly.dev`, `production` → `https://elma-api-prod.fly.dev`; top-level `http://localhost:3001` (pages dev) |
+| `API_PROXY_SECRET` | Pages Function (secret, per env)                 | Same value as the API's `API_PROXY_SECRET`; lets the API rate-limit by the user's IP instead of Cloudflare's egress IP. `wrangler pages secret put`, or `.dev.vars` locally  |
 
 Vite reads `.env*` from the repo root (`envDir` in `vite.config.ts`). Anything `VITE_*` is public — never
-put a secret there. CI sets it in `.github/workflows/deploy-admin.yml` (`https://elma-api-<branch>.fly.dev`).
-The API must list the admin origin in `ADMIN_ORIGIN` (CORS with credentials) and be **same-site** with
-the admin (one registrable domain, e.g. `admin.example.com` + `api.example.com`), otherwise browsers
-do not send the SameSite=Lax refresh cookie on the cross-site `POST /v1/auth/refresh` and every boot
-ends signed out. **Known gap:** the current deploy targets (`elma-admin.pages.dev` + `elma-api-*.fly.dev`)
-are cross-site, so login will not stick there until a shared custom domain (or a same-origin `/v1`
-proxy) is set up — an infra decision outside this app.
+put a secret there.
+
+## Same-origin `/v1` proxy (Pages Function)
+
+Browsers only send the SameSite=Lax refresh cookie (and the OAuth state cookie) to the site that set it, and
+`elma-admin.pages.dev` + `elma-api-*.fly.dev` are different sites. So the deployed admin never calls the API
+origin: the production bundle calls `/v1/...` on its own origin (`env.ts`: `VITE_API_URL` unset +
+`import.meta.env.PROD` → base `''`; the login buttons navigate to `/v1/auth/<provider>?app=admin`), and
+`functions/v1/[[path]].ts` forwards every `/v1/*` request to `API_ORIGIN` with `proxyApiRequest` from
+`@repo/sdk/proxy` (method, headers, streamed body; `Set-Cookie` and 3xx `Location` untouched, redirects not
+followed; client IP from `CF-Connecting-IP`). Pages serves every other path as the SPA without running a
+function. Cookies are therefore first-party on the admin origin and sign-in persists.
+
+- `wrangler.jsonc` (Pages project `elma-admin`, `pages_build_output_dir: dist`) carries `API_ORIGIN` per Pages
+  environment. `deploy-admin.yml` builds without `VITE_API_URL` and runs `wrangler pages deploy dist` **from
+  `apps/admin`**, which is what makes wrangler pick up `functions/` and `wrangler.jsonc`.
+- The dev server (`pnpm --filter @apps/admin dev`) does not run the function: it calls
+  `VITE_API_URL` / `http://localhost:3001` directly (CORS, `ADMIN_ORIGIN`). To exercise the function
+  locally: `pnpm --filter @apps/admin build` (with `VITE_API_URL` unset) then
+  `pnpm --filter @apps/admin exec wrangler pages dev`.
+- Depends on configuration outside the repo (owner): the API's `OAUTH_CALLBACK_ORIGIN_ADMIN` and
+  `AUTH_REDIRECT_URL_ADMIN` must be the admin origin of that environment,
+  `<admin origin>/v1/auth/google/callback` and `…/facebook/callback` must be registered redirect URIs in the
+  Google / Facebook consoles, and `API_PROXY_SECRET` must be set on the Pages project (both environments) —
+  see `docs/ci-cd-plan.md` "Same-origin `/v1` proxies". Sign-in only completes on that one admin origin:
+  a per-deployment URL (`<hash>.elma-admin.pages.dev`) serves the app but its logins fail at the callback.
+- Tests: `test/v1-proxy.test.ts` (the function with a fake `fetch`), `normalizeApiUrl` in `test/lib.test.ts`;
+  the forwarding rules themselves are tested in `packages/sdk/test/proxy.test.ts`.
 
 ## Platform console (`/platform/*`, T5.4)
 

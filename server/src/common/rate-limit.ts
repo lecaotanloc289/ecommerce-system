@@ -6,6 +6,7 @@ import type Redis from 'ioredis';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
 import { REDIS } from '../redis/redis.module';
+import { trustedProxyHops } from './api-proxy';
 
 /** Named limit tiers a route can opt into (the default bucket needs no decorator). */
 export type RateLimitTier = 'strict' | 'unsubscribe';
@@ -50,7 +51,7 @@ export async function registerRateLimit(app: NestFastifyApplication): Promise<vo
     redis,
     nameSpace: 'rl:',
     timeWindow: env.RATE_LIMIT_WINDOW * 1000,
-    keyGenerator: (request) => clientIp(request, env.TRUSTED_PROXY_HOPS),
+    keyGenerator: (request) => clientIp(request, trustedProxyHops(request, env)),
     max: (request) => {
       const tier = request.routeOptions.config.rateLimitTier;
       if (tier === 'strict') return env.RATE_LIMIT_STRICT_MAX;

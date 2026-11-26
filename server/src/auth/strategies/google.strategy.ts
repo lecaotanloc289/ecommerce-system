@@ -4,6 +4,7 @@ import { type Profile, Strategy } from 'passport-google-oauth20';
 import { z } from 'zod';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
+import { oauthCallbackUrl } from '../auth.http';
 import type { OAuthProfile } from '../auth.schemas';
 import { toOAuthProfile } from './oauth-profile';
 
@@ -22,7 +23,8 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
     super({
       clientID: env.GOOGLE_OAUTH_CLIENT_ID,
       clientSecret: env.GOOGLE_OAUTH_CLIENT_SECRET,
-      callbackURL: env.GOOGLE_OAUTH_CALLBACK_URL,
+      // Default only: the OAuth guards pass the callback URL of the app that started the login.
+      callbackURL: oauthCallbackUrl(env, 'web', 'google'),
       scope: ['openid', 'email', 'profile'],
     });
   }

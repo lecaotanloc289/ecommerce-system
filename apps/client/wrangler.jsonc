@@ -1,6 +1,10 @@
 // Cloudflare Worker for the storefront, built by @opennextjs/cloudflare (`.open-next/`).
 // Deploy per branch with `--env dev|prod` → Worker `elma-web-dev` / `elma-web-prod`
 // (wrangler appends the env name). Local preview without --env uses `elma-web`.
+//
+// `API_URL` = the API origin, read at request time by SSR and by the `/v1` proxy route
+// (`src/app/v1/[...path]/route.ts`). `vars` are not inherited — each environment lists its own.
+// The secret `API_PROXY_SECRET` is set with `wrangler secret put` (see docs/ci-cd-plan.md).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "elma-web",
@@ -11,8 +15,10 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS",
   },
+  // Local preview: the API started by `pnpm --filter @server/api dev`.
+  "vars": { "API_URL": "http://localhost:3001" },
   "env": {
-    "dev": {},
-    "prod": {},
+    "dev": { "vars": { "API_URL": "https://elma-api-dev.fly.dev" } },
+    "prod": { "vars": { "API_URL": "https://elma-api-prod.fly.dev" } },
   },
 }

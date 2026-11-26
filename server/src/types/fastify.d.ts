@@ -1,4 +1,4 @@
-import type { AuthUser, OAuthProfile } from '../auth/auth.schemas';
+import type { AuthApp, AuthUser, OAuthProfile } from '../auth/auth.schemas';
 import type { RateLimitTier } from '../common/rate-limit';
 
 declare module 'fastify' {
@@ -7,6 +7,8 @@ declare module 'fastify' {
     user?: AuthUser;
     /** Set by the OAuth callback guards (Passport `property: 'oauthProfile'`). */
     oauthProfile?: OAuthProfile;
+    /** Set by the OAuth callback guards once `?state` matched that app's state cookie. */
+    oauthApp?: AuthApp;
     /** Exact body bytes, only on routes with `rawBody: true` config (`@SignedWebhookRoute()`). */
     rawBody?: Buffer;
   }
