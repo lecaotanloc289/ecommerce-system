@@ -6,6 +6,8 @@ import type {
   CreateSessionResult,
   PaymentProvider,
   RefundInput,
+  RefundLookupInput,
+  RefundLookupResult,
   RefundResult,
   WebhookRequest,
   WebhookResult,
@@ -98,6 +100,20 @@ const REFUND_STATUS: Record<string, RefundResult['status']> = {
   failed: 'FAILED',
   canceled: 'FAILED',
 };
+
+/** A Stripe refund's state in our terms (unknown / missing status: still in flight). */
+function refundState(refund: Stripe.Refund): Pick<RefundResult, 'status' | 'failureCode'> {
+  const status = REFUND_STATUS[refund.status ?? ''] ?? 'PENDING';
+  return {
+    status,
+    failureCode: status === 'SUCCEEDED' ? null : (refund.failure_reason ?? refund.status),
+  };
+}
+
+/** Stripe answered 404: the object does not exist (for this account / mode). */
+function isMissing(error: unknown): boolean {
+  return error instanceof Stripe.errors.StripeError && error.statusCode === 404;
+}
 
 export type StripeProvider = PaymentProvider & { readonly id: 'STRIPE' };
 
@@ -208,6 +224,26 @@ export function createStripeProvider(config: StripeConfig): StripeProvider {
           raw: event,
         };
       }
+      case 'refund.updated':
+      case 'refund.failed':
+      case 'charge.refund.updated': {
+        const refund = event.data.object;
+        const refundId = refund.metadata?.refundId;
+        // Only refunds this adapter created carry our id (not ones made in the Stripe dashboard).
+        if (refundId === undefined || refundId === '') return ignored;
+        const intent = refund.payment_intent;
+        const state = refundState(refund);
+        return {
+          status: 'REFUND',
+          refundId,
+          providerRefundId: refund.id,
+          providerTxnId: typeof intent === 'string' ? intent : (intent?.id ?? null),
+          outcome: state.status,
+          failureCode: state.failureCode,
+          amount: toMoney(refund.amount, refund.currency),
+          raw: event,
+        };
+      }
       default:
         // Includes `payment_intent.payment_failed`: a declined card is NOT terminal for a Checkout
         // Session — the customer can retry in the same session until it expires — so the
@@ -257,14 +293,51 @@ export function createStripeProvider(config: StripeConfig): StripeProvider {
       }
       throw unavailable(error);
     }
-    const status = REFUND_STATUS[refund.status ?? ''] ?? 'PENDING';
-    return {
-      providerRefundId: refund.id,
-      status,
-      failureCode: status === 'SUCCEEDED' ? null : (refund.failure_reason ?? refund.status),
-      raw: refund,
-    };
+    return { providerRefundId: refund.id, ...refundState(refund), raw: refund };
   }
 
-  return { id: 'STRIPE', currencies, createSession, verifyWebhook, refund };
+  /**
+   * `refunds.retrieve` when we hold the refund id; otherwise the PaymentIntent's refunds are
+   * searched for the `metadata.refundId` that `refund` set (its answer may have been lost).
+   * Either way the match is this very refund (`exact: true`).
+   */
+  async function lookupRefund(input: RefundLookupInput): Promise<RefundLookupResult> {
+    const notFound: RefundLookupResult = {
+      status: 'NOT_FOUND',
+      providerRefundId: null,
+      failureCode: null,
+      exact: true,
+      raw: null,
+    };
+    let found: Stripe.Refund | undefined;
+    try {
+      if (input.providerRefundId !== null) {
+        found = await stripe.refunds.retrieve(input.providerRefundId);
+      } else {
+        const refunds = stripe.refunds.list({ payment_intent: input.providerTxnId, limit: 100 });
+        for await (const candidate of refunds) {
+          if (candidate.metadata?.refundId === input.refundId) {
+            found = candidate;
+            break;
+          }
+        }
+      }
+    } catch (error) {
+      if (isMissing(error)) return notFound;
+      if (isFinalRejection(error)) {
+        throw new DomainError('common.error.validation-failed', {
+          provider: 'STRIPE',
+          reason: error.type,
+          code: error.code ?? '',
+        });
+      }
+      throw unavailable(error);
+    }
+    // A refund id that belongs to another of our refunds is not an answer about this one.
+    const owner = found?.metadata?.refundId;
+    if (!found || (owner !== undefined && owner !== input.refundId)) return notFound;
+    return { providerRefundId: found.id, ...refundState(found), exact: true, raw: found };
+  }
+
+  return { id: 'STRIPE', currencies, createSession, verifyWebhook, refund, lookupRefund };
 }

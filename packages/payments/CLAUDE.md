@@ -7,12 +7,12 @@ or `server`.
 
 ## Layout
 
-| Path                     | Subpath export          | What                                                                                                       |
-| ------------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `src/types.ts`           | `@repo/payments`        | `PaymentProvider`, `CreateSessionInput/Result`, `WebhookRequest/Result`, `RefundInput/Result`, `FetchLike` |
-| `src/vnpay/provider.ts`  | `@repo/payments/vnpay`  | `createVnpayProvider`, `VNPAY_IPN_RESPONSE`, refund checksum field orders                                  |
-| `src/vnpay/signature.ts` | `@repo/payments/vnpay`  | `vnpEncode`, `buildSignData`, `hmacSha512`, `safeEqualHex`, `formatVnpDate`, `sanitizeOrderInfo`           |
-| `src/stripe/provider.ts` | `@repo/payments/stripe` | `createStripeProvider`                                                                                     |
+| Path                     | Subpath export          | What                                                                                                                                   |
+| ------------------------ | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/types.ts`           | `@repo/payments`        | `PaymentProvider`, `CreateSessionInput/Result`, `WebhookRequest/Result`, `RefundInput/Result`, `RefundLookupInput/Result`, `FetchLike` |
+| `src/vnpay/provider.ts`  | `@repo/payments/vnpay`  | `createVnpayProvider`, `VNPAY_IPN_RESPONSE`, refund + `querydr` checksum field orders                                                  |
+| `src/vnpay/signature.ts` | `@repo/payments/vnpay`  | `vnpEncode`, `buildSignData`, `hmacSha512`, `safeEqualHex`, `formatVnpDate`, `sanitizeOrderInfo`                                       |
+| `src/stripe/provider.ts` | `@repo/payments/stripe` | `createStripeProvider`                                                                                                                 |
 
 The root export re-exports everything. All entries resolve to `dist/` (tsup, ESM + CJS + d.ts).
 
@@ -42,9 +42,33 @@ interface PaymentProvider {
     reason;
     initiatedBy;
   }): Promise<{ providerRefundId; status: 'SUCCEEDED' | 'PENDING' | 'FAILED'; failureCode; raw }>;
+  lookupRefund(i: {
+    refundId;
+    providerRefundId; // null when no earlier answer carried one
+    paymentId;
+    providerTxnId;
+    providerRef;
+    amount;
+  }): Promise<{
+    status: 'SUCCEEDED' | 'PENDING' | 'FAILED' | 'NOT_FOUND';
+    providerRefundId;
+    failureCode;
+    exact: boolean;
+    raw;
+  }>;
 }
 type WebhookResult =
   | { status: 'CONFIRMED' | 'FAILED'; paymentId; providerTxnId; amount: Money; raw }
+  | {
+      status: 'REFUND';
+      refundId;
+      providerRefundId;
+      providerTxnId;
+      outcome;
+      failureCode;
+      amount: Money;
+      raw;
+    }
   | { status: 'IGNORED'; eventType; raw };
 ```
 
@@ -60,16 +84,27 @@ type WebhookResult =
   `money.error.currency-mismatch` (currency the adapter isn't configured for), `money.error.invalid-operand`
   (amount ≤ 0).
 - `refund` returns `FAILED` when the provider refuses (don't retry), `PENDING` when the refund is in flight
-  or was already requested, and throws `provider-unavailable` on transient failures. `PENDING` is not
-  resolved automatically yet: it needs a follow-up (VNPay `querydr`, Stripe `refund.updated` webhook) or a
-  manual reconcile.
+  or was already requested, and throws `provider-unavailable` on transient failures. A `PENDING` refund is
+  settled later from `lookupRefund` (worker job `reconcile-pending-refunds`) or, for Stripe, from the
+  refund webhook events (`WebhookResult` `REFUND`, handled by the server).
+- `lookupRefund` is read-only: where a refund requested with `refund` stands now. `NOT_FOUND` = the
+  provider knows no such refund (the request may never have arrived) — callers must not read it as
+  FAILED. `exact: true` = the provider matched this very refund (Stripe); `exact: false` = it matched a
+  refund of the payment with this amount (VNPay) — **do not act on it when another refund of the same
+  payment has the same amount**. Throws `provider-unavailable` (ask again later),
+  `common.error.validation-failed` (the provider refused the lookup, or VNPay without `providerRef`) and
+  `payment.error.signature-invalid` (forged / foreign VNPay answer).
+- A `REFUND` webhook result carries the `Refund.id` the adapter put in the refund's metadata, the
+  provider refund id, its transaction (PaymentIntent) and amount: **the server compares all of them with
+  the `Refund` row** before settling it.
 - `raw` is the full verified provider payload (Stripe events include customer email/address). Store only
   what you need in `Payment.rawPayload`.
 
 ## VNPay (`createVnpayProvider`) — API v2.1.0, VND only
 
 Config: `{ tmnCode, hashSecret, payUrl, apiUrl, sessionTtlMinutes = 15, orderType = 'other',
-serverIpAddr = '127.0.0.1', fetch?, now? }`.
+serverIpAddr = '127.0.0.1', fetch?, requestId?, now? }` (`requestId`: generator of the `querydr`
+`vnp_RequestId`, default a random 32-hex id).
 
 - **Signing rule** (pay URL, IPN, return URL): take the `vnp_*` params with a non-empty value, drop
   `vnp_SecureHash` / `vnp_SecureHashType`, sort keys in ASCII order, form-urlencode each key and value
@@ -99,6 +134,17 @@ serverIpAddr = '127.0.0.1', fetch?, now? }`.
   a valid checksum over `REFUND_RESPONSE_HASH_FIELDS` and echo this request's `vnp_TxnRef` + `vnp_Amount`
   (a replayed signed success is rejected). Codes: `00` → SUCCEEDED, `94` (duplicate) → PENDING,
   `02/03/91/95/97` → FAILED, `99`/other/HTTP error → throws `provider-unavailable`.
+- **Refund lookup** (`lookupRefund`, `POST apiUrl`, JSON, `vnp_Command=querydr`): `vnp_TxnRef` =
+  `paymentId`, `vnp_TransactionDate` = `providerRef` (required), a fresh `vnp_RequestId` per call (VNPay
+  answers `94` to a repeated one). Checksum = HMAC-SHA512 over `QUERY_REQUEST_HASH_FIELDS` joined with `|`
+  (RequestId|Version|Command|TmnCode|TxnRef|TransactionDate|CreateDate|IpAddr|OrderInfo). A `00` reply must
+  carry a valid checksum over `QUERY_RESPONSE_HASH_FIELDS` and echo this `vnp_TxnRef`. `querydr` has no
+  per-refund key: the answer counts for this refund only when it describes a refund transaction
+  (`vnp_TransactionType` `02` / `03`) of exactly this amount — so `exact: false`. Then
+  `vnp_TransactionStatus` `00` → SUCCEEDED (`providerRefundId` = `vnp_TransactionNo`), `02` / `09` → FAILED,
+  anything else (`05` / `06` = still processing) → PENDING. The payment transaction itself (type `01`),
+  another amount, or code `91` → NOT_FOUND. Codes `02/03/97` → throws `common.error.validation-failed`;
+  `94`/`99`/other/HTTP error → throws `provider-unavailable`.
 
 ## Stripe (`createStripeProvider`) — USD + VND
 
@@ -122,6 +168,15 @@ webhookToleranceSeconds = 300, now? }`.
   (params are deterministic per refund). `succeeded` → SUCCEEDED, `pending`/`requires_action` → PENDING,
   `failed`/`canceled` or a 400/402/404 refusal → FAILED; 401/403/409/429/5xx/network/idempotency errors →
   throws `provider-unavailable`.
+- Refund webhook events: `refund.updated`, `refund.failed`, `charge.refund.updated` whose
+  `metadata.refundId` is set (the adapter sets it in `refunds.create`) → `REFUND` result with the mapped
+  outcome; a refund without our id (made in the Stripe dashboard) and `refund.created` → IGNORED. Subscribe
+  the webhook endpoint to these events.
+- Refund lookup (`lookupRefund`): `refunds.retrieve(providerRefundId)` when the id is known, else
+  `refunds.list({ payment_intent })` searched for `metadata.refundId` (the create answer may have been
+  lost) — always this very refund (`exact: true`). A 404, no match, or a refund carrying another
+  `metadata.refundId` → NOT_FOUND; a 400 → throws `common.error.validation-failed`; 401/403/429/5xx/network
+  → throws `provider-unavailable`.
 
 ## Wiring (server / workers)
 
@@ -150,6 +205,8 @@ Env names (in root `.env.example`): `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPA
 - **Webhook routes** (`server`): Stripe route needs the raw body; VNPay IPN is a GET — pass the parsed query.
   Map `signature-invalid` to 400 (Stripe) / `VNPAY_IPN_RESPONSE.invalidSignature` (VNPay).
 - **Refund worker**: pass `providerTxnId` + `providerRef` from the Payment, `refundId` as idempotency id.
+- **Refund reconciliation** (`workers/jobs` job `reconcile-pending-refunds`): `lookupRefund` with the same
+  ids + `Refund.providerRefundId`; the server settles Stripe `REFUND` webhook results.
 
 ## Commands
 
