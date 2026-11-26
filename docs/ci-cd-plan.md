@@ -140,6 +140,12 @@ fly secrets set --app elma-worker-dev DATABASE_URL=... REDIS_URL=... SMTP_HOST=.
 `CRM_UNSUBSCRIBE_SECRET` is required by the worker (it fails to boot without it) and must equal the API's
 value of the same environment: the worker derives the unsubscribe token for CRM emails, the API verifies it.
 
+Stripe webhook endpoint (Stripe dashboard, per environment): `POST https://<api>/v1/payments/webhook/stripe`,
+subscribed to `checkout.session.*` **and** the refund events `refund.updated`, `refund.failed`,
+`charge.refund.updated` (they settle PENDING refunds). The worker's `reconcile-pending-refunds` job is the
+backstop for both providers; its defaults (`JOB_RECONCILE_PENDING_REFUNDS_EVERY_MS` 10 min,
+`REFUND_RECONCILE_AFTER_MINUTES` 15) need no secret.
+
 Run exactly one machine per worker app for now (`fly scale count 1`); more are safe (claims use `FOR UPDATE SKIP LOCKED`) but not needed.
 
 `server/fly.toml`:

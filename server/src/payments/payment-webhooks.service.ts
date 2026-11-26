@@ -17,6 +17,7 @@ import {
   PaymentConfirmationService,
 } from './payment-confirmation.service';
 import { PAYMENT_PROVIDERS, type PaymentProviders, requireProvider } from './payment-providers';
+import { RefundSettlementService } from './refund-settlement.service';
 
 export type QueryRecord = Readonly<Record<string, string | string[] | undefined>>;
 
@@ -81,7 +82,8 @@ const VNPAY_IPN_REPLY: Record<ConfirmationOutcome, VnpayIpnResponse> = {
 };
 
 /**
- * Provider callbacks: verify (`@repo/payments`, no I/O) → `PaymentConfirmationService`.
+ * Provider callbacks: verify (`@repo/payments`, no I/O) → `PaymentConfirmationService`, or
+ * `RefundSettlementService` for Stripe's refund events.
  * Nothing is read or written before the signature is verified. Payloads are never logged.
  */
 @Injectable()
@@ -92,6 +94,7 @@ export class PaymentWebhooksService {
     @Inject(PAYMENT_PROVIDERS) private readonly providers: PaymentProviders,
     @Inject(ENV) private readonly env: Env,
     private readonly confirmation: PaymentConfirmationService,
+    private readonly refundSettlement: RefundSettlementService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -116,6 +119,22 @@ export class PaymentWebhooksService {
       throw error;
     }
     if (result.status === 'IGNORED') return;
+    if (result.status === 'REFUND') {
+      // refund.updated / refund.failed / charge.refund.updated: settle the PENDING Refund.
+      const settled = await this.refundSettlement.apply({
+        provider: 'STRIPE',
+        refundId: result.refundId,
+        providerRefundId: result.providerRefundId,
+        providerTxnId: result.providerTxnId,
+        outcome: result.outcome,
+        failureCode: result.failureCode,
+        amount: result.amount,
+      });
+      const message = `STRIPE webhook for refund ${result.refundId}: ${settled}`;
+      if (settled === 'not-found' || settled === 'mismatch') this.logger.warn(message);
+      else this.logger.log(message);
+      return;
+    }
     const outcome = await this.confirmation.apply(this.toInput('STRIPE', result));
     this.logOutcome('STRIPE', result.paymentId, outcome);
   }
@@ -130,7 +149,9 @@ export class PaymentWebhooksService {
     let result: WebhookPaymentResult;
     try {
       const verified = provider.verifyWebhook({ headers: {}, rawBody: '', query });
-      if (verified.status === 'IGNORED') return VNPAY_IPN_RESPONSE.unknownError;
+      if (verified.status === 'IGNORED' || verified.status === 'REFUND') {
+        return VNPAY_IPN_RESPONSE.unknownError;
+      }
       result = verified;
     } catch (error) {
       if (error instanceof DomainError && error.code === 'payment.error.signature-invalid') {
@@ -168,7 +189,9 @@ export class PaymentWebhooksService {
     let result: WebhookPaymentResult;
     try {
       const verified = provider.verifyWebhook({ headers: {}, rawBody: '', query });
-      if (verified.status === 'IGNORED') return failure('payment.error.signature-invalid');
+      if (verified.status === 'IGNORED' || verified.status === 'REFUND') {
+        return failure('payment.error.signature-invalid');
+      }
       result = verified;
     } catch (error) {
       if (error instanceof DomainError) return failure(error.code);

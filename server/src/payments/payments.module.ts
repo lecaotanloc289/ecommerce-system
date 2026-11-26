@@ -4,6 +4,7 @@ import { PaymentConfirmationService } from './payment-confirmation.service';
 import { createPaymentProviders, PAYMENT_PROVIDERS } from './payment-providers';
 import { PaymentWebhooksController } from './payment-webhooks.controller';
 import { PaymentWebhooksService } from './payment-webhooks.service';
+import { RefundSettlementService } from './refund-settlement.service';
 
 /**
  * Payment webhooks + confirmation (T3.1). Exports `PaymentConfirmationService` (zero-amount
@@ -14,6 +15,7 @@ import { PaymentWebhooksService } from './payment-webhooks.service';
   providers: [
     { provide: PAYMENT_PROVIDERS, inject: [ENV], useFactory: createPaymentProviders },
     PaymentConfirmationService,
+    RefundSettlementService,
     PaymentWebhooksService,
   ],
   exports: [PaymentConfirmationService, PAYMENT_PROVIDERS],
