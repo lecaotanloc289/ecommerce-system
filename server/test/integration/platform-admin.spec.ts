@@ -116,6 +116,51 @@ describe('platform admin API (Testcontainers)', () => {
       ).toBe(403);
     });
 
+    it('a demoted staff member or admin loses platform access at once (stale token)', async () => {
+      const { vendor } = await makeVendor(t.db);
+      const product = await makeProduct(t.db, { vendorId: vendor.id });
+      // Role rows gone, but the access tokens (≤ 15 min old) still carry the platform roles.
+      const demotedStaff = await makeUser(t.db);
+      const demotedAdmin = await makeUser(t.db);
+      const staffToken = await t.signAccessToken(demotedStaff, ['PLATFORM_STAFF']);
+      const adminToken = await t.signAccessToken(demotedAdmin, ['PLATFORM_ADMIN']);
+      const stale = async (token: string, method: string, url: string, payload?: object) => {
+        const res = await t.app.inject({
+          method: method as 'GET',
+          url: `/v1${url}`,
+          headers: { authorization: `Bearer ${token}`, 'idempotency-key': ulid() },
+          ...(payload && { payload }),
+        });
+        return { status: res.statusCode, errorCode: code(res.json()) };
+      };
+      const forbidden = { status: 403, errorCode: 'common.error.forbidden' };
+
+      for (const token of [staffToken, adminToken]) {
+        expect(
+          await stale(token, 'POST', `/platform/vendors/${vendor.id}/suspend`, { reason: 'r' }),
+        ).toEqual(forbidden);
+        expect(
+          await stale(token, 'POST', `/platform/products/${product.id}/block`, { reason: 'r' }),
+        ).toEqual(forbidden);
+        expect(await stale(token, 'GET', '/platform/vendors')).toEqual(forbidden);
+        expect(await stale(token, 'GET', '/platform/orders')).toEqual(forbidden);
+      }
+      expect(await stale(adminToken, 'GET', '/platform/settings')).toEqual(forbidden);
+      expect((await t.db.vendor.findUniqueOrThrow({ where: { id: vendor.id } })).status).toBe(
+        'ACTIVE',
+      );
+      expect((await t.db.product.findUniqueOrThrow({ where: { id: product.id } })).status).not.toBe(
+        'BLOCKED',
+      );
+
+      // A stale PLATFORM_ADMIN claim does not ride on a still-held PLATFORM_STAFF row either.
+      const nowStaff = await staff();
+      const promotedClaim = await t.signAccessToken(nowStaff, ['PLATFORM_ADMIN']);
+      expect(
+        await stale(promotedClaim, 'PATCH', '/platform/settings', { holdPeriodDays: 3 }),
+      ).toEqual(forbidden);
+    });
+
     it('admins can do everything staff can, plus settings and roles', async () => {
       const a = await admin();
       const { vendor } = await makeVendor(t.db);

@@ -175,6 +175,29 @@ describe('platform review', () => {
     expect(reject.status).toBe(403);
   });
 
+  it('a demoted staff member cannot approve or reject with a stale token', async () => {
+    const created = await submit(await makeUser(t.db));
+    const demoted = await makeUser(t.db); // PLATFORM_STAFF row already removed
+    const token = await t.signAccessToken(demoted, [Role.PLATFORM_STAFF]);
+    for (const [action, payload] of [
+      ['approve', { slug: 'my-shop', displayName: 'My Shop' }],
+      ['reject', { reason: 'no' }],
+    ] as const) {
+      const res = await t.app.inject({
+        method: 'POST',
+        url: `/v1/platform/vendor-applications/${created.id}/${action}`,
+        headers: { authorization: `Bearer ${token}`, 'idempotency-key': ulid() },
+        payload,
+      });
+      expect(res.statusCode).toBe(403);
+      expect(res.json<{ errorCode: string }>().errorCode).toBe('common.error.forbidden');
+    }
+    expect(
+      (await t.db.vendorApplication.findUniqueOrThrow({ where: { id: created.id } })).status,
+    ).toBe('PENDING');
+    expect(await t.db.vendor.count()).toBe(0);
+  });
+
   it('masks KYC numbers in the list and filters by status', async () => {
     const user = await makeUser(t.db);
     await submit(user);

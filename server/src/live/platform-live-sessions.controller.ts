@@ -4,6 +4,7 @@ import { type LiveSessionId, Role, type VendorLiveSession } from '@repo/core';
 import { ZodResponse } from 'nestjs-zod';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PlatformRoleGuard } from '../auth/guards/platform-role.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { BEARER_AUTH } from '../openapi/openapi';
 import { ListLiveSessionsQueryDto, TerminateLiveSessionDto } from './live.dto';
@@ -19,7 +20,7 @@ import {
 @ApiTags('platform-live')
 @ApiBearerAuth(BEARER_AUTH)
 @Controller('platform/live-sessions')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, PlatformRoleGuard)
 @Roles(Role.PLATFORM_STAFF, Role.PLATFORM_ADMIN)
 export class PlatformLiveSessionsController {
   constructor(private readonly sessions: LiveSessionService) {}
