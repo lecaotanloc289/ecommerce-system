@@ -50,6 +50,7 @@ export const ERROR_CODES = [
   'checkout.error.shipping-method-invalid',
   'checkout.error.shipping-method-missing',
   'checkout.error.currency-mismatch',
+  'checkout.error.too-many-unpaid-orders',
   // coupon
   'coupon.error.not-found',
   'coupon.error.not-started',
@@ -157,6 +158,7 @@ export const ERROR_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   'checkout.error.shipping-method-invalid': 422,
   'checkout.error.shipping-method-missing': 422,
   'checkout.error.currency-mismatch': 422,
+  'checkout.error.too-many-unpaid-orders': 409,
   'coupon.error.not-found': 404,
   'coupon.error.not-started': 422,
   'coupon.error.expired': 422,

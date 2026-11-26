@@ -1,4 +1,11 @@
-import { CheckoutSchema, CouponSchema, Money, priceOrder, VendorIdSchema } from '@repo/core';
+import {
+  CheckoutSchema,
+  CouponSchema,
+  MAX_OPEN_UNPAID_ORDERS,
+  Money,
+  priceOrder,
+  VendorIdSchema,
+} from '@repo/core';
 import { ulid } from 'ulid';
 import { IDEMPOTENT_REPLAYED_HEADER } from '../../src/common/idempotency/idempotency.interceptor';
 import { CheckoutService } from '../../src/orders/checkout.service';
@@ -576,6 +583,105 @@ describe('orders API (Testcontainers)', () => {
     expect(results.map((r) => r.statusCode).sort()).toEqual([201, 422, 422]);
     expect(await t.db.couponRedemption.count()).toBe(1);
     expect(await reserved(variant.id)).toBe(1);
+  });
+
+  describe('unpaid-order cap (stock / coupon hoarding)', () => {
+    const body = (
+      address: { id: string },
+      s: { variant: { id: string }; method: { id: string } },
+      extra: object = {},
+    ) => ({
+      items: [{ variantId: s.variant.id, quantity: 2 }],
+      addressId: address.id,
+      shippingMethodIds: [s.method.id],
+      provider: 'VNPAY',
+      ...extra,
+    });
+
+    it(`refuses a checkout past ${MAX_OPEN_UNPAID_ORDERS} unpaid orders; cancelling one frees a slot`, async () => {
+      const { address, headers } = await customer();
+      const s = await shop({ stock: 100 });
+      await makeCoupon(t.db, { code: 'FLASH', maxRedemptions: 50 });
+      const ids: string[] = [];
+      for (let i = 0; i < MAX_OPEN_UNPAID_ORDERS; i += 1) {
+        const res = await checkout(headers, body(address, s, { couponCodes: ['FLASH'] }));
+        expect(res.statusCode).toBe(201);
+        ids.push(res.json<OrderBody>().id);
+      }
+      const reservedBefore = await reserved(s.variant.id);
+      expect(reservedBefore).toBe(2 * MAX_OPEN_UNPAID_ORDERS);
+
+      const refused = await checkout(headers, body(address, s, { couponCodes: ['FLASH'] }));
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json<ErrorBody>()).toEqual({
+        errorCode: 'checkout.error.too-many-unpaid-orders',
+        params: { limit: MAX_OPEN_UNPAID_ORDERS },
+      });
+      expect(await reserved(s.variant.id)).toBe(reservedBefore);
+      expect(await t.db.couponRedemption.count()).toBe(MAX_OPEN_UNPAID_ORDERS);
+      expect(await t.db.order.count()).toBe(MAX_OPEN_UNPAID_ORDERS);
+
+      // Another customer is not affected.
+      const other = await customer();
+      expect((await checkout(other.headers, body(other.address, s))).statusCode).toBe(201);
+
+      expect((await post(headers, `/v1/orders/${ids[0]}/cancel`)).statusCode).toBe(200);
+      expect((await checkout(headers, body(address, s))).statusCode).toBe(201);
+    });
+
+    it('counts neither paid nor overdue (about to expire) orders', async () => {
+      const { address, headers } = await customer();
+      const s = await shop({ stock: 100 });
+      const ids: string[] = [];
+      for (let i = 0; i < MAX_OPEN_UNPAID_ORDERS; i += 1) {
+        const res = await checkout(headers, body(address, s));
+        expect(res.statusCode).toBe(201);
+        ids.push(res.json<OrderBody>().id);
+      }
+      const [paid, overdue] = ids;
+      await t.db.order.update({ where: { id: paid ?? '' }, data: { status: 'PAID' } });
+      expect((await checkout(headers, body(address, s))).statusCode).toBe(201);
+      await t.db.order.update({
+        where: { id: overdue ?? '' },
+        data: { paymentDeadlineAt: new Date(Date.now() - 60_000) },
+      });
+      expect((await checkout(headers, body(address, s))).statusCode).toBe(201);
+      expect((await checkout(headers, body(address, s))).statusCode).toBe(409);
+    });
+
+    it('lets only one of several concurrent checkouts take the last slot', async () => {
+      const { address, headers } = await customer();
+      const s = await shop({ stock: 100 });
+      for (let i = 0; i < MAX_OPEN_UNPAID_ORDERS - 1; i += 1) {
+        expect((await checkout(headers, body(address, s))).statusCode).toBe(201);
+      }
+      const results = await Promise.all([0, 1, 2].map(() => checkout(headers, body(address, s))));
+      expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409, 409]);
+      for (const r of results.filter((x) => x.statusCode === 409)) {
+        expect(r.json<ErrorBody>().errorCode).toBe('checkout.error.too-many-unpaid-orders');
+      }
+      expect(await t.db.order.count()).toBe(MAX_OPEN_UNPAID_ORDERS);
+      expect(await reserved(s.variant.id)).toBe(2 * MAX_OPEN_UNPAID_ORDERS);
+    });
+  });
+
+  it('an extra low-commission category never lowers the commission (D5, highest rate wins)', async () => {
+    const { address, headers } = await customer();
+    const real = await makeCategory(t.db, { commissionBpsOverride: null });
+    const cheap = await makeCategory(t.db, { commissionBpsOverride: 300 });
+    const s = await shop({ price: 100_000, categoryIds: [real.id, cheap.id] });
+    const res = await checkout(headers, {
+      items: [{ variantId: s.variant.id, quantity: 1 }],
+      addressId: address.id,
+      shippingMethodIds: [s.method.id],
+      provider: 'VNPAY',
+    });
+    expect(res.statusCode).toBe(201);
+    const so = await t.db.subOrder.findFirstOrThrow({
+      where: { orderId: res.json<OrderBody>().id },
+    });
+    // Platform rate (10%) applies, not the cheap category's 3%.
+    expect(so.commissionAmount).toBe(10_000n);
   });
 
   it('rejects a payment provider that cannot charge the order currency', async () => {

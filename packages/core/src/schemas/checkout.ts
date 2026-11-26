@@ -8,6 +8,15 @@ import { CartLineInputSchema } from './cart';
 const MAX_CHECKOUT_LINES = 100;
 const MAX_COUPON_CODES = 20;
 
+/**
+ * Abuse bound, not a business tunable: how many unpaid orders (AWAITING_PAYMENT, payment deadline
+ * not passed) one customer may hold at once. Every unpaid order reserves stock and counts coupon
+ * uses until it is paid, cancelled or expires, so without a cap one account could tie up a
+ * product's whole stock or a coupon's limited uses. Checkout refuses past it with 409
+ * `checkout.error.too-many-unpaid-orders {limit}` (checked under the buyer's row lock).
+ */
+export const MAX_OPEN_UNPAID_ORDERS = 3;
+
 const isUnique = (values: readonly string[]): boolean => new Set(values).size === values.length;
 
 /** Codes are case-insensitive: normalised (trim + uppercase) so `welcome10` matches `WELCOME10`. */

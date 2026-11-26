@@ -41,6 +41,8 @@ export const errorsEn: ErrorMessages = {
   'checkout.error.shipping-method-invalid': 'The selected shipping method is not available.',
   'checkout.error.shipping-method-missing': 'Please choose a shipping method for every shop.',
   'checkout.error.currency-mismatch': 'All items in an order must use the same currency.',
+  'checkout.error.too-many-unpaid-orders':
+    'You have too many unpaid orders. Pay or cancel one of them before placing a new order.',
   'coupon.error.not-found': 'This voucher code does not exist.',
   'coupon.error.not-started': 'This voucher is not active yet.',
   'coupon.error.expired': 'This voucher has expired.',
@@ -151,6 +153,8 @@ export const errorsVi: ErrorMessages = {
   'checkout.error.shipping-method-missing':
     'Vui lòng chọn phương thức vận chuyển cho từng cửa hàng.',
   'checkout.error.currency-mismatch': 'Các sản phẩm trong một đơn hàng phải cùng loại tiền tệ.',
+  'checkout.error.too-many-unpaid-orders':
+    'Bạn có quá nhiều đơn hàng chưa thanh toán. Hãy thanh toán hoặc hủy một đơn trước khi đặt đơn mới.',
   'coupon.error.not-found': 'Mã giảm giá không tồn tại.',
   'coupon.error.not-started': 'Mã giảm giá chưa đến thời gian sử dụng.',
   'coupon.error.expired': 'Mã giảm giá đã hết hạn.',

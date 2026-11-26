@@ -168,7 +168,7 @@ All routes `@Roles('CUSTOMER')`, scoped to `req.user.id`; another user's order i
 
 **Checkout transaction** (`CheckoutService`, one interactive `$transaction`, READ COMMITTED + row locks, 15s timeout; any error rolls back everything):
 
-1. `PlatformSettings` (missing → 500) and the buyer (`primaryLocale`).
+1. `PlatformSettings` (missing → 500) and the buyer: its `users` row is locked first (`SELECT … FOR NO KEY UPDATE`, before any coupon / variant lock; NO KEY so FK checks of other transactions are not blocked), then `primaryLocale` is read. **Unpaid-order cap:** the buyer's orders that are AWAITING_PAYMENT with `paymentDeadlineAt` still in the future are counted; at `MAX_OPEN_UNPAID_ORDERS` (3, `@repo/core` — an abuse bound, not a tunable) → 409 `checkout.error.too-many-unpaid-orders {limit}`. Every unpaid order reserves stock and counts coupon uses until it is paid / cancelled / expired, so without it one account could hold a product's whole stock or a coupon's limited uses; the row lock makes concurrent checkouts of one buyer at the boundary pass one at a time. Cancelling (or paying) an order frees a slot. Overdue orders do not count (the expiry job is about to release them). Per-account bound only: many accounts, or one account re-checking out after each cancel, still need a per-user rate limit / per-product purchase limits (not built).
 2. Variants + product + vendor + categories. Unknown → 404 `product.error.variant-not-found`; product or vendor not ACTIVE → 409 `product.error.not-available`.
 3. One currency for every line, and in `supportedCurrencies` (D6) → else 422 `checkout.error.currency-mismatch`. The provider must charge that currency (`providerSupportsCurrency`: VNPay VND only, Stripe VND/USD) → else 422 `payment.error.provider-currency-unsupported`.
 4. Address must be the buyer's (404 `checkout.error.address-not-found`) → `ShippingAddressSnapshot` JSON on each sub-order.
@@ -186,7 +186,7 @@ All routes `@Roles('CUSTOMER')`, scoped to `req.user.id`; another user's order i
 
 **Contracts for later tasks:** the T2.2 worker writes `Payment.redirectUrl` / `expiresAt` only `WHERE status = 'PENDING'` (a retry or cancel may have failed the attempt meanwhile). Payment confirmation (T3.1, done) locks the order row first; a CONFIRMED result for a FAILED attempt of a still-unpaid order pays the order, for a cancelled order it goes to the refund path — see "Payments".
 
-Tests: `test/integration/orders.spec.ts` (single + two-vendor money, out-of-stock rollback, concurrent last unit, idempotency replay + DB backstop, coupon limit, shipping validation, client prices ignored, cancel, 404 for others, payment session 202/200, retry rules).
+Tests: `test/integration/orders.spec.ts` (single + two-vendor money, out-of-stock rollback, concurrent last unit, idempotency replay + DB backstop, coupon limit, unpaid-order cap (incl. cancel frees a slot, paid / overdue not counted, concurrent checkouts at the boundary), extra cheap category does not lower the commission, shipping validation, client prices ignored, cancel, 404 for others, payment session 202/200, retry rules).
 
 ## Payments: webhooks + confirmation (`src/payments/`, T3.1)
 
