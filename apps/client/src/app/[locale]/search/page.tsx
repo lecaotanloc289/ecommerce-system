@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { createTranslator, type AppLocale } from '@repo/i18n';
+import { createWebTranslator, type AppLocale } from '@repo/i18n';
 import { pageLocale } from '@/i18n/page-locale';
 import { Container } from '@/components/layout/container';
 import { Breadcrumb } from '@/components/common/breadcrumb';
@@ -23,7 +23,7 @@ function readQuery(params: SearchParamsRecord): string {
 }
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  const t = createTranslator(await pageLocale(params));
+  const t = createWebTranslator(await pageLocale(params));
   const q = readQuery(await searchParams);
   const title = q ? `${t('search.resultFor')} ‘${q}’` : t('search.allProducts');
   // Result pages are thin/duplicate content for crawlers.
@@ -36,7 +36,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
  */
 export default async function SearchPage({ params, searchParams }: Props) {
   const locale = await pageLocale(params);
-  const t = createTranslator(locale);
+  const t = createWebTranslator(locale);
   const query = await searchParams;
   const q = readQuery(query);
 

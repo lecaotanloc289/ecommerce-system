@@ -5,11 +5,11 @@ import { useSearchParams } from 'next/navigation';
 import { LogOut, User } from 'lucide-react';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@repo/ui';
 import { Link, usePathname } from '@/i18n/navigation';
-import { useT, type MessageKey } from '../../i18n/use-locale';
+import { useT, type WebMessageKey } from '../../i18n/use-locale';
 import { useAuth } from '../../store/auth-provider';
 
 /** Signed-in shortcuts (`/account/orders` is built by T5.1). */
-const ACCOUNT_LINKS: readonly { href: string; label: MessageKey }[] = [
+const ACCOUNT_LINKS: readonly { href: string; label: WebMessageKey }[] = [
   { href: '/account', label: 'account.profile' },
   { href: '/account/orders', label: 'account.orders' },
   { href: '/sell', label: 'account.sell' },

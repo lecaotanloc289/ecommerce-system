@@ -1,7 +1,10 @@
-import type { MessageKey } from '@repo/i18n';
+import type { WebMessageKey } from '@repo/i18n';
 
 /** Message key of a form-field problem, translated by the caller (`t(key)`). */
-export type FieldErrorKey = Extract<MessageKey, 'form.required' | 'form.tooLong' | 'form.invalid'>;
+export type FieldErrorKey = Extract<
+  WebMessageKey,
+  'form.required' | 'form.tooLong' | 'form.invalid'
+>;
 
 /** Field name → message key (first problem per field). */
 export type FieldErrors<K extends string = string> = Partial<Record<K, FieldErrorKey>>;

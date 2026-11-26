@@ -363,7 +363,7 @@ API, roles and error codes: `server/CLAUDE.md` "Vendor CRM"; decisions C1–C13 
    the same portal (wrap them in `RequireRole` with the same `roles`).
 3. Reads: `useQuery` + `unwrap(api.GET(...))`; writes: `useApiMutation` (forward its `headers`), then
    `queryClient.invalidateQueries`. Forms validate with the `@repo/core` schema.
-4. Text: add `admin.<area>.*` keys to `en.ts` then `vi.ts` (with diacritics).
+4. Text: add `admin.<area>.*` keys to `packages/i18n/src/messages/admin-en.ts` then `admin-vi.ts` (with diacritics).
 5. Test: component test under `test/` (render with `createMemoryRouter(appRoutes, …)` + set
    `authStore` state, see `test/guards.test.tsx`); mock `fetch` like `test/auth-store.test.ts`.
 

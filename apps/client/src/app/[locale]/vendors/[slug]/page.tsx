@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { createTranslator } from '@repo/i18n';
+import { createWebTranslator } from '@repo/i18n';
 import { pageLocale } from '@/i18n/page-locale';
 import { Container } from '@/components/layout/container';
 import { Breadcrumb } from '@/components/common/breadcrumb';
@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   // Same call as an unfiltered page render → deduplicated by the per-request memo.
   const vendor = await getVendor(slug, { locale, limit: CATALOG_PAGE_SIZE, sort: 'newest' });
-  const t = createTranslator(locale);
+  const t = createWebTranslator(locale);
   return catalogMetadata({
     title: `${vendor.displayName} | ${t('common.brand')}`,
     description: vendor.description ?? t('vendor.metaDescription', { name: vendor.displayName }),
@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function VendorPage({ params, searchParams }: Props) {
   const locale = await pageLocale(params);
   const { slug } = await params;
-  const t = createTranslator(locale);
+  const t = createWebTranslator(locale);
   const [settings, query] = await Promise.all([getPublicSettings(), searchParams]);
   const currency = settings.defaultCurrency;
   const filters = parseCatalogFilters(query, currency);

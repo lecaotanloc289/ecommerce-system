@@ -3,9 +3,9 @@
 import { ShieldCheck, Headphones, Truck, CreditCard } from 'lucide-react';
 import { Container } from '../layout/container';
 import { useT } from '../../i18n/use-locale';
-import type { MessageKey } from '../../i18n/use-locale';
+import type { WebMessageKey } from '../../i18n/use-locale';
 
-const items: { icon: typeof Truck; title: MessageKey; desc: MessageKey }[] = [
+const items: { icon: typeof Truck; title: WebMessageKey; desc: WebMessageKey }[] = [
   { icon: Truck, title: 'benefit.shipping', desc: 'benefit.shippingDesc' },
   { icon: ShieldCheck, title: 'benefit.moneyGuarantee', desc: 'benefit.moneyGuaranteeDesc' },
   { icon: Headphones, title: 'benefit.support', desc: 'benefit.supportDesc' },

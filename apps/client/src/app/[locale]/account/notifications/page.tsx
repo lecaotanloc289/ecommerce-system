@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { createTranslator } from '@repo/i18n';
+import { createWebTranslator } from '@repo/i18n';
 import { pageLocale } from '@/i18n/page-locale';
 import { AccountShell } from '@/components/account/account-shell';
 import { NotificationList } from '@/components/account/notification-list';
@@ -7,7 +7,7 @@ import { NotificationList } from '@/components/account/notification-list';
 type Props = { params: Promise<{ locale: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const t = createTranslator(await pageLocale(params));
+  const t = createWebTranslator(await pageLocale(params));
   return {
     title: `${t('customerCrm.notifications.title')} | ${t('common.brand')}`,
     robots: { index: false },

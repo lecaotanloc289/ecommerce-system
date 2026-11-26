@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { ChevronRight } from 'lucide-react';
-import { createTranslator } from '@repo/i18n';
+import { createWebTranslator } from '@repo/i18n';
 import { Link, redirect } from '@/i18n/navigation';
 import { pageLocale } from '@/i18n/page-locale';
 import { Container } from '@/components/layout/container';
@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = await pageLocale(params);
   const { slug } = await params;
   const category = await getCategory(slug, locale);
-  const t = createTranslator(locale);
+  const t = createWebTranslator(locale);
   return catalogMetadata({
     title: `${category.name} | ${t('common.brand')}`,
     description: t('catalog.categoryDescription', { name: category.name }),
@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CategoryPage({ params, searchParams }: Props) {
   const locale = await pageLocale(params);
   const { slug } = await params;
-  const t = createTranslator(locale);
+  const t = createWebTranslator(locale);
   const [category, settings, query] = await Promise.all([
     getCategory(slug, locale),
     getPublicSettings(),

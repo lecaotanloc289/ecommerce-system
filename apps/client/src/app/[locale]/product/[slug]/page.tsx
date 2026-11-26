@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import type { CategoryNode, CategoryTree } from '@repo/core';
-import { createTranslator } from '@repo/i18n';
+import { createWebTranslator } from '@repo/i18n';
 import { redirect } from '@/i18n/navigation';
 import { pageLocale } from '@/i18n/page-locale';
 import { ProductDetail } from '@/components/product/product-detail';
@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = await pageLocale(params);
   const { slug } = await params;
   const product = await getProduct(slug, locale);
-  const t = createTranslator(locale);
+  const t = createWebTranslator(locale);
   return catalogMetadata({
     title: `${product.name} | ${t('common.brand')}`,
     description: product.description,

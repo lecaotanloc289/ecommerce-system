@@ -42,7 +42,7 @@ export function StorefrontShell({ locale, children }: { locale: AppLocale; child
         />
       </head>
       <body className="flex min-h-screen flex-col bg-bg-page text-text-body antialiased">
-        {/* Locale only: text is translated with @repo/i18n's createTranslator (useT/useLocale),
+        {/* Locale only: text is translated with @repo/i18n's createWebTranslator (useT/useLocale),
             so next-intl gets no message catalog. */}
         <NextIntlClientProvider locale={locale} messages={null}>
           <AppearanceProvider>

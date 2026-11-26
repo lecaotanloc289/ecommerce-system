@@ -4,10 +4,10 @@ import { Link } from '@/i18n/navigation';
 import { Facebook, Github, Instagram, Linkedin, Twitter } from 'lucide-react';
 import { Container } from './container';
 import { useT } from '../../i18n/use-locale';
-import type { MessageKey } from '../../i18n/use-locale';
+import type { WebMessageKey } from '../../i18n/use-locale';
 
 /** Links without `href` have no page yet — rendered as plain text, not dead links. */
-const columns: { title: MessageKey; links: { label: MessageKey; href?: string }[] }[] = [
+const columns: { title: WebMessageKey; links: { label: WebMessageKey; href?: string }[] }[] = [
   {
     title: 'footer.shop',
     links: [
@@ -41,7 +41,7 @@ const columns: { title: MessageKey; links: { label: MessageKey; href?: string }[
   },
 ];
 
-const socials: { icon: typeof Facebook; label: MessageKey }[] = [
+const socials: { icon: typeof Facebook; label: WebMessageKey }[] = [
   { icon: Facebook, label: 'social.facebook' },
   { icon: Twitter, label: 'social.twitter' },
   { icon: Linkedin, label: 'social.linkedin' },
