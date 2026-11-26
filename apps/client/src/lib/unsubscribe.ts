@@ -43,6 +43,49 @@ export function hrefWithoutToken(href: string): string {
   return `${url.pathname}${query ? `?${query}` : ''}${url.hash}`;
 }
 
+/** What a tab remembers about the unsubscribe page: the link, or only the finished outcome. */
+export type RememberedUnsubscribe =
+  | { kind: 'link'; link: UnsubscribeLink }
+  | { kind: 'done'; scope: UnsubscribeScope };
+
+/**
+ * The page's in-memory state (never storage): the token is removed from the address bar on
+ * arrival, so switching the language — a client navigation to the same page without it — finds
+ * the link (or the finished outcome) here. A reload forgets it. Once the unsubscribe went
+ * through, only the scope is kept, not the token.
+ */
+export interface UnsubscribeMemory {
+  /**
+   * When `href` carries a `token`: read token + scope, drop the token from the address bar via
+   * `replaceUrl`, remember the link (null when malformed). Without one, what was remembered.
+   */
+  take(href: string, replaceUrl: (href: string) => void): RememberedUnsubscribe | null;
+  /** The unsubscribe went through: keep the outcome, forget the token. */
+  done(scope: UnsubscribeScope): void;
+  /** The API rejected the token. */
+  forget(): void;
+}
+
+export function createUnsubscribeMemory(): UnsubscribeMemory {
+  let remembered: RememberedUnsubscribe | null = null;
+  return {
+    take(href, replaceUrl) {
+      const search = new URL(href).searchParams;
+      if (!search.has('token')) return remembered;
+      const link = parseUnsubscribeLink(search);
+      replaceUrl(hrefWithoutToken(href));
+      remembered = link ? { kind: 'link', link } : null;
+      return remembered;
+    },
+    done(scope) {
+      remembered = { kind: 'done', scope };
+    },
+    forget() {
+      remembered = null;
+    },
+  };
+}
+
 export type UnsubscribeFailure = 'invalid' | 'failed';
 
 /**

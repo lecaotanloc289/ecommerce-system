@@ -10,6 +10,7 @@ import {
   unreadBadge,
 } from '../src/lib/notifications';
 import {
+  createUnsubscribeMemory,
   hrefWithoutToken,
   parseUnsubscribeLink,
   unsubscribeFailure,
@@ -69,6 +70,42 @@ describe('unsubscribe link', () => {
     expect(hrefWithoutToken(`https://shop.test/en/unsubscribe?token=${TOKEN}`)).toBe(
       '/en/unsubscribe',
     );
+  });
+
+  it('takes the token from the URL once and keeps it only in memory', () => {
+    const memory = createUnsubscribeMemory();
+    const replaceUrl = vi.fn();
+    const href = `https://shop.test/vi/unsubscribe?token=${TOKEN}&scope=MARKETING`;
+    expect(memory.take(href, replaceUrl)).toEqual({
+      kind: 'link',
+      link: { token: TOKEN, scope: 'MARKETING' },
+    });
+    expect(replaceUrl).toHaveBeenCalledWith('/vi/unsubscribe?scope=MARKETING');
+    // Language switch: the same page again, the token already gone from the URL.
+    expect(memory.take('https://shop.test/en/unsubscribe?scope=MARKETING', replaceUrl)).toEqual({
+      kind: 'link',
+      link: { token: TOKEN, scope: 'MARKETING' },
+    });
+    expect(replaceUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps only the outcome after success, nothing after a rejected token', () => {
+    const memory = createUnsubscribeMemory();
+    memory.take(`https://shop.test/vi/unsubscribe?token=${TOKEN}&scope=ALL`, () => undefined);
+    memory.done('ALL');
+    const after = memory.take('https://shop.test/en/unsubscribe?scope=ALL', () => undefined);
+    expect(after).toEqual({ kind: 'done', scope: 'ALL' });
+    expect(JSON.stringify(after)).not.toContain(TOKEN);
+
+    memory.forget();
+    expect(memory.take('https://shop.test/vi/unsubscribe', () => undefined)).toBeNull();
+  });
+
+  it('strips a malformed token from the URL and remembers nothing', () => {
+    const memory = createUnsubscribeMemory();
+    const replaceUrl = vi.fn();
+    expect(memory.take('https://shop.test/vi/unsubscribe?token=short', replaceUrl)).toBeNull();
+    expect(replaceUrl).toHaveBeenCalledWith('/vi/unsubscribe');
   });
 
   it('maps an unknown / rejected token to the invalid state and the rest to a retry', () => {

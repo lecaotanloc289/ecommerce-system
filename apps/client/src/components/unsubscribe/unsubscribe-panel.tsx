@@ -15,8 +15,7 @@ import { useLocale } from '@/i18n/use-locale';
 import { unsubscribe } from '@/lib/api/crm';
 import { describeError } from '@/lib/api/error-message';
 import {
-  hrefWithoutToken,
-  parseUnsubscribeLink,
+  createUnsubscribeMemory,
   unsubscribeFailure,
   unsubscribeScopeChoices,
   type UnsubscribeLink,
@@ -24,25 +23,12 @@ import {
 } from '@/lib/unsubscribe';
 import { ButtonLink } from '../common/button-link';
 
-/**
- * What this tab knows about the page, in memory only (never in storage): the token is removed
- * from the address bar on arrival, so switching the language — a client navigation to the same
- * page without it — finds the link (or the finished outcome) here. A reload forgets it. Once the
- * unsubscribe went through, only the scope is kept, not the token.
- */
-type Remembered =
-  | { kind: 'link'; link: UnsubscribeLink }
-  | { kind: 'done'; scope: UnsubscribeScope };
-let remembered: Remembered | null = null;
+/** This tab's memory of the page (module singleton, memory only — see `UnsubscribeMemory`). */
+const memory = createUnsubscribeMemory();
 
 /** Read token + scope once, then drop the token from the URL (see `hrefWithoutToken`). */
-function takeFromLocation(): Remembered | null {
-  const search = new URLSearchParams(window.location.search);
-  if (!search.has('token')) return remembered;
-  const link = parseUnsubscribeLink(search);
-  window.history.replaceState(null, '', hrefWithoutToken(window.location.href));
-  remembered = link ? { kind: 'link', link } : null;
-  return remembered;
+function takeFromLocation() {
+  return memory.take(window.location.href, (href) => window.history.replaceState(null, '', href));
 }
 
 type Phase =
@@ -87,11 +73,11 @@ export function UnsubscribePanel() {
     setPhase({ kind: 'submitting', link });
     try {
       await unsubscribe({ token: link.token, scope });
-      remembered = { kind: 'done', scope };
+      memory.done(scope);
       setPhase({ kind: 'done', scope });
     } catch (error) {
       if (unsubscribeFailure(error) === 'invalid') {
-        remembered = null;
+        memory.forget();
         setPhase({ kind: 'invalid' });
       } else {
         setPhase({ kind: 'ready', link, error: describeError(locale, error) });
