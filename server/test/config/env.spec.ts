@@ -55,7 +55,7 @@ describe('parseEnv', () => {
     );
   });
 
-  it('SSR_CLIENT_KEY is optional, 32+ chars, and never a placeholder in production', () => {
+  it('SSR_CLIENT_KEY is optional outside production, 32+ chars, and never a placeholder in production', () => {
     expect(testEnv().SSR_CLIENT_KEY).toBeUndefined();
     expect(testEnv({ SSR_CLIENT_KEY: '' }).SSR_CLIENT_KEY).toBeUndefined();
     expect(() => testEnv({ SSR_CLIENT_KEY: 'short' })).toThrow(/SSR_CLIENT_KEY/);
@@ -126,6 +126,15 @@ describe('parseEnv', () => {
     );
   });
 
+  it('requires SSR_CLIENT_KEY in production (else every SSR read shares the Worker egress bucket)', () => {
+    expect(() => testEnv({ NODE_ENV: 'production' })).toThrow(
+      /SSR_CLIENT_KEY is required in production/,
+    );
+    expect(() =>
+      testEnv({ NODE_ENV: 'production', SSR_CLIENT_KEY: 'ssr-client-key-0123456789abcdef-0123' }),
+    ).not.toThrow(/SSR_CLIENT_KEY/);
+  });
+
   describe('live streaming', () => {
     const cloudflare = {
       LIVE_STREAM_PROVIDER: 'cloudflare',
@@ -156,8 +165,8 @@ describe('parseEnv', () => {
         /LIVE_STREAM_PROVIDER/,
       );
       expect(() => testEnv({ NODE_ENV: 'production' })).toThrow(/LIVE_STREAM_PROVIDER/);
-      // Production also requires non-localhost storage URLs and OAuth callback origins, and the
-      // /v1 proxy secret.
+      // Production also requires non-localhost storage URLs and OAuth callback origins, the /v1
+      // proxy secret and the SSR client key.
       const production = {
         NODE_ENV: 'production',
         S3_ENDPOINT: 'https://account.r2.cloudflarestorage.com',
@@ -165,6 +174,7 @@ describe('parseEnv', () => {
         OAUTH_CALLBACK_ORIGIN_WEB: 'https://shop.example.com',
         OAUTH_CALLBACK_ORIGIN_ADMIN: 'https://admin.example.com',
         API_PROXY_SECRET: 'test-api-proxy-secret-0123456789abcdef',
+        SSR_CLIENT_KEY: 'test-ssr-client-key-0123456789abcdef',
       };
       expect(() => testEnv({ ...production, ...cloudflare })).not.toThrow();
     });
