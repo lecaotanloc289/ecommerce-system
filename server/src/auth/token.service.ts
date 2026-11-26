@@ -15,6 +15,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   AccessTokenClaimsSchema,
   type AccessTokenClaims,
+  type AuthApp,
   type AccessTokenClaimsInput,
   RefreshTokenClaimsSchema,
   type RefreshTokenClaims,
@@ -50,6 +51,19 @@ export function buildClaims(userId: string, rows: readonly RoleRow[]): AccessTok
   return { sub: userId, roles: [...roles], ...(vendorId !== undefined && { vendorId }) };
 }
 
+/**
+ * Narrows claims to what the app's session may carry. A storefront (`web`) session only ever gets
+ * `CUSTOMER` (no platform / vendor roles, no `vendorId`), so script running on the storefront origin
+ * cannot mint an admin- or vendor-capable token from its refresh cookie. `admin` keeps everything.
+ */
+export function scopeClaimsToApp(
+  claims: AccessTokenClaimsInput,
+  app: AuthApp,
+): AccessTokenClaimsInput {
+  if (app === 'admin') return claims;
+  return { sub: claims.sub, roles: claims.roles.filter((role) => role === Role.CUSTOMER) };
+}
+
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
@@ -75,8 +89,11 @@ export class TokenService {
     @Inject(ENV) private readonly env: Env,
   ) {}
 
-  /** Signs an access token from the user's current roles; null if the user no longer exists. */
-  async issueAccessToken(userId: string): Promise<TokenResponse | null> {
+  /**
+   * Signs an access token from the user's current roles, scoped to `app` (`scopeClaimsToApp`); null
+   * if the user no longer exists.
+   */
+  async issueAccessToken(userId: string, app: AuthApp): Promise<TokenResponse | null> {
     const user = await this.prisma.client.user.findUnique({
       where: { id: userId },
       select: {
@@ -89,7 +106,9 @@ export class TokenService {
     });
     if (!user) return null;
 
-    const claims = AccessTokenClaimsSchema.parse(buildClaims(user.id, user.roles));
+    const claims = AccessTokenClaimsSchema.parse(
+      scopeClaimsToApp(buildClaims(user.id, user.roles), app),
+    );
     const accessToken = await this.jwt.signAsync(claims, {
       secret: this.env.JWT_ACCESS_SECRET,
       expiresIn: this.env.JWT_ACCESS_TTL,
@@ -110,10 +129,18 @@ export class TokenService {
     return claims.data;
   }
 
-  /** Starts a new token family (one per login) and returns its first refresh token. */
-  async startSession(userId: string): Promise<string> {
+  /**
+   * Starts a new token family (one per login) on `app` and returns its first refresh token. The app
+   * is signed into every refresh token of the family and scopes the access tokens it mints.
+   */
+  async startSession(userId: string, app: AuthApp): Promise<string> {
     const familyId = ulid();
-    const refreshToken = await this.signRefreshToken({ sub: userId, fid: familyId, jti: ulid() });
+    const refreshToken = await this.signRefreshToken({
+      sub: userId,
+      fid: familyId,
+      jti: ulid(),
+      app,
+    });
     await this.store.createFamily(
       familyId,
       userId,
@@ -131,15 +158,22 @@ export class TokenService {
    */
   async rotate(presented: string): Promise<RotatedSession> {
     const claims = await this.verifyRefreshToken(presented);
+    // Pre-`app` tokens: scoped as the storefront (an admin signs in again once).
+    const app = claims.app ?? 'web';
 
     // Everything that can fail transiently (DB) happens BEFORE the Redis swap: once the swap
     // commits, the client must receive the new cookie or its next retry would look like reuse.
-    const access = await this.issueAccessToken(claims.sub);
+    const access = await this.issueAccessToken(claims.sub, app);
     if (!access) {
       await this.store.revokeFamily(claims.fid);
       throw new DomainError('auth.error.refresh-revoked');
     }
-    const next = await this.signRefreshToken({ sub: claims.sub, fid: claims.fid, jti: ulid() });
+    const next = await this.signRefreshToken({
+      sub: claims.sub,
+      fid: claims.fid,
+      jti: ulid(),
+      app,
+    });
 
     const result = await this.store.rotate(
       claims.fid,

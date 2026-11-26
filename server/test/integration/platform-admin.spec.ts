@@ -1,4 +1,5 @@
 import { ulid } from 'ulid';
+import { TokenService } from '../../src/auth/token.service';
 import {
   type TestApp,
   createTestApp,
@@ -159,6 +160,41 @@ describe('platform admin API (Testcontainers)', () => {
       expect(
         await stale(promotedClaim, 'PATCH', '/platform/settings', { holdPeriodDays: 3 }),
       ).toEqual(forbidden);
+    });
+
+    it('a storefront session never mints platform or vendor roles', async () => {
+      // A platform admin who also owns a shop and shops on the storefront.
+      const user = await makeUser(t.db, { roles: ['CUSTOMER', 'PLATFORM_ADMIN'] });
+      await makeVendor(t.db, { ownerId: user.id });
+      const tokens = t.app.get(TokenService);
+      const accessVia = async (app: 'web' | 'admin') => {
+        const refresh = await t.app.inject({
+          method: 'POST',
+          url: '/v1/auth/refresh',
+          cookies: { refresh_token: await tokens.startSession(user.id, app) },
+        });
+        expect(refresh.statusCode).toBe(200);
+        const { accessToken } = refresh.json<{ accessToken: string }>();
+        return { token: accessToken, claims: await tokens.verifyAccessToken(accessToken) };
+      };
+      const get = (token: string, url: string) =>
+        t.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${token}` } });
+
+      const web = await accessVia('web');
+      expect(web.claims.roles).toEqual(['CUSTOMER']);
+      expect(web.claims.vendorId).toBeUndefined();
+      expect((await get(web.token, '/v1/platform/settings')).statusCode).toBe(403);
+      expect((await get(web.token, '/v1/vendor/products')).statusCode).toBe(403);
+      expect((await get(web.token, '/v1/cart')).statusCode).toBe(200);
+
+      const admin = await accessVia('admin');
+      expect([...admin.claims.roles].sort()).toEqual([
+        'CUSTOMER',
+        'PLATFORM_ADMIN',
+        'VENDOR_OWNER',
+      ]);
+      expect((await get(admin.token, '/v1/platform/settings')).statusCode).toBe(200);
+      expect((await get(admin.token, '/v1/vendor/products')).statusCode).toBe(200);
     });
 
     it('admins can do everything staff can, plus settings and roles', async () => {

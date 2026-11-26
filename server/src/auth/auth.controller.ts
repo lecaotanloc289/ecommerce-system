@@ -162,9 +162,10 @@ export class AuthController {
     request: FastifyRequest,
     reply: FastifyReply,
   ): Promise<void> {
-    const refreshToken = await this.auth.loginWithOAuth(profile);
-    setRefreshCookie(reply, refreshToken, this.env);
     // Set by OAuthCallbackGuard after the state check.
-    await reply.redirect(oauthRedirectUrl(this.env, request.oauthApp ?? 'web'), 302);
+    const app = request.oauthApp ?? 'web';
+    const refreshToken = await this.auth.loginWithOAuth(profile, app);
+    setRefreshCookie(reply, refreshToken, this.env);
+    await reply.redirect(oauthRedirectUrl(this.env, app), 302);
   }
 }

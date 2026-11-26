@@ -8,6 +8,7 @@ import passport from 'passport';
 import type { OAuthProfile } from '../../src/auth/auth.schemas';
 import { AuthModule } from '../../src/auth/auth.module';
 import { RefreshTokenStore } from '../../src/auth/refresh-token.store';
+import { TokenService } from '../../src/auth/token.service';
 import { GoogleStrategy } from '../../src/auth/strategies/google.strategy';
 import { DomainErrorFilter } from '../../src/common/domain-error.filter';
 import { ENV } from '../../src/config/config.module';
@@ -257,6 +258,42 @@ describe('Auth HTTP flow', () => {
     expect(cookieNamed(res.cookies, 'refresh_token')).toBeUndefined();
     expect(callbackUrls).toEqual([]);
     expect(store.families.size).toBe(0);
+  });
+
+  it('scopes the session to the app that started the login', async () => {
+    stubGoogleExchange();
+    prisma.client.user.findUnique.mockResolvedValue({
+      id: USER_ID,
+      roles: [
+        { role: 'CUSTOMER', vendorId: null, vendor: null },
+        { role: 'PLATFORM_ADMIN', vendorId: null, vendor: null },
+      ],
+    });
+    const rolesAfterLogin = async (target: App) => {
+      const { value } = await startLogin(target);
+      const back = await providerReturn(value, { [`oauth_state_${target}`]: value });
+      const refreshed = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/refresh',
+        cookies: { refresh_token: cookieNamed(back.cookies, 'refresh_token')?.value ?? '' },
+      });
+      expect(refreshed.statusCode).toBe(200);
+      const { accessToken } = refreshed.json<{ accessToken: string }>();
+      return (await app.get(TokenService).verifyAccessToken(accessToken)).roles;
+    };
+    try {
+      expect(await rolesAfterLogin('web')).toEqual(['CUSTOMER']);
+      expect(await rolesAfterLogin('admin')).toEqual(['CUSTOMER', 'PLATFORM_ADMIN']);
+    } finally {
+      prisma.client.user.findUnique.mockResolvedValue({
+        id: USER_ID,
+        email: 'alice@example.com',
+        name: 'Alice',
+        avatarUrl: null,
+        primaryLocale: 'EN',
+        roles: [{ role: 'CUSTOMER', vendorId: null, vendor: null }],
+      });
+    }
   });
 
   it('full flow: callback → refresh (rotation) → /me → reuse detection', async () => {
