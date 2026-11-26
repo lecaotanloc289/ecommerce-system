@@ -59,119 +59,95 @@ export interface SeasonalVisual {
   readonly accent: Accent;
   /** First motif is the hero of the artwork and the one used for decorations. */
   readonly motifs: readonly [Motif, Motif, Motif];
-  /** Mock category slugs to feature as "picks" while the event runs. */
-  readonly categories: readonly string[];
 }
 
 export const SEASONAL_VISUALS: Readonly<Record<SeasonalEventId, SeasonalVisual>> = {
   'new-year': {
     accent: 'purple',
     motifs: ['firework', 'star', 'gift'],
-    categories: ['wearables', 'audio'],
   },
   'lunar-new-year': {
     accent: 'red',
     motifs: ['blossom', 'lantern', 'firework'],
-    categories: ['accessories', 'audio', 'cameras'],
   },
   'lantern-festival': {
     accent: 'orange',
     motifs: ['lantern', 'moon', 'star'],
-    categories: ['accessories', 'audio'],
   },
   'valentines-day': {
     accent: 'red',
     motifs: ['heart', 'gift', 'flower'],
-    categories: ['wearables', 'fashion', 'accessories'],
   },
   'womens-day': {
     accent: 'purple',
     motifs: ['flower', 'heart', 'gift'],
-    categories: ['fashion', 'wearables', 'accessories'],
   },
   'hung-kings': {
     accent: 'orange',
     motifs: ['sun', 'leaf', 'star'],
-    categories: ['cameras', 'audio'],
   },
   'reunification-day': {
     accent: 'red',
     motifs: ['flag', 'star', 'firework'],
-    categories: ['cameras', 'audio', 'computers'],
   },
   'mothers-day': {
     accent: 'purple',
     motifs: ['flower', 'heart', 'gift'],
-    categories: ['wearables', 'fashion'],
   },
   'childrens-day': {
     accent: 'blue',
     motifs: ['balloon', 'star', 'gift'],
-    categories: ['audio', 'computers'],
   },
   'dragon-boat': {
     accent: 'green',
     motifs: ['leaf', 'sun', 'star'],
-    categories: ['accessories', 'wearables'],
   },
   'fathers-day': {
     accent: 'teal',
     motifs: ['gift', 'star', 'heart'],
-    categories: ['wearables', 'cameras', 'audio'],
   },
   'family-day': {
     accent: 'green',
     motifs: ['heart', 'sun', 'leaf'],
-    categories: ['audio', 'computers'],
   },
   'vu-lan': {
     accent: 'red',
     motifs: ['flower', 'heart', 'lantern'],
-    categories: ['wearables', 'accessories'],
   },
   'national-day': {
     accent: 'red',
     motifs: ['flag', 'star', 'firework'],
-    categories: ['cameras', 'audio', 'computers'],
   },
   'mid-autumn': {
     accent: 'orange',
     motifs: ['lantern', 'moon', 'star'],
-    categories: ['accessories', 'audio'],
   },
   'vietnamese-womens-day': {
     accent: 'purple',
     motifs: ['flower', 'heart', 'gift'],
-    categories: ['fashion', 'wearables', 'accessories'],
   },
   halloween: {
     accent: 'orange',
     motifs: ['pumpkin', 'moon', 'star'],
-    categories: ['audio', 'accessories'],
   },
   'singles-day': {
     accent: 'orange',
     motifs: ['tag', 'firework', 'gift'],
-    categories: ['computers', 'audio', 'wearables'],
   },
   'teachers-day': {
     accent: 'blue',
     motifs: ['book', 'flower', 'star'],
-    categories: ['computers', 'accessories'],
   },
   'black-friday': {
     accent: 'red',
     motifs: ['tag', 'gift', 'star'],
-    categories: ['computers', 'cameras', 'audio'],
   },
   'double-twelve': {
     accent: 'purple',
     motifs: ['tag', 'firework', 'star'],
-    categories: ['computers', 'wearables'],
   },
   christmas: {
     accent: 'green',
     motifs: ['snowflake', 'gift', 'star'],
-    categories: ['audio', 'wearables', 'accessories'],
   },
 };

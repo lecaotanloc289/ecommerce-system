@@ -489,6 +489,7 @@ export const vi: Messages = {
     exitPreview: 'Thoát xem trước',
     picksTitle: 'Gợi ý mùa {event}',
     picksSubtitle: 'Quà tặng đang được săn nhiều mùa này',
+    picksSubtitleTopRated: 'Sản phẩm được đánh giá cao nhất',
     dismiss: 'Ẩn banner',
     nextUp: 'Sắp tới: {event} · {date}',
     prevYear: 'Năm trước',

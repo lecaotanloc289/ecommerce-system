@@ -2,11 +2,13 @@ import {
   ProductDetailSchema,
   ProductSummaryPageSchema,
   ReviewPageSchema,
+  SeasonalEventPublicListSchema,
   VendorDetailSchema,
   type CatalogLocale,
   type ProductDetail,
   type ProductSummaryPage,
   type ReviewPage,
+  type SeasonalEventPublicList,
 } from '@repo/core';
 import { createAuthStore, type AuthStore } from '@/store/auth-store';
 import type { CatalogFilters } from '../catalog-query';
@@ -100,6 +102,14 @@ export async function fetchReviews(productId: string, cursor?: string): Promise<
       params: { path: { id: productId }, query: cursor ? { cursor } : {} },
     }),
     ReviewPageSchema,
+  );
+}
+
+/** Seasonal events the platform runs, with their featured categories in `locale`. */
+export async function fetchSeasonalEvents(locale: CatalogLocale): Promise<SeasonalEventPublicList> {
+  return parseResult(
+    await browserApi().GET('/v1/seasonal-events', { params: { query: { locale } } }),
+    SeasonalEventPublicListSchema,
   );
 }
 

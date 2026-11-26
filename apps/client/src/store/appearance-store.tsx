@@ -2,10 +2,6 @@
 
 import * as React from 'react';
 import {
-  daysBetween,
-  getActiveSeasonalEvent,
-  getSeasonalOccurrence,
-  SEASONAL_EVENTS,
   SeasonalEventIdSchema,
   toIsoDate,
   vietnamToday,
@@ -13,12 +9,24 @@ import {
   type SeasonalEventId,
   type SeasonalEventOccurrence,
 } from '@repo/core';
+import { useLocale } from '../i18n/use-locale';
+import { fetchSeasonalEvents } from '../lib/api/browser';
+import {
+  activeSeasonalEvent,
+  DEFAULT_SEASONAL_CONFIG,
+  previewSeasonalEvent,
+  toSeasonalConfig,
+  type SeasonalConfig,
+} from '../lib/seasonal-config';
 import { ACCENTS, SEASONAL_VISUALS, type Accent } from '../lib/seasonal-themes';
 import { readStored, writeStored } from './persisted';
 
 /**
  * Appearance preferences (colour mode, accent, corners, text size, seasonal themes) + the
- * seasonal event the storefront is currently dressed for.
+ * seasonal event the storefront is currently dressed for. Which events run at all, and the
+ * categories they feature, is the platform's setting (`GET /v1/seasonal-events`, loaded once per
+ * page load and locale): until it has arrived no event is shown, and an event the platform
+ * switched off is never shown.
  *
  * Storage (read before first paint by the no-flash script in `components/layout/storefront-shell.tsx` — keep in sync):
  * - `appearance`         AppearancePrefs JSON (localStorage)
@@ -73,6 +81,8 @@ interface AppearanceContextValue {
   accent: Accent;
   /** Today in Vietnam; null until mounted (prerendered HTML has no date). */
   today: CalendarDate | null;
+  /** Events the platform runs + their featured categories; null until loaded. */
+  seasonalConfig: SeasonalConfig | null;
   /** Today's event regardless of the `seasonal` switch, for hints. */
   activeEvent: DisplayedEvent | null;
   event: DisplayedEvent | null;
@@ -123,17 +133,6 @@ function useSystemDark(): boolean {
   return dark;
 }
 
-/** The preview's current-or-next occurrence, so a past event previews next year's dates. */
-function previewOccurrence(id: SeasonalEventId, today: CalendarDate): DisplayedEvent | null {
-  const def = SEASONAL_EVENTS.find((e) => e.id === id);
-  if (!def) return null;
-  let occurrence = getSeasonalOccurrence(def, today.year);
-  if (daysBetween(today, occurrence.end) < 0) {
-    occurrence = getSeasonalOccurrence(def, today.year + 1);
-  }
-  return { ...occurrence, daysUntil: daysBetween(today, occurrence.date), isPreview: true };
-}
-
 function setAttr(root: HTMLElement, name: string, value: string | null) {
   if (value === null) root.removeAttribute(name);
   else root.setAttribute(name, value);
@@ -144,6 +143,8 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
   const [hydrated, setHydrated] = React.useState(false);
   const [today, setToday] = React.useState<CalendarDate | null>(null);
   const [preview, setPreviewState] = React.useState<SeasonalEventId | null>(null);
+  const [seasonalConfig, setSeasonalConfig] = React.useState<SeasonalConfig | null>(null);
+  const { locale } = useLocale();
   const systemDark = useSystemDark();
 
   React.useEffect(() => {
@@ -164,39 +165,62 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
     return () => document.removeEventListener('visibilitychange', refreshToday);
   }, []);
 
+  // Category slugs are per locale, so a locale switch reloads; the previous config stays on
+  // screen meanwhile. An unreachable API falls back to the plain calendar.
+  React.useEffect(() => {
+    let isCancelled = false;
+    void fetchSeasonalEvents(locale)
+      .then(toSeasonalConfig, () => DEFAULT_SEASONAL_CONFIG)
+      .then((config) => {
+        if (!isCancelled) setSeasonalConfig(config);
+      });
+    return () => {
+      isCancelled = true;
+    };
+  }, [locale]);
+
   const activeEvent = React.useMemo<DisplayedEvent | null>(() => {
-    const found = today ? getActiveSeasonalEvent(today) : null;
+    const found = today && seasonalConfig ? activeSeasonalEvent(today, seasonalConfig) : null;
     return found ? { ...found, isPreview: false } : null;
-  }, [today]);
+  }, [today, seasonalConfig]);
 
   const event = React.useMemo<DisplayedEvent | null>(() => {
-    if (preview && today) return previewOccurrence(preview, today);
+    const previewed =
+      preview && today && seasonalConfig
+        ? previewSeasonalEvent(preview, today, seasonalConfig)
+        : null;
+    if (previewed) return { ...previewed, isPreview: true };
     return prefs.seasonal ? activeEvent : null;
-  }, [preview, today, prefs.seasonal, activeEvent]);
+  }, [preview, today, seasonalConfig, prefs.seasonal, activeEvent]);
 
   const accent: Accent =
     prefs.accent !== 'auto' ? prefs.accent : event ? SEASONAL_VISUALS[event.id].accent : 'indigo';
   const isDark = prefs.mode === 'system' ? systemDark : prefs.mode === 'dark';
+  // An `auto` accent is only known once the config says whether today's event runs; until then
+  // the accent the no-flash script painted (last visit's cache) is left alone.
+  const isAccentResolved = prefs.accent !== 'auto' || seasonalConfig !== null;
 
   React.useEffect(() => {
     if (!hydrated) return;
     const root = document.documentElement;
     root.classList.toggle('dark', isDark);
-    setAttr(root, 'data-accent', accent === 'indigo' ? null : accent);
+    if (isAccentResolved) setAttr(root, 'data-accent', accent === 'indigo' ? null : accent);
     setAttr(root, 'data-radius', prefs.radius === 'default' ? null : prefs.radius);
     setAttr(root, 'data-font-scale', prefs.fontScale === 'md' ? null : prefs.fontScale);
-  }, [hydrated, isDark, accent, prefs.radius, prefs.fontScale]);
+  }, [hydrated, isDark, isAccentResolved, accent, prefs.radius, prefs.fontScale]);
 
   React.useEffect(() => {
     if (!hydrated) return;
     writeStored('local', APPEARANCE_STORAGE_KEY, prefs);
     // Cache what the NEXT load should paint: today's real event, never a (temporary) preview.
+    // Not before the config is in — a visit cut short must not wipe the cached event accent.
+    if (!seasonalConfig) return;
     const resolved =
       prefs.accent === 'auto' && prefs.seasonal && activeEvent
         ? { accent: SEASONAL_VISUALS[activeEvent.id].accent, until: toIsoDate(activeEvent.end) }
         : null;
     writeStored('local', RESOLVED_ACCENT_STORAGE_KEY, resolved);
-  }, [hydrated, prefs, activeEvent]);
+  }, [hydrated, prefs, seasonalConfig, activeEvent]);
 
   const setPref = React.useCallback(
     <K extends keyof AppearancePrefs>(key: K, value: AppearancePrefs[K]) =>
@@ -219,12 +243,25 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
       isDark,
       accent,
       today,
+      seasonalConfig,
       activeEvent,
       event,
       preview,
       setPreview,
     }),
-    [prefs, setPref, reset, isDark, accent, today, activeEvent, event, preview, setPreview],
+    [
+      prefs,
+      setPref,
+      reset,
+      isDark,
+      accent,
+      today,
+      seasonalConfig,
+      activeEvent,
+      event,
+      preview,
+      setPreview,
+    ],
   );
 
   return <AppearanceContext.Provider value={value}>{children}</AppearanceContext.Provider>;

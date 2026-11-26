@@ -15,6 +15,7 @@ import { EventArt } from '@/components/seasonal/event-art';
 import { SeasonalEffects } from '@/components/seasonal/seasonal-effects';
 import { intlLocale } from '@repo/i18n';
 import { useLocale } from '@/i18n/use-locale';
+import { enabledSeasonalEvents } from '@/lib/seasonal-config';
 import { countdownLabel, formatCalendarDate, lunarLabel } from '@/lib/seasonal-format';
 import { cn } from '@/lib/utils';
 import { useAppearance } from '@/store/appearance-store';
@@ -36,17 +37,23 @@ const STATUS_STYLE: Readonly<Record<Status, string>> = {
   ended: 'bg-bg-muted text-text-muted',
 };
 
-/** Yearly events calendar: every themed holiday with dates (lunar ones converted), status and a theme preview. */
+/**
+ * Yearly events calendar: every themed holiday the platform runs (switched-off events are left
+ * out) with dates (lunar ones converted), status and a theme preview.
+ */
 export default function EventsPage() {
   const { locale, t } = useLocale();
   const router = useRouter();
-  const { today, setPreview } = useAppearance();
+  const { today, seasonalConfig, setPreview } = useAppearance();
   const [year, setYear] = React.useState<number | null>(null);
   const shownYear = year ?? today?.year ?? null;
 
   const calendar = React.useMemo(
-    () => (shownYear === null ? [] : getSeasonalCalendar(shownYear)),
-    [shownYear],
+    () =>
+      shownYear === null || seasonalConfig === null
+        ? []
+        : getSeasonalCalendar(shownYear, enabledSeasonalEvents(seasonalConfig)),
+    [shownYear, seasonalConfig],
   );
 
   const monthName = (month: number) =>
@@ -115,7 +122,7 @@ export default function EventsPage() {
           )}
         </div>
 
-        {today === null ? (
+        {today === null || seasonalConfig === null ? (
           <p className="text-body-m text-text-muted">{t('common.loading')}</p>
         ) : (
           <div className="flex flex-col gap-10">

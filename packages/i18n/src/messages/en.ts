@@ -490,6 +490,7 @@ export const en = {
     exitPreview: 'Exit preview',
     picksTitle: 'Picks for {event}',
     picksSubtitle: 'Trending gifts this season',
+    picksSubtitleTopRated: 'Top-rated products shoppers love',
     dismiss: 'Hide banner',
     nextUp: 'Next up: {event} · {date}',
     prevYear: 'Previous year',
