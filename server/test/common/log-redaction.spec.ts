@@ -7,6 +7,19 @@ describe('redactUrlSecrets', () => {
     ).toBe('/v1/crm/unsubscribe/one-click?token=%5Bredacted%5D&scope=MARKETING');
   });
 
+  it('redacts the OAuth callback code and state, keeping other params', () => {
+    const url = redactUrlSecrets(
+      '/v1/auth/google/callback?state=web.abcdef&code=4/0Axyz&scope=email+profile',
+    );
+    expect(url).not.toContain('web.abcdef');
+    expect(url).not.toContain('4/0Axyz');
+    expect(url).not.toContain('4%2F0Axyz');
+    const params = new URLSearchParams(url.slice(url.indexOf('?') + 1));
+    expect(params.get('code')).toBe('[redacted]');
+    expect(params.get('state')).toBe('[redacted]');
+    expect(params.get('scope')).toBe('email profile');
+  });
+
   it('leaves URLs without secrets untouched', () => {
     expect(redactUrlSecrets('/v1/products?cursor=01ABC&limit=20')).toBe(
       '/v1/products?cursor=01ABC&limit=20',

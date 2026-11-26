@@ -1,10 +1,12 @@
 /** Query parameters whose values are credentials and must never reach the request log. */
-const SECRET_QUERY_PARAMS = ['token'];
+const SECRET_QUERY_PARAMS = ['token', 'code', 'state'];
 
 /**
  * Replaces the values of secret query parameters (`?token=…`, e.g. the RFC 8058 one-click
  * unsubscribe link `POST /v1/crm/unsubscribe/one-click?token=…` — a permanent per-(customer, shop)
- * credential) with `[redacted]`. Anything that does not parse is returned unchanged.
+ * credential) and the OAuth callback's `?code=` / `?state=` (`GET /v1/auth/<provider>/callback`: a code
+ * left unredeemed by a failed callback could be injected into another login) with `[redacted]`.
+ * Anything that does not parse is returned unchanged.
  */
 export function redactUrlSecrets(url: string): string {
   const q = url.indexOf('?');
