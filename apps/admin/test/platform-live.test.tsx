@@ -104,7 +104,7 @@ describe('/platform/live', () => {
 
     await user.type(within(dialog).getByLabelText('Reason'), 'ab');
     await user.click(within(dialog).getByRole('button', { name: 'Terminate' }));
-    expect(within(dialog).getByText('Enter at least 3 characters.')).toBeTruthy();
+    expect(within(dialog).getByText('The reason needs at least 3 characters.')).toBeTruthy();
     expect(fake.find(TERMINATE)).toHaveLength(0);
 
     await user.type(within(dialog).getByLabelText('Reason'), 'c — counterfeit goods');

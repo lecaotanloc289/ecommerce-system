@@ -156,10 +156,7 @@ export function LivePage() {
         title={t('admin.live.platform.terminateTitle')}
         description={`${target?.title ?? ''} — ${t('admin.live.platform.terminateDescription')}`}
         confirmLabel={t('admin.live.platform.terminate')}
-        minLength={{
-          length: MIN_TERMINATE_REASON,
-          message: t('admin.live.platform.reasonTooShort', { min: MIN_TERMINATE_REASON }),
-        }}
+        minLength={MIN_TERMINATE_REASON}
         destructive
         pending={terminate.isPending}
         error={terminate.error}

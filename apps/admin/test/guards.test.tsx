@@ -99,6 +99,7 @@ describe('vendor roles', () => {
       'Orders',
       'Shipping',
       'Live',
+      'CRM',
       'Wallet',
       'Staff',
     ]);
@@ -108,7 +109,7 @@ describe('vendor roles', () => {
     signInAs(['CUSTOMER', 'VENDOR_STAFF']);
     renderAt('/vendor/products');
     expect(await screen.findByRole('heading', { name: 'Products' })).toBeTruthy();
-    expect(navLinks()).toEqual(['Dashboard', 'Products', 'Orders', 'Shipping', 'Live']);
+    expect(navLinks()).toEqual(['Dashboard', 'Products', 'Orders', 'Shipping', 'Live', 'CRM']);
   });
 
   it.each(['/vendor/wallet', '/vendor/staff'])(
@@ -149,6 +150,7 @@ describe('platform roles', () => {
       'Orders',
       'Refunds',
       'Live',
+      'CRM campaigns',
     ]);
   });
 
