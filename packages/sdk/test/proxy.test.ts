@@ -113,6 +113,8 @@ describe('proxyApiRequest', () => {
           'cf-connecting-ip': '6.6.6.6',
           'cf-ipcountry': 'XX',
           [API_PROXY_SECRET_HEADER]: 'guessed',
+          'x-ssr-client-key': 'guessed-ssr-key',
+          'x-ssr-client-ip': '6.6.6.6',
           'accept-encoding': 'zstd',
           connection: 'keep-alive, x-per-hop',
           'x-per-hop': '1',

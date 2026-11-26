@@ -151,6 +151,11 @@ describe('GET /live-sessions/:id/events (SSE)', () => {
     expect(await over.json()).toEqual({ errorCode: 'common.error.rate-limited', params: {} });
     // Rejected before the status lookup: even an unknown session gets 429, not 404.
     expect((await fetch(`${baseUrl}/live-sessions/${ulid()}/events`)).status).toBe(429);
+    // A forged X-Forwarded-For does not buy a fresh per-IP allowance (no proxy is trusted here).
+    const spoofed = await fetch(`${baseUrl}/live-sessions/${sessionId}/events`, {
+      headers: { 'x-forwarded-for': '203.0.113.7' },
+    });
+    expect(spoofed.status).toBe(429);
 
     open3[0]?.close();
     await eventually(() => sse.openStreamCount() === 2);

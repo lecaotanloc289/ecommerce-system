@@ -67,7 +67,8 @@ export function refundRequestedHandler(deps: RefundRequestedDeps) {
     if (
       !refund ||
       refund.subOrderId !== event.subOrderId ||
-      (refund.subOrder?.orderId ?? refund.orderId) !== event.orderId
+      (refund.subOrder?.orderId ?? refund.orderId) !== event.orderId ||
+      refund.payment.orderId !== event.orderId
     ) {
       throw new PermanentError(
         event.subOrderId === null

@@ -75,6 +75,23 @@ describe('parseEnv', () => {
     );
   });
 
+  it('API_PROXY_SECRET: no placeholder in production, never equal to SSR_CLIENT_KEY', () => {
+    const placeholder = 'change-me-api-proxy-secret-32-byte-random';
+    expect(() => testEnv({ API_PROXY_SECRET: placeholder })).not.toThrow();
+    expect(() =>
+      testEnv({
+        API_PROXY_SECRET: placeholder,
+        NODE_ENV: 'production',
+        OAUTH_CALLBACK_ORIGIN_WEB: 'https://shop.example.com',
+        OAUTH_CALLBACK_ORIGIN_ADMIN: 'https://admin.example.com',
+      }),
+    ).toThrow(/Placeholder API_PROXY_SECRET/);
+    const shared = 'shared-secret-0123456789abcdef-0123456';
+    expect(() => testEnv({ API_PROXY_SECRET: shared, SSR_CLIENT_KEY: shared })).toThrow(
+      /must differ/,
+    );
+  });
+
   it('rejects placeholder secrets in production only', () => {
     const placeholders = {
       JWT_ACCESS_SECRET: 'change-me-access-32-byte-random-base64',

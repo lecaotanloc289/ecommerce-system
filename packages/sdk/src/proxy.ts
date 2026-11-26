@@ -8,6 +8,13 @@
  */
 export const API_PROXY_SECRET_HEADER = 'x-api-proxy-secret';
 
+/**
+ * The trusted-SSR headers (decision H4): only the storefront's server runtime may send them, never a
+ * browser through this proxy. Same literals as `SSR_CLIENT_KEY_HEADER` / `SSR_CLIENT_IP_HEADER` in
+ * `server/src/common/rate-limit.ts` and `apps/client/src/lib/api/ssr-client.ts` — change all three together.
+ */
+const SSR_CLIENT_HEADERS = ['x-ssr-client-key', 'x-ssr-client-ip'];
+
 export interface ApiProxyOptions {
   /**
    * API origin, from the deployment's own server-side configuration — never from the request.
@@ -56,6 +63,7 @@ const DROPPED_REQUEST_HEADERS = new Set([
   'true-client-ip',
   'fly-client-ip',
   API_PROXY_SECRET_HEADER,
+  ...SSR_CLIENT_HEADERS,
 ]);
 
 /** Statuses whose response must not carry a body (`new Response` throws otherwise). */

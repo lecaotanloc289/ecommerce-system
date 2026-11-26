@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  Inject,
   Param,
   Post,
   Query,
@@ -17,6 +18,10 @@ import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { ALL_ROLES, Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
+import { trustedProxyHops } from '../../common/api-proxy';
+import { clientIp } from '../../common/rate-limit';
+import { ENV } from '../../config/config.module';
+import type { Env } from '../../config/env';
 import { LiveSessionIdPipe } from '../live-params.pipe';
 import { LiveChatService } from './live-chat.service';
 import {
@@ -34,11 +39,13 @@ export class LiveRealtimeController {
     private readonly sse: LiveSseService,
     private readonly chat: LiveChatService,
     private readonly reactions: LiveReactionsService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   /**
    * `text/event-stream`; 404 unless the session is SCHEDULED/LIVE; 429 over the per-IP / total
-   * stream caps. `request.ip` honours `trustProxy` (main.ts).
+   * stream caps, keyed on the same client IP as the rate limiter (`clientIp` + trusted hops) —
+   * never `request.ip`, which is the spoofable leftmost X-Forwarded-For entry under `trustProxy`.
    */
   @Get(':id/events')
   events(
@@ -46,7 +53,7 @@ export class LiveRealtimeController {
     @Req() request: FastifyRequest,
     @Res() reply: FastifyReply,
   ): Promise<void> {
-    return this.sse.stream(id, request.ip, reply);
+    return this.sse.stream(id, clientIp(request, trustedProxyHops(request, this.env)), reply);
   }
 
   @Get(':id/messages')

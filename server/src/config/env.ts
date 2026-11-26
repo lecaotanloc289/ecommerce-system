@@ -182,6 +182,19 @@ export const EnvSchema = z
     message: 'Placeholder SSR_CLIENT_KEY is not allowed in production',
     path: ['SSR_CLIENT_KEY'],
   })
+  .refine(
+    (env) => env.NODE_ENV !== 'production' || !env.API_PROXY_SECRET?.startsWith('change-me'),
+    {
+      message: 'Placeholder API_PROXY_SECRET is not allowed in production',
+      path: ['API_PROXY_SECRET'],
+    },
+  )
+  // Two secrets with different powers (an extra trusted hop vs naming any client IP): one leak
+  // must not hand over both.
+  .refine(
+    (env) => env.API_PROXY_SECRET === undefined || env.API_PROXY_SECRET !== env.SSR_CLIENT_KEY,
+    { message: 'API_PROXY_SECRET and SSR_CLIENT_KEY must differ', path: ['SSR_CLIENT_KEY'] },
+  )
   // The fake provider hands out a guessable stream key and non-streaming URLs: a missing
   // LIVE_STREAM_PROVIDER in production must fail boot, not silently "work".
   .refine((env) => env.NODE_ENV !== 'production' || env.LIVE_STREAM_PROVIDER !== 'fake', {
