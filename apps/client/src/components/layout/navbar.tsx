@@ -9,6 +9,7 @@ import { LocaleToggle } from './locale-toggle';
 import { ThemeToggle } from './theme-toggle';
 import { AppearancePanel } from './appearance-panel';
 import { UserMenu } from './user-menu';
+import { NotificationBell } from './notification-bell';
 import { useT, type MessageKey } from '../../i18n/use-locale';
 import { useCart } from '../../store/cart-store';
 import { cn } from '../../lib/utils';
@@ -145,6 +146,7 @@ export function Navbar() {
               <Search className="size-5" />
             </IconLink>
             <AppearancePanel />
+            <NotificationBell />
             <IconLink href="/cart" label={t('nav.cart')}>
               <span className="relative">
                 <ShoppingCart className="size-5" />

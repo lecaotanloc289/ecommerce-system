@@ -12,6 +12,8 @@ const NAV: readonly { href: string; label: MessageKey }[] = [
   { href: '/account/addresses', label: 'account.addresses' },
   // Built by T5.1.
   { href: '/account/orders', label: 'account.orders' },
+  { href: '/account/notifications', label: 'customerCrm.notifications.nav' },
+  { href: '/account/preferences', label: 'customerCrm.preferences.nav' },
   { href: '/sell', label: 'account.sell' },
 ];
 

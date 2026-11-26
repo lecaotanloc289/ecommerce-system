@@ -32,8 +32,12 @@ export function UserMenu() {
   );
 }
 
+/** Pages whose query carries a secret (the CRM unsubscribe token): never copied into `returnTo`. */
+const SECRET_QUERY_PATHS = new Set(['/unsubscribe']);
+
 function AccountSlotWithQuery() {
-  return <AccountSlot search={useSearchParams().toString()} />;
+  const search = useSearchParams().toString();
+  return <AccountSlot search={SECRET_QUERY_PATHS.has(usePathname()) ? '' : search} />;
 }
 
 function AccountSlot({ search }: { search: string }) {
