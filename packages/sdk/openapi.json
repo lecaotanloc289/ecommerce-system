@@ -2800,6 +2800,25 @@
         ],
         "type": "object"
       },
+      "LiveIngestCredentialsDto_Output": {
+        "additionalProperties": false,
+        "properties": {
+          "rtmpsUrl": {
+            "format": "starts_with",
+            "pattern": "^rtmps:\\/\\/.*",
+            "type": "string"
+          },
+          "streamKey": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "rtmpsUrl",
+          "streamKey"
+        ],
+        "type": "object"
+      },
       "MeResponseDto_Output": {
         "additionalProperties": false,
         "properties": {
@@ -8787,6 +8806,361 @@
         ],
         "type": "object"
       },
+      "VendorLiveSessionDto_Output": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "endNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endReason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "VENDOR",
+                  "DISCONNECT_TIMEOUT",
+                  "TERMINATED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type": "string"
+          },
+          "isEncoderConnected": {
+            "type": "boolean"
+          },
+          "isProvisioned": {
+            "type": "boolean"
+          },
+          "peakViewers": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "playback": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "hlsUrl": {
+                    "format": "uri",
+                    "type": "string"
+                  },
+                  "iframeUrl": {
+                    "format": "uri",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "hlsUrl",
+                  "iframeUrl"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "products": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "pinnedAt": {
+                  "anyOf": [
+                    {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "position": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "productId": {
+                  "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "productId",
+                "position",
+                "pinnedAt"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "scheduledAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "SCHEDULED",
+              "LIVE",
+              "ENDED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "vendorId": {
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "vendorId",
+          "title",
+          "status",
+          "scheduledAt",
+          "startedAt",
+          "endedAt",
+          "endReason",
+          "peakViewers",
+          "playback",
+          "products",
+          "isProvisioned",
+          "isEncoderConnected",
+          "endNote",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "VendorLiveSessionListDto_Output": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "createdAt": {
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+              "type": "string"
+            },
+            "endNote": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "endReason": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "VENDOR",
+                    "DISCONNECT_TIMEOUT",
+                    "TERMINATED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "endedAt": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "type": "string"
+            },
+            "isEncoderConnected": {
+              "type": "boolean"
+            },
+            "isProvisioned": {
+              "type": "boolean"
+            },
+            "peakViewers": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "playback": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "hlsUrl": {
+                      "format": "uri",
+                      "type": "string"
+                    },
+                    "iframeUrl": {
+                      "format": "uri",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "hlsUrl",
+                    "iframeUrl"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "products": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "pinnedAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "position": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "productId": {
+                    "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "productId",
+                  "position",
+                  "pinnedAt"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "scheduledAt": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "startedAt": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "status": {
+              "enum": [
+                "SCHEDULED",
+                "LIVE",
+                "ENDED",
+                "CANCELLED"
+              ],
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "vendorId": {
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "vendorId",
+            "title",
+            "status",
+            "scheduledAt",
+            "startedAt",
+            "endedAt",
+            "endReason",
+            "peakViewers",
+            "playback",
+            "products",
+            "isProvisioned",
+            "isEncoderConnected",
+            "endNote",
+            "createdAt"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
       "VendorPreferenceDto_Output": {
         "additionalProperties": false,
         "properties": {
@@ -12540,18 +12914,41 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorLiveSessionListDto_Output"
+                }
+              }
+            },
+            "description": "Live sessions"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Live sessions of every vendor (max 100, newest first)",
         "tags": [
-          "PlatformLiveSessions"
+          "platform-live"
         ]
       }
     },
     "/v1/platform/live-sessions/{id}/terminate": {
       "post": {
         "operationId": "PlatformLiveSessionsController_terminate",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "Live session id (ULID)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -12564,11 +12961,24 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorLiveSessionDto_Output"
+                }
+              }
+            },
+            "description": "The live session"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Terminate a live broadcast (LIVE → ENDED TERMINATED, reason → endNote)",
         "tags": [
-          "PlatformLiveSessions"
+          "platform-live"
         ]
       }
     },
@@ -15427,16 +15837,39 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorLiveSessionListDto_Output"
+                }
+              }
+            },
+            "description": "Live sessions"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Own live sessions (max 100, newest first)",
         "tags": [
-          "VendorLiveSessions"
+          "vendor-live"
         ]
       },
       "post": {
         "operationId": "VendorLiveSessionsController_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "Client-generated ULID; a retry with the same key replays the first response.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -15448,103 +15881,275 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorLiveSessionDto_Output"
+                }
+              }
+            },
+            "description": "Idempotent replay"
+          },
           "201": {
-            "description": ""
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorLiveSessionDto_Output"
+                }
+              }
+            },
+            "description": "Created"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create (schedule) a live session",
         "tags": [
-          "VendorLiveSessions"
+          "vendor-live"
         ]
       }
     },
     "/v1/vendor/live-sessions/{id}": {
       "get": {
         "operationId": "VendorLiveSessionsController_get",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "Live session id (ULID)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorLiveSessionDto_Output"
+                }
+              }
+            },
+            "description": "The live session"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One own live session",
         "tags": [
-          "VendorLiveSessions"
+          "vendor-live"
         ]
       }
     },
     "/v1/vendor/live-sessions/{id}/cancel": {
       "post": {
         "operationId": "VendorLiveSessionsController_cancel",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "Live session id (ULID)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorLiveSessionDto_Output"
+                }
+              }
+            },
+            "description": "The live session"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a scheduled session (SCHEDULED → CANCELLED)",
         "tags": [
-          "VendorLiveSessions"
+          "vendor-live"
         ]
       }
     },
     "/v1/vendor/live-sessions/{id}/end": {
       "post": {
         "operationId": "VendorLiveSessionsController_end",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "Live session id (ULID)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorLiveSessionDto_Output"
+                }
+              }
+            },
+            "description": "The live session"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "End the broadcast (LIVE → ENDED)",
         "tags": [
-          "VendorLiveSessions"
+          "vendor-live"
         ]
       }
     },
     "/v1/vendor/live-sessions/{id}/go-live": {
       "post": {
         "operationId": "VendorLiveSessionsController_goLive",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "Live session id (ULID)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorLiveSessionDto_Output"
+                }
+              }
+            },
+            "description": "The live session"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Go live (SCHEDULED → LIVE, encoder connected)",
         "tags": [
-          "VendorLiveSessions"
+          "vendor-live"
         ]
       }
     },
     "/v1/vendor/live-sessions/{id}/ingest-credentials": {
       "get": {
         "operationId": "VendorLiveSessionsController_ingestCredentials",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "Live session id (ULID)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveIngestCredentialsDto_Output"
+                }
+              }
+            },
+            "description": "Ingest credentials"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "RTMPS URL + stream key (never cache, never log)",
         "tags": [
-          "VendorLiveSessions"
+          "vendor-live"
         ]
       }
     },
     "/v1/vendor/live-sessions/{id}/messages/{messageId}/delete": {
       "post": {
         "operationId": "VendorLiveModerationController_deleteMessage",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "messageId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Live session id (ULID)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "204": {
-            "description": ""
+            "description": "Deleted (idempotent)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a chat message of an own session",
         "tags": [
-          "VendorLiveModeration"
+          "vendor-live"
         ]
       }
     },
     "/v1/vendor/live-sessions/{id}/mutes": {
       "post": {
         "operationId": "VendorLiveModerationController_mute",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "Live session id (ULID)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -15557,32 +16162,72 @@
         },
         "responses": {
           "204": {
-            "description": ""
+            "description": "Muted"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mute a viewer in the chat of an own session",
         "tags": [
-          "VendorLiveModeration"
+          "vendor-live"
         ]
       }
     },
     "/v1/vendor/live-sessions/{id}/mutes/{userId}/unmute": {
       "post": {
         "operationId": "VendorLiveModerationController_unmute",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Live session id (ULID)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "204": {
-            "description": ""
+            "description": "Unmuted"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Unmute a viewer",
         "tags": [
-          "VendorLiveModeration"
+          "vendor-live"
         ]
       }
     },
     "/v1/vendor/live-sessions/{id}/products": {
       "put": {
         "operationId": "VendorLiveSessionsController_replaceProducts",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "Live session id (ULID)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -15595,39 +16240,114 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorLiveSessionDto_Output"
+                }
+              }
+            },
+            "description": "The live session"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace the line-up (array order = position)",
         "tags": [
-          "VendorLiveSessions"
+          "vendor-live"
         ]
       }
     },
     "/v1/vendor/live-sessions/{id}/products/{productId}/pin": {
       "post": {
         "operationId": "VendorLiveSessionsController_pin",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Live session id (ULID)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorLiveSessionDto_Output"
+                }
+              }
+            },
+            "description": "The live session"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Pin a line-up product",
         "tags": [
-          "VendorLiveSessions"
+          "vendor-live"
         ]
       }
     },
     "/v1/vendor/live-sessions/{id}/products/{productId}/unpin": {
       "post": {
         "operationId": "VendorLiveSessionsController_unpin",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Live session id (ULID)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorLiveSessionDto_Output"
+                }
+              }
+            },
+            "description": "The live session"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Unpin a line-up product",
         "tags": [
-          "VendorLiveSessions"
+          "vendor-live"
         ]
       }
     },

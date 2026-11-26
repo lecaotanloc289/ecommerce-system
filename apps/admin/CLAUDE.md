@@ -53,15 +53,15 @@ wrangler.jsonc             Pages project config: `dist` output + `API_ORIGIN` pe
 
 ## Routes
 
-| Path                       | Access                             | Notes                                                                                         |
-| -------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------- |
-| `/login`                   | public (authenticated → `/`)       | Google / Facebook buttons → `${API}/v1/auth/<provider>?app=admin`                             |
-| `/auth/callback`           | public                             | OAuth landing; shows `?error=<errorCode>` translated                                          |
-| `/invite?token=`           | public                             | Staff invitation: signed out → `/login` (deep link kept); signed in → Accept → `/vendor`      |
-| `/`                        | signed in                          | 0 portals → "no access" + sign out; 1 → redirect; 2 → workspace chooser                       |
-| `/vendor`, `/vendor/*`     | `VENDOR_OWNER`, `VENDOR_STAFF`     | dashboard, products (+`new`, `:id`), orders (+`:id`), shipping; wallet + staff **owner only** |
-| `/platform`, `/platform/*` | `PLATFORM_STAFF`, `PLATFORM_ADMIN` | applications, vendors, products, orders, refunds; settings + users **admin only**             |
-| `*`                        | —                                  | 404 (inside the portal layout under `/vendor/*`, `/platform/*`)                               |
+| Path                       | Access                             | Notes                                                                                                        |
+| -------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `/login`                   | public (authenticated → `/`)       | Google / Facebook buttons → `${API}/v1/auth/<provider>?app=admin`                                            |
+| `/auth/callback`           | public                             | OAuth landing; shows `?error=<errorCode>` translated                                                         |
+| `/invite?token=`           | public                             | Staff invitation: signed out → `/login` (deep link kept); signed in → Accept → `/vendor`                     |
+| `/`                        | signed in                          | 0 portals → "no access" + sign out; 1 → redirect; 2 → workspace chooser                                      |
+| `/vendor`, `/vendor/*`     | `VENDOR_OWNER`, `VENDOR_STAFF`     | dashboard, products (+`new`, `:id`), orders (+`:id`), shipping, live (+`:id`); wallet + staff **owner only** |
+| `/platform`, `/platform/*` | `PLATFORM_STAFF`, `PLATFORM_ADMIN` | applications, vendors, products, orders, refunds, live; settings, users + seasonal events **admin only**     |
+| `*`                        | —                                  | 404 (inside the portal layout under `/vendor/*`, `/platform/*`)                                              |
 
 A user without the portal role is redirected to `/` (which re-routes them); a user lacking a page's
 narrower role is redirected to the portal dashboard, and the sidebar hides that link. Guards are UX
@@ -228,7 +228,7 @@ categories; "Edit" opens a dialog — switch + category checkboxes from `GET /v1
 products. Like settings and users it is hidden from staff (sidebar + route guard).
 
 Reusable widgets in `src/components/`: `status-badge` (enum → translated coloured badge), `money-text`
-(core `Money` via `formatMoney`), `confirm-reason-dialog` (required trimmed 1..500 reason: suspend, block,
+(core `Money` via `formatMoney`), `confirm-reason-dialog` (required trimmed 1..500 reason, optional `minLength`: suspend, block, terminate,
 reject, refund), `cursor-table`, `filter-bar` (`FilterSelect`, `SearchForm`, `FilterBar`).
 `errorMessage` (lib/api-error.ts) also turns `refund.error.not-refundable` `params.reason` (incl. the retry's
 `refund-not-failed` and the duplicate-payment reasons `payment-not-confirmed` / `duplicate-refund-exists` /
@@ -248,6 +248,41 @@ Tests: `test/platform-lib.test.ts` (bps, slug, settings validation, reason mappi
 global `fetch` faked), `test/platform-seasonal-events.test.tsx` (staff gating, list, edit dialog → PUT body +
 Idempotency-Key, category cap, server error). Signed-in flows need the OAuth round-trip, so they are covered by these tests, not
 exercised in a real browser.
+
+## Live shopping (T9.2, plan 2026-11-26)
+
+Server contract: `server/CLAUDE.md` "Live sessions" + "Live realtime". Text under `admin.live.*`; sidebar
+entry "Live" in both portals (`router/portals.tsx`), owners **and** staff / platform staff **and** admins.
+
+| Path (file)                                          | API                                                                                                                                                                                                                                                         | Notes                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/vendor/live` (`pages/vendor/live-page`)            | `GET /v1/vendor/live-sessions[?status]`, `POST /v1/vendor/live-sessions` (`params.header` Idempotency-Key), `GET /v1/vendor/products?limit=100`                                                                                                             | Plain list (API max 100, no cursor) + status filter. "New live session": title (core `LiveSessionTitleSchema`), optional `datetime-local` start (browser time → ISO, empty = `null`), line-up picker (`live-products.tsx`: ACTIVE products ticked in display order, ≤ 50) → studio                                                                                                          |
+| `/vendor/live/:id` (`pages/vendor/live-studio-page`) | `GET …/:id`, `POST …/go-live\|end\|cancel`, `PUT …/products`, `POST …/products/:productId/pin\|unpin`, `GET …/ingest-credentials`, `GET /v1/live-sessions/:id/messages`, `POST …/messages/:messageId/delete`, `POST …/mutes`, `POST …/mutes/:userId/unmute` | Status, encoder state, viewers; **Go live** only when provisioned + encoder connected (else disabled with the hint); End / Cancel behind a confirm dialog; a 409 refetches the session. Polls every 3 s while SCHEDULED until provisioned and the encoder is connected (those SSE events are best-effort). Line-up edit + pin (one pinned product, server rule) only while SCHEDULED / LIVE |
+| `/platform/live` (`pages/platform/live-page`)        | `GET /v1/platform/live-sessions[?status]`, `POST /v1/platform/live-sessions/:id/terminate {reason}`                                                                                                                                                         | All vendors (max 100); shop shown as vendor id (the payload has no shop name). Terminate on LIVE rows: `ConfirmReasonDialog` with `minLength` 3 (core `TerminateLiveSessionSchema`); the reason becomes the session's `endNote`, shown to the shop                                                                                                                                          |
+
+- **Stream key (`live-ingest.tsx`):** fetched only when the vendor clicks "Get stream credentials" (API answers `no-store`).
+  The query (`['vendor', 'live-ingest', id]`, outside the `['vendor', 'live']` prefix so studio refreshes don't re-fetch it)
+  has `gcTime: 0` and no refetch, and lives in a child that unmounts on "Hide credentials" — the key leaves the cache
+  then. Masked until "Show stream key"; copy buttons use `navigator.clipboard`. Never logged.
+- **Realtime (`live-events.ts`):** while SCHEDULED / LIVE the studio opens `EventSource(${env.apiUrl}/v1/live-sessions/:id/events)`
+  (same-origin `/v1` in deployed builds, through the Pages Function). Frames are validated with core `LiveEventSchema`;
+  `chat.message` / `chat.deleted` update the chat query (`appendChatMessage` dedupes + keeps 100), `viewers.updated` the
+  viewer count, everything else refetches the session (events carry no revision). Every (re)connect refetches over
+  REST (no `Last-Event-ID` replay), and a history refetch keeps messages pushed meanwhile (`mergeChatHistory`). A non-200
+  answer (429 over the stream caps, 5xx, 404 once over) closes an `EventSource` for good: the hook then shows
+  "reconnecting", refetches the session (an ended one disables the hook) and re-opens the stream with backoff
+  (`RECONNECT_DELAYS_MS`, 2 s → 30 s). jsdom has no `EventSource`: the hook is a no-op there; tests stub it.
+  Known gap: the public stream registers every connection as a viewer, so each open studio tab counts in
+  the viewer count and `peakViewers` (no vendor-only stream exists yet).
+- **Chat moderation (`live-chat.tsx`):** delete / mute / unmute are 204 routes (`expectNoContent`). The API has no
+  "list mutes" endpoint, so the "Muted" badge / Unmute button reflect mutes made during this page visit only.
+  Messages render as plain text.
+- **Idempotency:** only `POST /vendor/live-sessions` declares the header (`params.header`); the other live
+  mutations are idempotent state transitions on the server, and get the `useApiMutation` key through `headers` anyway.
+- Tests: `test/vendor/live.test.tsx` (helpers, list, create body + key + redirect, go-live gating, end / cancel,
+  stream key on demand / masked / dropped from the cache, pin + line-up PUT, chat moderation, SSE events with a fake
+  `EventSource`), `test/platform-live.test.tsx` (list + filter, terminate reason ≥ 3 + body + key, server refusal,
+  vendor users kept out).
 
 ## Adding a portal page (T5.3 / T5.4)
 

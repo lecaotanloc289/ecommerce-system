@@ -93,14 +93,22 @@ describe('vendor roles', () => {
     signInAs(['CUSTOMER', 'VENDOR_OWNER']);
     renderAt('/vendor/wallet');
     expect(await screen.findByRole('heading', { name: 'Wallet' })).toBeTruthy();
-    expect(navLinks()).toEqual(['Dashboard', 'Products', 'Orders', 'Shipping', 'Wallet', 'Staff']);
+    expect(navLinks()).toEqual([
+      'Dashboard',
+      'Products',
+      'Orders',
+      'Shipping',
+      'Live',
+      'Wallet',
+      'Staff',
+    ]);
   });
 
   it('VENDOR_STAFF does not see owner-only items', async () => {
     signInAs(['CUSTOMER', 'VENDOR_STAFF']);
     renderAt('/vendor/products');
     expect(await screen.findByRole('heading', { name: 'Products' })).toBeTruthy();
-    expect(navLinks()).toEqual(['Dashboard', 'Products', 'Orders', 'Shipping']);
+    expect(navLinks()).toEqual(['Dashboard', 'Products', 'Orders', 'Shipping', 'Live']);
   });
 
   it.each(['/vendor/wallet', '/vendor/staff'])(
@@ -140,6 +148,7 @@ describe('platform roles', () => {
       'Products',
       'Orders',
       'Refunds',
+      'Live',
     ]);
   });
 
