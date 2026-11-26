@@ -45,6 +45,9 @@ function fakeProvider(
     refund() {
       return Promise.reject(new Error('not used by this handler'));
     },
+    lookupRefund() {
+      return Promise.reject(new Error('not used by this handler'));
+    },
   };
 }
 

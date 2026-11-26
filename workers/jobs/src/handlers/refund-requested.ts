@@ -29,7 +29,8 @@ export interface RefundRequestedDeps {
  *   the customer is still owed the money. Recovery is `POST /v1/platform/refunds/:id/retry` (API,
  *   PLATFORM_ADMIN): a NEW PENDING Refund row + `refund.requested`, which lands here again.
  * - PENDING (async at the provider) → stays PENDING, `providerRefundId` stored, warn log.
- *   Reconciliation is manual for now (VNPay `querydr` / Stripe `refund.updated` not wired).
+ *   Settled later by the `reconcile-pending-refunds` job (`lookupRefund`) or, for Stripe, the
+ *   API's refund webhook — whichever sees the outcome first.
  * - `payment.error.provider-unavailable` / unknown errors → retry with backoff; validation-type
  *   errors, a payment without `providerTxnId`, or an unconfigured provider → dead-letter.
  */
@@ -80,7 +81,7 @@ export function refundRequestedHandler(deps: RefundRequestedDeps) {
       return;
     }
     if (refund.providerRefundId !== null) {
-      log.info('refund already in flight at the provider; reconcile manually');
+      log.info('refund already in flight at the provider; left to reconcile-pending-refunds');
       return;
     }
 
@@ -120,10 +121,10 @@ export function refundRequestedHandler(deps: RefundRequestedDeps) {
       if (result.providerRefundId === null) {
         // No provider reference: typically VNPay answering a duplicate request id (code 94) —
         // e.g. a redelivery after the first call's commit was lost. The money may already be
-        // back with the customer; only a human can tell (VNPay portal / querydr).
+        // back with the customer; the reconcile job asks the provider (VNPay querydr).
         log.error(
           { provider: payment.provider, failureCode: result.failureCode },
-          'refund PENDING without a provider reference (possible duplicate request); reconcile manually',
+          'refund PENDING without a provider reference (possible duplicate request); left to reconcile-pending-refunds',
         );
         return;
       }
@@ -133,7 +134,7 @@ export function refundRequestedHandler(deps: RefundRequestedDeps) {
       });
       log.warn(
         { provider: payment.provider },
-        'refund accepted but still pending at the provider; reconcile manually',
+        'refund accepted but still pending at the provider; left to reconcile-pending-refunds',
       );
       return;
     }
@@ -172,7 +173,7 @@ export function refundRequestedHandler(deps: RefundRequestedDeps) {
  * (admin refund) or CANCELLED (late-payment refund), and Σ SUCCEEDED refunds of this payment ≥
  * its amount. Otherwise it stays CONFIRMED (the admin refund endpoint requires a CONFIRMED one).
  */
-async function markPaymentRefundedIfComplete(
+export async function markPaymentRefundedIfComplete(
   tx: Tx,
   payment: { id: string; amount: bigint },
   orderId: string,

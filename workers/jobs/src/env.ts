@@ -60,6 +60,9 @@ const EnvSchema = z.object({
   JOB_EXPIRE_UNPAID_ORDERS_EVERY_MS: z.coerce.number().int().min(1000).default(60_000),
   JOB_AUTO_COMPLETE_SUB_ORDERS_EVERY_MS: z.coerce.number().int().min(1000).default(3_600_000),
   JOB_RELEASE_PAYOUTS_EVERY_MS: z.coerce.number().int().min(1000).default(3_600_000),
+  JOB_RECONCILE_PENDING_REFUNDS_EVERY_MS: z.coerce.number().int().min(1000).default(600_000),
+  /** A Refund is looked up at its provider once it has been PENDING this many minutes (0 = at once). */
+  REFUND_RECONCILE_AFTER_MINUTES: z.coerce.number().int().min(0).default(15),
   JOB_OUTBOX_RETENTION_EVERY_MS: z.coerce.number().int().min(1000).default(86_400_000),
   JOB_CRM_START_CAMPAIGNS_EVERY_MS: z.coerce.number().int().min(1000).default(60_000),
   JOB_CRM_DISPATCH_MESSAGES_EVERY_MS: z.coerce.number().int().min(1000).default(60_000),

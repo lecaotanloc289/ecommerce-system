@@ -13,6 +13,12 @@ export type Providers = Partial<Record<PaymentProviderId, PaymentProvider>>;
  */
 const STRIPE_TIMEOUT_MS = 15_000;
 const STRIPE_NETWORK_RETRIES = 1;
+/**
+ * VNPay's merchant API (refund, querydr) gets the same cap: `reconcile-pending-refunds` calls it
+ * outside any transaction, where nothing else would end a hung request — and scheduled jobs run
+ * one at a time. An aborted request surfaces as `payment.error.provider-unavailable`.
+ */
+const VNPAY_TIMEOUT_MS = 15_000;
 
 /** Builds each provider whose credentials are present in the environment. */
 export function createProviders(env: Env): Providers {
@@ -24,6 +30,8 @@ export function createProviders(env: Env): Providers {
       hashSecret: env.VNPAY_HASH_SECRET,
       payUrl: env.VNPAY_PAY_URL,
       apiUrl: env.VNPAY_API_URL,
+      fetch: (input, init) =>
+        fetch(input, { ...init, signal: AbortSignal.timeout(VNPAY_TIMEOUT_MS) }),
     });
   }
   if (env.STRIPE_SECRET_KEY) {

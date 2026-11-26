@@ -48,6 +48,7 @@ async function main(): Promise<void> {
     {
       batchSize: env.JOB_BATCH_SIZE,
       outboxRetentionDays: env.OUTBOX_RETENTION_DAYS,
+      refunds: { providers, afterMinutes: env.REFUND_RECONCILE_AFTER_MINUTES },
       crm: {
         mailer,
         webOrigin: env.WEB_ORIGIN,
@@ -72,6 +73,10 @@ async function main(): Promise<void> {
       'release-payouts': {
         everyMs: env.JOB_RELEASE_PAYOUTS_EVERY_MS,
         run: jobs['release-payouts'],
+      },
+      'reconcile-pending-refunds': {
+        everyMs: env.JOB_RECONCILE_PENDING_REFUNDS_EVERY_MS,
+        run: jobs['reconcile-pending-refunds'],
       },
       'outbox-retention': {
         everyMs: env.JOB_OUTBOX_RETENTION_EVERY_MS,
