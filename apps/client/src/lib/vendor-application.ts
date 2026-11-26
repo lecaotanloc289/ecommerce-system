@@ -34,6 +34,8 @@ export function canApply(view: ApplicationView): boolean {
 }
 
 export const APPLICATION_TEXT_FIELDS = [
+  'displayName',
+  'slug',
   'taxId',
   'nationalIdNumber',
   'bankName',
@@ -48,6 +50,9 @@ export const APPLICATION_FIELDS = [
 export type ApplicationField = (typeof APPLICATION_FIELDS)[number];
 
 export interface ApplicationFormValues {
+  /** Proposed shop name and URL slug; the platform may change both when approving. */
+  displayName: string;
+  slug: string;
   taxId: string;
   nationalIdNumber: string;
   bankName: string;
@@ -59,6 +64,8 @@ export interface ApplicationFormValues {
 }
 
 export const EMPTY_APPLICATION_FORM: ApplicationFormValues = {
+  displayName: '',
+  slug: '',
   taxId: '',
   nationalIdNumber: '',
   bankName: '',
@@ -68,6 +75,31 @@ export const EMPTY_APPLICATION_FORM: ApplicationFormValues = {
   nationalIdKey: '',
 };
 
+/** Slug suggested from a shop name: Vietnamese diacritics stripped, lowercase, hyphen-separated (≤ 160). */
+export function suggestShopSlug(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 160)
+    .replace(/-+$/, '');
+}
+
+/**
+ * Apply a shop-name edit. The slug follows the name while it is empty or still the suggestion for
+ * the previous name; once the applicant types their own slug it is left alone.
+ */
+export function withShopName(
+  values: ApplicationFormValues,
+  displayName: string,
+): ApplicationFormValues {
+  const follows = values.slug === '' || values.slug === suggestShopSlug(values.displayName);
+  return { ...values, displayName, ...(follows ? { slug: suggestShopSlug(displayName) } : {}) };
+}
+
 export type ApplicationValidation =
   | { ok: true; value: VendorApplicationCreate }
   | { ok: false; errors: FieldErrors<ApplicationField> };
@@ -75,8 +107,12 @@ export type ApplicationValidation =
 /** Validate with the core schema; the two document keys must be present and different. */
 export function validateApplication(values: ApplicationFormValues): ApplicationValidation {
   const parsed = VendorApplicationCreateSchema.safeParse(values);
-  if (!parsed.success)
-    return { ok: false, errors: fieldErrorsOf(parsed.error, APPLICATION_FIELDS) };
+  if (!parsed.success) {
+    const errors = fieldErrorsOf(parsed.error, APPLICATION_FIELDS);
+    // An empty slug fails the slug pattern before the length check: report it as missing.
+    if (errors.slug !== undefined && values.slug === '') errors.slug = 'form.required';
+    return { ok: false, errors };
+  }
   if (parsed.data.businessLicenseKey === parsed.data.nationalIdKey) {
     return { ok: false, errors: { nationalIdKey: 'form.invalid' } };
   }

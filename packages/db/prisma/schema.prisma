@@ -325,6 +325,10 @@ model VendorApplication {
   bankName           String            @map("bank_name")
   bankAccountNumber  String            @map("bank_account_number")
   accountHolder      String            @map("account_holder")
+  /// Shop name + URL slug the applicant proposes; NULL on applications older than these columns.
+  /// The reviewer may change both: the Vendor is created from the approve request, not from here.
+  displayName        String?           @map("display_name")
+  slug               String?
   bankVerified       Boolean           @default(false) @map("bank_verified")
   reviewedById       String?           @map("reviewed_by_id")
   reviewedAt         DateTime?         @map("reviewed_at")

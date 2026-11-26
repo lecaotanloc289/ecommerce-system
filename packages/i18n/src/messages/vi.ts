@@ -792,6 +792,10 @@ export const vi: Messages = {
     signInBody: 'Đăng nhập bằng Google hoặc Facebook, sau đó quay lại để gửi đơn đăng ký.',
     formTitle: 'Đơn đăng ký bán hàng',
     kycNote: 'Giấy tờ của bạn được lưu riêng tư và chỉ đội ngũ của chúng tôi xem xét.',
+    shopName: 'Tên cửa hàng',
+    shopSlug: 'Đường dẫn cửa hàng (slug)',
+    shopSlugHint:
+      'Chữ thường không dấu, số và dấu gạch ngang đơn, ví dụ my-shop. Chúng tôi có thể điều chỉnh tên hoặc đường dẫn khi duyệt.',
     businessLicense: 'Giấy phép kinh doanh',
     nationalIdFile: 'CCCD / CMND (mặt trước)',
     chooseFile: 'Chọn tệp',
