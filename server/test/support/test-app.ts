@@ -152,7 +152,13 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       });
     },
     reset: () => resetState(db, redis),
-    close: () => app.close(),
+    // Drop every socket first: a client can hold a connection it never sent a request on (the
+    // `fetch` pool does after an aborted stream). Node 24 does not count that as idle, so
+    // `server.close()` — and `app.close()` with it — would wait for it until the hook times out.
+    close: async () => {
+      app.getHttpServer().closeAllConnections();
+      await app.close();
+    },
   };
   await testApp.reset();
   return testApp;
