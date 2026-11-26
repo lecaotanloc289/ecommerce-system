@@ -183,7 +183,7 @@ describe('guest cart', () => {
       product({ currency: 'USD', variants: [{ id: 21, price: 1999, stock: 4 }] }),
     );
     const lines = cartViews(addItem(EMPTY_CART, usd, 2));
-    const totals = computeTotals(lines, [{ amount: 60_000, currency: 'VND' }], 'VND');
+    const totals = computeTotals(lines, [{ amount: 60_000, currency: 'VND' }]);
     expect(totals).toMatchObject({
       subtotal: { amount: 3998, currency: 'USD' },
       shipping: { amount: 0, currency: 'USD' },
@@ -202,7 +202,6 @@ describe('guest cart', () => {
         { amount: 30_000, currency: 'VND' },
         { amount: 20_000, currency: 'VND' },
       ],
-      'VND',
     );
     expect(totals).toMatchObject({
       itemCount: 2,
@@ -218,7 +217,14 @@ describe('guest cart', () => {
       snapshot(product({ variants: [{ id: 11, price: 199_000, stock: 9 }] })),
       3,
     );
-    const totals = computeTotals(cartViews(cart), [], 'VND');
+    const totals = computeTotals(cartViews(cart), []);
     expect(totals).toMatchObject({ itemCount: 3, subtotal: { amount: 597_000, currency: 'VND' } });
+  });
+
+  it('has no totals while nothing is payable (no currency to total in)', () => {
+    expect(computeTotals([], [{ amount: 30_000, currency: 'VND' }])).toBeNull();
+    const [line] = cartViews(addItem(EMPTY_CART, snapshot(product()), 1));
+    if (!line) throw new Error('no line');
+    expect(computeTotals([{ ...line, unavailable: true }], [])).toBeNull();
   });
 });

@@ -43,7 +43,7 @@ export default function CartPage() {
             {t('cart.title')}
           </h1>
           <p className="mt-1 text-body-m text-text-muted">
-            {totals.itemCount} {t('summary.items')}
+            {totals?.itemCount ?? 0} {t('summary.items')}
           </p>
         </div>
         <ButtonLink href="/search" variant="outline" size="md">
@@ -151,33 +151,35 @@ export default function CartPage() {
           ))}
         </Card>
 
-        {/* Right: summary */}
-        <div className="flex flex-col gap-5 lg:sticky lg:top-24 lg:self-start">
-          <OrderSummary
-            lines={payable}
-            totals={totals}
-            estimate
-            footer={
-              lines.length === 0 ? null : !canCheckout ? (
-                <Button size="lg" fullWidth disabled>
-                  {t('cart.checkout')}
-                </Button>
-              ) : status === 'authenticated' ? (
-                <ButtonLink href="/checkout/info" size="lg" fullWidth>
-                  {t('cart.checkout')}
-                </ButtonLink>
-              ) : (
-                <ButtonLink
-                  href={`/sign-in?${new URLSearchParams({ returnTo: '/checkout/info' }).toString()}`}
-                  size="lg"
-                  fullWidth
-                >
-                  {t('cart.signInToCheckout')}
-                </ButtonLink>
-              )
-            }
-          />
-        </div>
+        {/* Right: summary (an empty cart has no currency, so nothing to total) */}
+        {lines.length === 0 ? null : (
+          <div className="flex flex-col gap-5 lg:sticky lg:top-24 lg:self-start">
+            <OrderSummary
+              lines={payable}
+              totals={totals}
+              estimate
+              footer={
+                !canCheckout ? (
+                  <Button size="lg" fullWidth disabled>
+                    {t('cart.checkout')}
+                  </Button>
+                ) : status === 'authenticated' ? (
+                  <ButtonLink href="/checkout/info" size="lg" fullWidth>
+                    {t('cart.checkout')}
+                  </ButtonLink>
+                ) : (
+                  <ButtonLink
+                    href={`/sign-in?${new URLSearchParams({ returnTo: '/checkout/info' }).toString()}`}
+                    size="lg"
+                    fullWidth
+                  >
+                    {t('cart.signInToCheckout')}
+                  </ButtonLink>
+                )
+              }
+            />
+          </div>
+        )}
       </div>
     </Container>
   );

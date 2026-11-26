@@ -7,7 +7,7 @@ import {
   type ProductVariant,
 } from '@repo/core';
 import { multiply, sum, zero } from '@repo/core/money';
-import type { Currency, Money } from '../types';
+import type { Money } from '../types';
 
 /** Upper bound for a single line's quantity (core's payload bound; stock usually caps first). */
 export const MAX_LINE_QTY = MAX_CART_LINE_QUANTITY;
@@ -123,15 +123,16 @@ export function payableLines(lines: readonly CartLineView[]): CartLineView[] {
 /**
  * Client-side ESTIMATE of cart/checkout totals (the server prices the real order at checkout:
  * coupons, fees, rounding). Only payable lines in the cart's first currency are summed; shipping
- * fees in another currency are ignored. All math goes through @repo/core Money.
+ * fees in another currency are ignored. All math goes through @repo/core Money. Null when no
+ * line is payable: an empty cart has no currency, so there is no amount to show.
  */
 export function computeTotals(
   lines: readonly CartLineView[],
   shippingFees: readonly Money[],
-  fallbackCurrency: Currency,
-): OrderTotals {
+): OrderTotals | null {
   const payable = payableLines(lines);
-  const currency = payable[0]?.unitPrice.currency ?? fallbackCurrency;
+  const currency = payable[0]?.unitPrice.currency;
+  if (!currency) return null;
   const sameCurrency = payable.filter((l) => l.unitPrice.currency === currency);
   const subtotal = sum(sameCurrency.map(lineTotal), currency);
   const shipping = sum(
