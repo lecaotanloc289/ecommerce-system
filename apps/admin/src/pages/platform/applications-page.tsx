@@ -172,6 +172,15 @@ export function ApplicationDialog({ id, onClose }: { id: string; onClose: () => 
           <>
             <StatusBadge status={app.status} />
             <dl className="grid gap-3 sm:grid-cols-2">
+              {app.displayName !== null ? (
+                <Field
+                  label={t('admin.platform.applications.displayName')}
+                  value={app.displayName}
+                />
+              ) : null}
+              {app.slug !== null ? (
+                <Field label={t('admin.platform.applications.slug')} value={app.slug} />
+              ) : null}
               <Field label={t('admin.platform.applications.taxId')} value={app.taxId} />
               <Field
                 label={t('admin.platform.applications.nationalId')}
@@ -234,6 +243,8 @@ export function ApplicationDialog({ id, onClose }: { id: string; onClose: () => 
             open={action === 'approve'}
             applicationId={id}
             applicantName={app.applicantName}
+            proposedName={app.displayName}
+            proposedSlug={app.slug}
             onOpenChange={(open) => !open && setAction(null)}
             onDone={() => {
               setAction(null);
@@ -283,12 +294,17 @@ export function ApproveDialog({
   open,
   applicationId,
   applicantName,
+  proposedName,
+  proposedSlug,
   onOpenChange,
   onDone,
 }: {
   open: boolean;
   applicationId: string;
   applicantName: string;
+  /** Shop name / slug the applicant asked for; `null` on applications submitted without them. */
+  proposedName: string | null;
+  proposedSlug: string | null;
   onOpenChange: (open: boolean) => void;
   onDone: () => void;
 }) {
@@ -299,6 +315,8 @@ export function ApproveDialog({
           <ApproveForm
             applicationId={applicationId}
             applicantName={applicantName}
+            proposedName={proposedName}
+            proposedSlug={proposedSlug}
             onCancel={() => onOpenChange(false)}
             onDone={onDone}
           />
@@ -308,22 +326,32 @@ export function ApproveDialog({
   );
 }
 
+/**
+ * Starts from the applicant's proposal (older applications have none: the applicant's name and a
+ * slug suggested from it). The reviewer may change both; what is submitted here is what the shop gets.
+ */
 function ApproveForm({
   applicationId,
   applicantName,
+  proposedName,
+  proposedSlug,
   onCancel,
   onDone,
 }: {
   applicationId: string;
   applicantName: string;
+  proposedName: string | null;
+  proposedSlug: string | null;
   onCancel: () => void;
   onDone: () => void;
 }) {
   const { t } = useLocale();
   const queryClient = useQueryClient();
-  const [displayName, setDisplayName] = useState(applicantName);
-  const [slug, setSlug] = useState(suggestSlug(applicantName));
-  const [slugEdited, setSlugEdited] = useState(false);
+  const initialName = proposedName ?? applicantName;
+  const [displayName, setDisplayName] = useState(initialName);
+  const [slug, setSlug] = useState(proposedSlug ?? suggestSlug(initialName));
+  // A slug the applicant chose is kept when the reviewer only fixes the name.
+  const [slugEdited, setSlugEdited] = useState(proposedSlug !== null);
   const [touched, setTouched] = useState(false);
 
   const trimmedName = displayName.trim();

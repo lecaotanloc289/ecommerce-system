@@ -4,8 +4,9 @@ import { one } from '../support/db';
 import { signIn } from '../support/sessions';
 
 // Flow e — the platform admin approves a pending vendor application (seeded by
-// scripts/seed-extra.ts, as if the applicant had submitted /sell with uploaded KYC documents).
-// The shop is created ACTIVE with a zero wallet and the applicant becomes its owner.
+// scripts/seed-extra.ts, as if the applicant had submitted /sell with uploaded KYC documents and
+// the shop name + slug they want). The approval form starts from that proposal; the shop is
+// created ACTIVE with a zero wallet and the applicant becomes its owner.
 
 test('admin approves a vendor application', async ({ context, page }) => {
   await context.addInitScript(() => localStorage.setItem('admin.locale', 'en'));
@@ -21,8 +22,9 @@ test('admin approves a vendor application', async ({ context, page }) => {
   await detail.getByRole('button', { name: 'Approve' }).click();
 
   const approve = page.getByRole('dialog', { name: 'Approve application' });
-  await approve.getByLabel('Shop name').fill('Applicant Shop');
-  await approve.getByLabel('Shop URL slug').fill('applicant-shop');
+  // Prefilled from the application: the reviewer confirms the applicant's proposal as is.
+  await expect(approve.getByLabel('Shop name')).toHaveValue('Applicant Shop');
+  await expect(approve.getByLabel('Shop URL slug')).toHaveValue('applicant-shop');
   await approve.getByRole('button', { name: 'Approve' }).click();
 
   await expect(approve).toBeHidden();
@@ -36,12 +38,17 @@ test('admin approves a vendor application', async ({ context, page }) => {
     })
     .toBe('APPROVED');
 
-  const vendor = await one<{ status: string; balance: string; owner: string }>(
-    `SELECT v.status, w.balance_amount::text AS balance, u.email AS owner
+  const vendor = await one<{ status: string; name: string; balance: string; owner: string }>(
+    `SELECT v.status, v.display_name AS name, w.balance_amount::text AS balance, u.email AS owner
        FROM vendors v JOIN wallets w ON w.vendor_id = v.id JOIN users u ON u.id = v.owner_id
       WHERE v.slug = 'applicant-shop'`,
   );
-  expect(vendor).toEqual({ status: 'ACTIVE', balance: '0', owner: ACCOUNTS.applicant });
+  expect(vendor).toEqual({
+    status: 'ACTIVE',
+    name: 'Applicant Shop',
+    balance: '0',
+    owner: ACCOUNTS.applicant,
+  });
 
   const role = await one<{ role: string }>(
     `SELECT r.role FROM user_roles r JOIN users u ON u.id = r.user_id

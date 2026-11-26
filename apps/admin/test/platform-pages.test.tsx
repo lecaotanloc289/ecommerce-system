@@ -85,6 +85,9 @@ const APPLICATION = {
   applicantId: 'U1',
   applicantName: 'Nguyễn Văn An',
   status: 'PENDING',
+  // No proposed shop name / slug: an application from before those fields existed.
+  displayName: null,
+  slug: null,
   taxId: '0312345678',
   nationalIdNumber: '079012345678',
   bankName: 'Vietcombank',
@@ -136,6 +139,40 @@ describe('applications: detail, approve, reject', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Approve' }));
     expect(await screen.findByText(/Please enter the shop name/)).toBeTruthy();
     expect(api.posts('POST /v1/platform/vendor-applications/APP1/approve')).toHaveLength(0);
+  });
+
+  it('prefills the approval form with the shop name and slug the applicant proposed', async () => {
+    signInAs(['PLATFORM_STAFF']);
+    const api = fakeApi({
+      'GET /v1/platform/vendor-applications/APP1': () =>
+        json({ ...APPLICATION, displayName: 'Gốm Bát Tràng', slug: 'gom-viet' }),
+      'POST /v1/platform/vendor-applications/APP1/approve': () =>
+        json({ id: 'APP1', vendorId: 'V1' }),
+    });
+    renderAt('/platform/applications?id=APP1');
+    const user = ui();
+
+    // The proposal is part of what the reviewer reads before deciding.
+    expect(await screen.findByText('Gốm Bát Tràng')).toBeTruthy();
+    expect(screen.getByText('gom-viet')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Approve application' });
+    const name = within(dialog).getByLabelText<HTMLInputElement>('Shop name');
+    const slug = within(dialog).getByLabelText<HTMLInputElement>('Shop URL slug');
+    expect(name.value).toBe('Gốm Bát Tràng');
+    expect(slug.value).toBe('gom-viet');
+
+    // Fixing the name keeps the slug the applicant chose; the reviewer's values are what is sent.
+    await user.clear(name);
+    await user.type(name, 'Gốm Việt');
+    expect(slug.value).toBe('gom-viet');
+    await user.click(within(dialog).getByRole('button', { name: 'Approve' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Approve application' })).toBeNull(),
+    );
+    const sent = nth(api.posts('POST /v1/platform/vendor-applications/APP1/approve'), 0);
+    expect(JSON.parse(await sent.text())).toEqual({ slug: 'gom-viet', displayName: 'Gốm Việt' });
   });
 
   it('maps 409 conflict to the slug-taken message, then succeeds with the same Idempotency-Key on retry of the same input', async () => {

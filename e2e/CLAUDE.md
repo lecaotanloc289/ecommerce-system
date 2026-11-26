@@ -36,7 +36,8 @@ First run: `pnpm --filter @repo/e2e exec playwright install chromium` (or set `E
 
 1. Creates database `e2e_<random>`, `prisma migrate deploy`, `pnpm db:seed`, then
    `scripts/seed-extra.ts` (SQL): a default address for the demo customer and a customer
-   `applicant@example.com` with a PENDING vendor application.
+   `applicant@example.com` with a PENDING vendor application proposing the shop
+   "Applicant Shop" / `applicant-shop` (flow e approves it with the prefilled form as is).
 2. Builds API + worker (turbo), storefront (`next build`) and admin (`vite build --outDir dist-e2e`)
    with `NEXT_PUBLIC_API_URL` / `VITE_API_URL` = the e2e API origin.
 3. Starts: API (`node server/dist/main.js`), worker (`node workers/jobs/dist/main.js`),

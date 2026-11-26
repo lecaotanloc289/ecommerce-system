@@ -2,7 +2,8 @@ import pg from 'pg';
 
 /**
  * Rows the e2e suite needs on top of `pnpm db:seed`: a customer with a PENDING vendor
- * application (flow e — "admin approves a vendor application"). Inserted with plain SQL against
+ * application proposing the shop "Applicant Shop" / `applicant-shop` (flow e — "admin approves a
+ * vendor application"). Inserted with plain SQL against
  * the throwaway e2e database; ids are fixed so a re-run is a no-op. The KYC "document keys" are
  * placeholders: nothing in the flow dereferences them unless the reviewer opens the document links.
  */
@@ -44,10 +45,11 @@ export async function seedExtra(databaseUrl: string): Promise<void> {
     );
     await client.query(
       `INSERT INTO vendor_applications
-         (id, applicant_id, status, business_license_url, tax_id, national_id_number,
-          national_id_url, bank_name, bank_account_number, account_holder, created_at, updated_at)
-       VALUES ($1, $2, 'PENDING', $3, '0312345678', '079123456789', $4,
-               'Vietcombank', '0011001234567', 'APPLICANT DEMO', now(), now())
+         (id, applicant_id, status, display_name, slug, business_license_url, tax_id,
+          national_id_number, national_id_url, bank_name, bank_account_number, account_holder,
+          created_at, updated_at)
+       VALUES ($1, $2, 'PENDING', 'Applicant Shop', 'applicant-shop', $3, '0312345678',
+               '079123456789', $4, 'Vietcombank', '0011001234567', 'APPLICANT DEMO', now(), now())
        ON CONFLICT (id) DO NOTHING`,
       [
         E2E_IDS.application,
