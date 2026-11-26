@@ -250,6 +250,8 @@ describe('/vendor/zalo — QR login polling', () => {
     expect(post?.headers.get('Idempotency-Key')).toMatch(/^[0-9A-Z]{26}$/);
     expect(polls()).toBe(1);
     expect(screen.getByRole('status').textContent).toContain('Preparing the QR code');
+    // No account yet: nothing to replace.
+    expect(screen.queryByText(/replaces the current one/)).toBeNull();
 
     await tick(1000);
     expect(polls()).toBe(2);
@@ -305,6 +307,17 @@ describe('/vendor/zalo — QR login polling', () => {
     );
     expect(api.find(`GET /v1/vendor/zalo/login-requests/${LOGIN_2}`)).toHaveLength(1);
     expect(screen.getByText(/Preparing the QR code/)).toBeTruthy();
+  });
+
+  it('Reconnect warns that the sign-in replaces the linked account', async () => {
+    await openPage({
+      'GET /v1/vendor/zalo/account': () => json({ account: ACTIVE_ACCOUNT }),
+      'POST /v1/vendor/zalo/login-requests': () => json({ loginId: LOGIN_1 }, 202),
+      [`GET /v1/vendor/zalo/login-requests/${LOGIN_1}`]: () => json({ state: 'PENDING' }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+    await tick();
+    expect(screen.getByText(/replaces the current one/)).toBeTruthy();
   });
 
   it('a 404 means the request expired: shows the error and stops polling', async () => {

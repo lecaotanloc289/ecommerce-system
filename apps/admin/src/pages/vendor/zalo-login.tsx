@@ -41,7 +41,14 @@ function pollInterval(query: Query<ZaloLoginState>): number | false {
  * `POST /v1/vendor/zalo/login-requests`, then poll `GET …/login-requests/:loginId`. The QR is a
  * `data:image/…` URL rendered as an `<img>`; the panel closes itself on SUCCESS.
  */
-export function ZaloConnect({ label }: { label: string }) {
+export function ZaloConnect({
+  label,
+  replacesAccount,
+}: {
+  label: string;
+  /** The shop already has a linked account, which a successful sign-in replaces. */
+  replacesAccount: boolean;
+}) {
   const { t } = useLocale();
   const queryClient = useQueryClient();
   const [isOpen, setIsOpen] = useState(false);
@@ -140,7 +147,9 @@ export function ZaloConnect({ label }: { label: string }) {
           <AlertDescription>{finalMessage(state, t)}</AlertDescription>
         </Alert>
       ) : null}
-      <p className="text-body-s text-text-muted">{t('admin.zalo.login.replaceHint')}</p>
+      {replacesAccount ? (
+        <p className="text-body-s text-text-muted">{t('admin.zalo.login.replaceHint')}</p>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         {isOver ? (
           <Button loading={start.isPending} onClick={begin}>

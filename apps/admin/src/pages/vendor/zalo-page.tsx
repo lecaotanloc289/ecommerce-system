@@ -135,6 +135,7 @@ function ZaloAccountSection() {
             <div className="flex flex-wrap items-start gap-2">
               <ZaloConnect
                 label={t(isLinked ? 'admin.zalo.account.reconnect' : 'admin.zalo.account.connect')}
+                replacesAccount={isLinked}
               />
               {isLinked ? (
                 <Button
