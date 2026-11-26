@@ -67,6 +67,9 @@ A user without the portal role is redirected to `/` (which re-routes them); a us
 narrower role is redirected to the portal dashboard, and the sidebar hides that link. Guards are UX
 only — the API enforces `@Roles` + ownership on every endpoint.
 
+`/vendor/zalo` is open to owner and staff (its connect / disconnect controls are owner only) — see "Vendor Zalo
+automation".
+
 ## Auth (Golden Rule #5)
 
 - **Session store** (`auth-store.ts`, vanilla Zustand, **not persisted**): `status` (`restoring` →
@@ -148,6 +151,7 @@ only — the API enforces `@Roles` + ownership on every endpoint.
 | `shipping`                                                            | `GET/POST /v1/vendor/shipping-methods`, `PUT /:id`, `POST /:id/deactivate`                                                | the edit dialog also re-activates (`isActive`)                                                                                                                                                                    |
 | `wallet` (owner)                                                      | `GET /v1/vendor/wallet`, `GET /v1/vendor/ledger` (cursor)                                                                 | `pending[]` one line per currency                                                                                                                                                                                 |
 | `staff` (owner)                                                       | `GET /v1/vendor/staff`, `GET/POST /v1/vendor/invitations`, `POST …/revoke`, `DELETE /v1/vendor/staff/:userId`             | owner and yourself cannot be removed; revoke only for PENDING                                                                                                                                                     |
+| `zalo` (`zalo-page` + `zalo-login`, `zalo-templates`, `zalo-log`)     | `/v1/vendor/zalo/*` (account, login-requests, templates, messages)                                                        | owner + staff; connect / disconnect owner only — see "Vendor Zalo automation" below                                                                                                                               |
 | `/invite` (`pages/invite-page`)                                       | `POST /v1/vendor-invitations/accept` → `restoreSession()` (`/auth/refresh` + `/auth/me`) → `/vendor`                      | the new role exists only in a fresh token. 409 conflict = account already in a shop. The token rides in the return path (sessionStorage, same tab) across the OAuth round-trip and is removed by `/auth/callback` |
 
 - **Shop currency = wallet currency** (server rule, see server CLAUDE.md "Vendor catalog"): the API refuses a product / shipping method priced in any other currency (422 `common.error.validation-failed {field: 'currency', expected}`). `useVendorCurrency()` (`vendor-currency.ts`) reads it from `GET /v1/vendor/wallet` for **owners** (same cached query as the dashboard): the new-product form and the shipping dialog default to it and offer only it (an existing shipping method in another currency also shows its own, so the vendor can switch it). **Staff** cannot read the wallet and no other endpoint exposes the vendor currency, so they keep the full VND/USD choice; a wrong pick shows the translated server error naming the expected currency (`errorMessage` → `admin.vendor.form.currencyMustMatch`).
@@ -157,7 +161,40 @@ only — the API enforces `@Roles` + ownership on every endpoint.
 - Images: `lib/upload.ts` presigns (`product-image`), PUTs with the returned headers (no cookies), then sends `{ key }` for new images and `{ id }` for kept ones; array order = display order.
 - Reusable widgets (neutral names, `src/components/` and `src/lib/`): `DataTable` + `useCursorList` (cursor pagination), `MoneyInput`, `StatusBadge`, `FormField`, `ConfirmDialog`, `ImageListEditor`, `uploadFile`, `newRowId`.
 - Sub-routes without a sidebar link are declared in `PortalConfig.subRoutes` (`router/portals.tsx`).
-- Tests: `test/vendor/*` (product form model + component, order actions, owner gating, invite flows, shop currency) with `test/vendor/fake-api.ts` (`stubApi` replaces global `fetch`); `test/money-input.test.ts`. Signed-in flows against a real API (OAuth) are not exercised.
+- Tests: `test/vendor/*` (product form model + component, order actions, owner gating, invite flows, shop currency, Zalo page) with `test/vendor/fake-api.ts` (`stubApi` replaces global `fetch`); `test/money-input.test.ts`. Signed-in flows against a real API (OAuth) are not exercised.
+
+## Vendor Zalo automation (`/vendor/zalo`, plan 2026-11-26 T9.5)
+
+`zalo-page.tsx` (+ `zalo-login.tsx`, `zalo-templates.tsx`, `zalo-log.tsx`), text under `admin.zalo.*`. API and roles:
+server `CLAUDE.md` "Zalo notifications". Open to owner **and** staff (sidebar link for both); the owner-only parts
+are gated in the page (the API enforces them too).
+
+- **Account** (`GET /v1/vendor/zalo/account`, parsed with `ZaloAccountResponseSchema`, which keeps public fields only —
+  credentials and the Zalo uid are never returned or shown): name, avatar, status (Connected / Session expired /
+  Disconnected), signed-in / last-active times; EXPIRED adds a "reconnect" hint. **Owner only:** Connect / Reconnect
+  and Disconnect (confirm dialog → `POST …/account/disconnect`); staff see a note instead.
+- **QR sign-in** (`ZaloConnect`, owner only): the button calls `POST /v1/vendor/zalo/login-requests` (`useApiMutation`,
+  a new Idempotency-Key once the previous start succeeded; a failed start is retried with the same key), then
+  `useQuery` polls `GET …/login-requests/:loginId` every `ZALO_LOGIN_POLL_MS` (1 s) while PENDING / QR_READY /
+  SCANNED or after a transient error (at most `ZALO_LOGIN_MAX_TRANSIENT_FAILURES` in a row, then the error shows).
+  Polling stops on SUCCESS / EXPIRED / DECLINED / FAILED, on a definite error (404 `zalo.error.login-not-found` =
+  expired), on Cancel and on unmount; TanStack skips ticks while the tab is hidden (`refetchIntervalInBackground`
+  false). A late answer for a cancelled login is ignored. `qrImage` (a `data:image/…` URL, checked by the core
+  schema) is only ever an `<img src>`; `gcTime: 0`, so a QR is never served from cache. SUCCESS toasts, closes the
+  panel and refetches the account; final states show the reason (`already-linked` / `login-failed`) and "Get a new
+  QR code".
+- **Templates** (`GET/PUT /v1/vendor/zalo/templates[/:event]`, owner + staff): one row per `ZaloMessageEvent`; the edit
+  dialog has the on/off switch, the message (trimmed 1..`ZALO_TEMPLATE_MAX_LENGTH`), buttons that insert the API's
+  `placeholders` as `{{name}}` at the caret, and — AFTER_DELIVERY only — the delay in whole minutes
+  (0..`ZALO_MAX_DELAY_MINUTES`; every other event sends 0). Unknown placeholders are caught before sending with core
+  `findUnknownZaloPlaceholder`; a server 422 is shown in the dialog. Template bodies are vendor content, not i18n.
+- **Message log** (`GET /v1/vendor/zalo/messages`, owner + staff): cursor list ("Load more") with a status filter;
+  columns scheduled, event, order (`formatOrderCode(orderId)` — the code the customer saw — linked to the sub-order),
+  status + translated `skipReason`, sent, rendered message.
+- Tests: `test/vendor/zalo.test.tsx` (role gating, private fields never rendered, disconnect, QR polling with fake
+  timers — QR image, ~1 s cadence, stop on every final state and on 404, retry with a new key, hidden tab, Cancel,
+  unmount, transient-failure cap, late answer for a cancelled login —, template list / validation / PUT body +
+  Idempotency-Key / server error, log filter + paging).
 
 ## Env
 

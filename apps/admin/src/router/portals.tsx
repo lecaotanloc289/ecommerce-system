@@ -5,6 +5,7 @@ import {
   HeartHandshake,
   LayoutDashboard,
   Megaphone,
+  MessageCircle,
   Package,
   Radio,
   RotateCcw,
@@ -54,6 +55,7 @@ import { ShippingPage } from '@/pages/vendor/shipping-page';
 import { StaffPage } from '@/pages/vendor/staff-page';
 import { VendorDashboardPage } from '@/pages/vendor/vendor-dashboard-page';
 import { WalletPage } from '@/pages/vendor/wallet-page';
+import { ZaloPage } from '@/pages/vendor/zalo-page';
 
 /**
  * One entry = one sidebar link + one route under the portal. `roles` narrows access within the
@@ -117,6 +119,7 @@ export const VENDOR_PORTAL: PortalConfig = {
       icon: HeartHandshake,
       element: <CrmCustomersPage />,
     },
+    { path: 'zalo', labelKey: 'admin.zalo.title', icon: MessageCircle, element: <ZaloPage /> },
     {
       path: 'wallet',
       labelKey: 'admin.nav.wallet',
