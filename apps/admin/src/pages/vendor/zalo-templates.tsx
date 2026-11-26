@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   findUnknownZaloPlaceholder,
@@ -158,6 +158,8 @@ function TemplateDialog({
   const queryClient = useQueryClient();
   const ids = useId();
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  /** Caret position to restore in the message after a placeholder was inserted. */
+  const pendingCaret = useRef<number | null>(null);
   const eventName = t(`admin.zalo.event.${template.event}`);
   const isDelayed = template.event === DELAYED_EVENT;
   const [isEnabled, setIsEnabled] = useState(template.isEnabled);
@@ -188,13 +190,19 @@ function TemplateDialog({
     const from = field?.selectionStart ?? body.length;
     const to = field?.selectionEnd ?? body.length;
     const next = body.slice(0, from) + token(name) + body.slice(to);
+    pendingCaret.current = from + token(name).length;
     setBody(next);
-    requestAnimationFrame(() => {
-      field?.focus();
-      const caret = from + token(name).length;
-      field?.setSelectionRange(caret, caret);
-    });
   }
+
+  // Runs after the re-render that wrote the new value (which moves the caret to the end).
+  useLayoutEffect(() => {
+    const caret = pendingCaret.current;
+    const field = bodyRef.current;
+    if (caret === null || !field) return;
+    pendingCaret.current = null;
+    field.focus();
+    field.setSelectionRange(caret, caret);
+  });
 
   function validate(): ZaloTemplateUpsert | null {
     const next: FieldErrors = {};
