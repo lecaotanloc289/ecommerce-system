@@ -77,15 +77,21 @@ export function couponDiscount(coupon: Coupon, base: Money): Money {
   return M.compare(coupon.discount, base) > 0 ? base : coupon.discount;
 }
 
-/** Commission bps for a line (D5): vendor override wins; else the lowest category override; else the platform rate. */
+/**
+ * Commission bps for a line (D5): the vendor override wins; otherwise the HIGHEST rate among the
+ * product's categories, where a category without an override counts at the platform rate; a
+ * product without categories pays the platform rate. Vendors choose their products' categories,
+ * so adding a category must never lower the rate (a min rule let a vendor attach any cheap
+ * category to cut its commission).
+ */
 export function resolveCommissionBps(input: {
   vendorOverride: number | null;
   categoryOverrides: readonly (number | null)[];
   platformBps: number;
 }): number {
   if (input.vendorOverride !== null) return input.vendorOverride;
-  const overrides = input.categoryOverrides.filter((bps): bps is number => bps !== null);
-  return overrides.length > 0 ? Math.min(...overrides) : input.platformBps;
+  if (input.categoryOverrides.length === 0) return input.platformBps;
+  return Math.max(...input.categoryOverrides.map((bps) => bps ?? input.platformBps));
 }
 
 export interface PricingLine {
