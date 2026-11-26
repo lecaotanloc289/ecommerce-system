@@ -17,6 +17,8 @@ import {
   LiveSessionStatusSchema,
   LiveSessionTitleSchema,
   MuteLiveUserSchema,
+  PublicLiveSessionDetailSchema,
+  PublicLiveSessionSchema,
   ReactionKindSchema,
   ReplaceLiveSessionProductsSchema,
   SendLiveChatMessageSchema,
@@ -203,6 +205,30 @@ describe('live read schemas', () => {
     };
     expect(VendorLiveSessionSchema.safeParse(vendor).success).toBe(true);
     expect(VendorLiveSessionSchema.safeParse(session).success).toBe(false);
+  });
+
+  it('PublicLiveSession and PublicLiveSessionDetail', () => {
+    const vendor = { id: vid, slug: 'shop-a', displayName: 'Shop A', logoUrl: null };
+    const listed = { ...session, vendor };
+    expect(PublicLiveSessionSchema.safeParse(listed).success).toBe(true);
+    expect(PublicLiveSessionSchema.safeParse(session).success).toBe(false);
+    expect(
+      PublicLiveSessionSchema.safeParse({ ...listed, vendor: { ...vendor, slug: 'Bad Slug' } })
+        .success,
+    ).toBe(false);
+    const card = {
+      id: pid(1),
+      vendorId: vid,
+      name: 'Camera',
+      slug: 'camera',
+      basePrice: { amount: 100_000, currency: 'VND' },
+      primaryImageUrl: null,
+      rating: { average: null, count: 0 },
+    };
+    expect(
+      PublicLiveSessionDetailSchema.safeParse({ ...listed, productSummaries: [card] }).success,
+    ).toBe(true);
+    expect(PublicLiveSessionDetailSchema.safeParse(listed).success).toBe(false);
   });
 
   it('LiveIngestCredentials', () => {

@@ -9,6 +9,8 @@ import {
   PlatformSettingsPublicSchema,
   ProductDetailSchema,
   ProductSummaryPageSchema,
+  PublicLiveSessionDetailSchema,
+  PublicLiveSessionSchema,
   ReviewPageSchema,
   VendorDetailSchema,
   type CatalogLocale,
@@ -17,8 +19,11 @@ import {
   type PlatformSettingsPublic,
   type ProductDetail,
   type ProductSummaryPage,
+  type PublicLiveSession,
+  type PublicLiveSessionDetail,
   type ReviewPage,
   type VendorDetail,
+  type LiveSessionStatus,
 } from '@repo/core';
 import type { CatalogFilters } from '../catalog-query';
 import { serverApiOrigin } from './config';
@@ -166,3 +171,21 @@ export function getVendor(
     ),
   );
 }
+
+/** `GET /v1/live-sessions?status=` — public sessions of one status (LIVE, SCHEDULED or ENDED). */
+export const listLiveSessions = cache(
+  (status: LiveSessionStatus): Promise<PublicLiveSession[]> =>
+    read(
+      client().GET('/v1/live-sessions', { params: { query: { status } } }),
+      PublicLiveSessionSchema.array(),
+    ),
+);
+
+/** `GET /v1/live-sessions/:id` — the watch page's session, shop and product cards in `locale`. */
+export const getLiveSession = cache(
+  (id: string, locale: CatalogLocale): Promise<PublicLiveSessionDetail> =>
+    read(
+      client().GET('/v1/live-sessions/{id}', { params: { path: { id }, query: { locale } } }),
+      PublicLiveSessionDetailSchema,
+    ),
+);

@@ -1,23 +1,22 @@
 'use client';
 
 import { ShoppingBag } from 'lucide-react';
+import type { ProductSummary } from '@repo/core';
 import { Button, Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from '@repo/ui';
 import { PinnedProductCard } from './pinned-product-card';
 import { useT } from '../../i18n/use-locale';
-import { getLiveProduct, type MockLiveProduct } from '../../mocks/live';
 
+/** The session's products (line-up order) in a bottom drawer. */
 export function LiveProductsDrawer({
-  productIds,
+  products,
   pinnedProductId,
 }: {
-  productIds: string[];
+  products: ProductSummary[];
   pinnedProductId: string | null;
 }) {
   const t = useT();
-  const items = productIds
-    .map((id) => getLiveProduct(id))
-    .filter((p): p is MockLiveProduct => p !== undefined);
-  const title = t('live.productsInLive', { count: items.length });
+  if (products.length === 0) return null;
+  const title = t('live.productsInLive', { count: products.length });
 
   return (
     <Drawer>
@@ -35,7 +34,7 @@ export function LiveProductsDrawer({
           <DrawerTitle className="font-heading text-h5">{title}</DrawerTitle>
         </DrawerHeader>
         <ul className="mt-2 flex flex-col gap-3">
-          {items.map((product) => (
+          {products.map((product) => (
             <li key={product.id}>
               <PinnedProductCard product={product} highlighted={product.id === pinnedProductId} />
             </li>

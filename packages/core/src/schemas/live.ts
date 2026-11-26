@@ -7,7 +7,9 @@ import {
   UserIdSchema,
   VendorIdSchema,
 } from '../ids';
+import { ProductSummarySchema } from './catalog';
 import { HttpUrlSchema } from './common';
+import { VendorPublicSchema } from './vendor';
 
 // Payload sanity bounds. Not business tunables.
 const MAX_LIVE_PRODUCTS = 50;
@@ -97,6 +99,31 @@ export const LiveSessionSchema = z.object({
   products: z.array(LiveSessionProductSchema),
 });
 export type LiveSession = z.infer<typeof LiveSessionSchema>;
+
+/** The shop of a public session (storefront list + watch page). */
+export const LiveSessionVendorSchema = VendorPublicSchema.pick({
+  id: true,
+  slug: true,
+  displayName: true,
+  logoUrl: true,
+});
+export type LiveSessionVendor = z.infer<typeof LiveSessionVendorSchema>;
+
+/** `GET /v1/live-sessions` item: the public session plus its shop. */
+export const PublicLiveSessionSchema = LiveSessionSchema.extend({
+  vendor: LiveSessionVendorSchema,
+});
+export type PublicLiveSession = z.infer<typeof PublicLiveSessionSchema>;
+
+/**
+ * `GET /v1/live-sessions/:id?locale=` — plus the catalog cards of the line-up products that are
+ * on sale (line-up order, rendered in `locale`; products hidden from the catalog are left out,
+ * while `products` still lists the whole line-up).
+ */
+export const PublicLiveSessionDetailSchema = PublicLiveSessionSchema.extend({
+  productSummaries: z.array(ProductSummarySchema),
+});
+export type PublicLiveSessionDetail = z.infer<typeof PublicLiveSessionDetailSchema>;
 
 export const VendorLiveSessionSchema = LiveSessionSchema.extend({
   isProvisioned: z.boolean(),

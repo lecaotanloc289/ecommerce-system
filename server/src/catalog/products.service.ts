@@ -11,13 +11,14 @@ import {
   type ProductSummaryPage,
   type SearchQuery,
 } from '@repo/core';
-import { computeRatingSummary, round2 } from '../common/rating-summary';
+import { computeRatingSummary } from '../common/rating-summary';
 import { PrismaService } from '../prisma/prisma.service';
 import { pickTranslation } from './locale';
+import { loadProductSummaries, VISIBLE_PRODUCT } from './product-summaries';
 import { ProductsRepository } from './products.repository';
 import { CategoriesService } from './categories.service';
 
-const VISIBLE = { status: 'ACTIVE', vendor: { status: 'ACTIVE' } } as const;
+const VISIBLE = VISIBLE_PRODUCT;
 
 @Injectable()
 export class ProductsService {
@@ -138,41 +139,7 @@ export class ProductsService {
     const nextCursor = ids.length > limit ? (pageIds.at(-1) ?? null) : null;
     if (pageIds.length === 0) return { items: [], nextCursor: null };
 
-    const [products, ratings] = await Promise.all([
-      this.prisma.client.product.findMany({
-        where: { id: { in: [...pageIds] }, ...VISIBLE },
-        include: { translations: true },
-      }),
-      this.prisma.client.review.groupBy({
-        by: ['productId'],
-        where: { productId: { in: [...pageIds] } },
-        _avg: { rating: true },
-        _count: { _all: true },
-      }),
-    ]);
-    const byId = new Map(products.map((p) => [p.id, p]));
-    const ratingById = new Map(ratings.map((r) => [r.productId, r]));
-
-    const items = pageIds.flatMap((id) => {
-      const product = byId.get(id);
-      const tr = product ? pickTranslation(product.translations, locale) : undefined;
-      if (!product || !tr) return [];
-      const r = ratingById.get(id);
-      return [
-        {
-          id: product.id,
-          vendorId: product.vendorId,
-          name: tr.name,
-          slug: tr.slug,
-          basePrice: toMoney(product.basePriceAmount, product.basePriceCurrency),
-          primaryImageUrl: product.primaryImageUrl,
-          rating: {
-            average: r?._avg.rating ? round2(r._avg.rating) : null,
-            count: r?._count._all ?? 0,
-          },
-        },
-      ];
-    });
+    const items = await loadProductSummaries(this.prisma, pageIds, locale);
     return ProductSummaryPageSchema.parse({ items, nextCursor });
   }
 }

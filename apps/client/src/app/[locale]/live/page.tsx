@@ -1,20 +1,26 @@
-'use client';
-
+import type { PublicLiveSession } from '@repo/core';
+import { createTranslator } from '@repo/i18n';
 import { Container } from '@/components/layout/container';
 import { SectionHeading } from '@/components/common/section-heading';
 import { LiveCard } from '@/components/live/live-card';
-import { useT } from '@/i18n/use-locale';
-import { liveSessions, type MockLiveSession } from '@/mocks/live';
+import { pageLocale } from '@/i18n/page-locale';
+import { listLiveSessions } from '@/lib/api/server';
 
-export default function LivePage() {
-  const t = useT();
-  const sections: { title: string; items: MockLiveSession[] }[] = [
-    { title: t('live.sectionLive'), items: liveSessions.filter((s) => s.status === 'LIVE') },
-    {
-      title: t('live.sectionUpcoming'),
-      items: liveSessions.filter((s) => s.status === 'SCHEDULED'),
-    },
-    { title: t('live.sectionReplays'), items: liveSessions.filter((s) => s.status === 'ENDED') },
+export const dynamic = 'force-dynamic';
+
+/** Live now / Upcoming / Replays (`GET /v1/live-sessions?status=`, one call per section). */
+export default async function LivePage({ params }: { params: Promise<{ locale: string }> }) {
+  const locale = await pageLocale(params);
+  const t = createTranslator(locale);
+  const [live, upcoming, replays] = await Promise.all([
+    listLiveSessions('LIVE'),
+    listLiveSessions('SCHEDULED'),
+    listLiveSessions('ENDED'),
+  ]);
+  const sections: { title: string; items: PublicLiveSession[] }[] = [
+    { title: t('live.sectionLive'), items: live },
+    { title: t('live.sectionUpcoming'), items: upcoming },
+    { title: t('live.sectionReplays'), items: replays },
   ].filter((s) => s.items.length > 0);
 
   return (

@@ -1418,5 +1418,6 @@ export const vi: Messages = {
     byVendor: 'của {vendor}',
     viewProduct: 'Xem sản phẩm',
     playerUnavailable: 'Video chưa sẵn sàng',
+    reconnecting: 'Mất kết nối — đang kết nối lại…',
   },
 };

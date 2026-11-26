@@ -118,7 +118,7 @@ function ProductRating({ product, className }: { product: ProductSummary; classN
  * One buyable variant → added straight to the guest cart; several (or none in stock) → the
  * product page, where the shopper picks an option.
  */
-function QuickAdd({ product, label }: { product: ProductSummary; label: string }) {
+export function QuickAdd({ product, label }: { product: ProductSummary; label: string }) {
   const { locale, t } = useLocale();
   const router = useRouter();
   const { add } = useCart();

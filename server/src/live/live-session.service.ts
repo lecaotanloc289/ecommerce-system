@@ -1,14 +1,16 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  type CatalogLocale,
   type CreateLiveSession,
   DomainError,
   IdempotencyKeySchema,
   type LiveEndReason,
   type LiveIngestCredentials,
   LiveIngestCredentialsSchema,
-  type LiveSession,
   LiveSessionStatus,
   ProductStatus,
+  type PublicLiveSession,
+  type PublicLiveSessionDetail,
   type ReplaceLiveSessionProducts,
   Role,
   type VendorLiveSession,
@@ -19,6 +21,7 @@ import { isStreamProviderError, type StreamProvider } from '@repo/streaming';
 import type Redis from 'ioredis';
 import { ulid } from 'ulid';
 import type { AuthUser } from '../auth/auth.schemas';
+import { loadProductSummaries } from '../catalog/product-summaries';
 import { isUniqueViolation } from '../prisma/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { REDIS } from '../redis/redis.module';
@@ -27,6 +30,7 @@ import { liveOutboxRow } from './live-outbox';
 import { LIVE_ENDED_KEY_TTL_SECONDS, liveKeys, liveKeysExpiringOnEnd } from './live-redis-keys';
 import {
   LIVE_SESSION_INCLUDE,
+  LIVE_SESSION_PUBLIC_INCLUDE,
   LiveSessionMapper,
   type LiveSessionRow,
 } from './live-session.mapper';
@@ -393,7 +397,9 @@ export class LiveSessionService {
   // ------------------------------------------------------------------ public
 
   /** Public listing: default LIVE; SCHEDULED / LIVE / ENDED-with-recording; never CANCELLED. */
-  async listPublic(status: LiveSessionStatus = LiveSessionStatus.LIVE): Promise<LiveSession[]> {
+  async listPublic(
+    status: LiveSessionStatus = LiveSessionStatus.LIVE,
+  ): Promise<PublicLiveSession[]> {
     if (!PUBLIC_LIST_STATUSES.has(status)) throw new DomainError('common.error.validation-failed');
     const orderBy: Prisma.LiveSessionOrderByWithRelationInput[] =
       status === LiveSessionStatus.SCHEDULED
@@ -407,25 +413,33 @@ export class LiveSessionService {
         vendor: { status: VendorStatus.ACTIVE },
         ...(status === LiveSessionStatus.ENDED && { recordingVideoId: { not: null } }),
       },
-      include: LIVE_SESSION_INCLUDE,
+      include: LIVE_SESSION_PUBLIC_INCLUDE,
       orderBy: [...orderBy, { id: 'desc' }],
       take: LIST_LIMIT,
     });
     return rows.map((row) => this.mapper.toPublic(row));
   }
 
-  /** 404 for CANCELLED sessions and sessions of non-ACTIVE vendors. */
-  async getPublic(id: string): Promise<LiveSession> {
+  /**
+   * 404 for CANCELLED sessions and sessions of non-ACTIVE vendors. Adds the catalog cards of the
+   * line-up (`locale`; products hidden from the catalog are left out, line-up order kept).
+   */
+  async getPublic(id: string, locale: CatalogLocale): Promise<PublicLiveSessionDetail> {
     const row = await this.prisma.client.liveSession.findFirst({
       where: {
         id,
         status: { not: LiveSessionStatus.CANCELLED },
         vendor: { status: VendorStatus.ACTIVE },
       },
-      include: LIVE_SESSION_INCLUDE,
+      include: LIVE_SESSION_PUBLIC_INCLUDE,
     });
     if (!row) throw new DomainError('live.error.not-found');
-    return this.mapper.toPublic(row);
+    const summaries = await loadProductSummaries(
+      this.prisma,
+      row.products.map((p) => p.productId),
+      locale,
+    );
+    return this.mapper.toPublicDetail(row, summaries);
   }
 
   /**

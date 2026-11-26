@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { Heart } from 'lucide-react';
 import { useT } from '../../i18n/use-locale';
-import type { ReactionBurst } from '../../lib/live-events';
+import type { ReactionBurst } from '../../lib/live-state';
 import { cn } from '../../lib/utils';
 
 const MAX_HEARTS = 24;

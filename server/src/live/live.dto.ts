@@ -1,6 +1,8 @@
 import {
   CreateLiveSessionSchema,
   ListLiveSessionsQuerySchema,
+  PublicLiveSessionDetailSchema,
+  PublicLiveSessionSchema,
   ReplaceLiveSessionProductsSchema,
   SimulateEncoderSchema,
   TerminateLiveSessionSchema,
@@ -13,3 +15,7 @@ export class ReplaceLiveSessionProductsDto extends createZodDto(ReplaceLiveSessi
 export class TerminateLiveSessionDto extends createZodDto(TerminateLiveSessionSchema) {}
 export class ListLiveSessionsQueryDto extends createZodDto(ListLiveSessionsQuerySchema) {}
 export class SimulateEncoderDto extends createZodDto(SimulateEncoderSchema) {}
+
+// Storefront read DTOs (OpenAPI + response serialisation).
+export class PublicLiveSessionDto extends createZodDto(PublicLiveSessionSchema) {}
+export class PublicLiveSessionDetailDto extends createZodDto(PublicLiveSessionDetailSchema) {}

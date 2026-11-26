@@ -306,6 +306,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Public live sessions of one status (default LIVE), with their shop */
         get: operations["PublicLiveSessionsController_list"];
         put?: never;
         post?: never;
@@ -322,6 +323,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** One public live session with its shop and line-up product cards */
         get: operations["PublicLiveSessionsController_get"];
         put?: never;
         post?: never;
@@ -338,6 +340,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Realtime events of a SCHEDULED / LIVE session (Server-Sent Events) */
         get: operations["LiveRealtimeController_events"];
         put?: never;
         post?: never;
@@ -354,8 +357,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Last chat messages of a public session, oldest first */
         get: operations["LiveRealtimeController_messages"];
         put?: never;
+        /** Send a chat message (LIVE only) */
         post: operations["LiveRealtimeController_sendMessage"];
         delete?: never;
         options?: never;
@@ -372,6 +377,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Send a reaction (LIVE only) */
         post: operations["LiveRealtimeController_react"];
         delete?: never;
         options?: never;
@@ -2844,6 +2850,24 @@ export interface components {
             }[];
             nextCursor: string | null;
         };
+        LiveChatMessageDto: {
+            displayName: string;
+            id: string;
+            /** Format: date-time */
+            sentAt: string;
+            sessionId: string;
+            text: string;
+            userId: string;
+        };
+        LiveChatMessageDto_Output: {
+            displayName: string;
+            id: string;
+            /** Format: date-time */
+            sentAt: string;
+            sessionId: string;
+            text: string;
+            userId: string;
+        };
         MeResponseDto_Output: {
             avatarUrl: string | null;
             email: string | null;
@@ -3473,6 +3497,80 @@ export interface components {
             name?: string;
             /** @enum {string} */
             primaryLocale?: "VI" | "EN";
+        };
+        PublicLiveSessionDetailDto_Output: {
+            endReason: ("VENDOR" | "DISCONNECT_TIMEOUT" | "TERMINATED") | null;
+            endedAt: string | null;
+            id: string;
+            peakViewers: number;
+            playback: {
+                /** Format: uri */
+                hlsUrl: string;
+                /** Format: uri */
+                iframeUrl: string;
+            } | null;
+            productSummaries: {
+                basePrice: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                id: string;
+                name: string;
+                primaryImageUrl: string | null;
+                rating: {
+                    average: number | null;
+                    count: number;
+                };
+                slug: string;
+                vendorId: string;
+            }[];
+            products: {
+                pinnedAt: string | null;
+                position: number;
+                productId: string;
+            }[];
+            scheduledAt: string | null;
+            startedAt: string | null;
+            /** @enum {string} */
+            status: "SCHEDULED" | "LIVE" | "ENDED" | "CANCELLED";
+            title: string;
+            vendor: {
+                displayName: string;
+                id: string;
+                logoUrl: string | null;
+                slug: string;
+            };
+            vendorId: string;
+        };
+        PublicLiveSessionDto_Output: {
+            endReason: ("VENDOR" | "DISCONNECT_TIMEOUT" | "TERMINATED") | null;
+            endedAt: string | null;
+            id: string;
+            peakViewers: number;
+            playback: {
+                /** Format: uri */
+                hlsUrl: string;
+                /** Format: uri */
+                iframeUrl: string;
+            } | null;
+            products: {
+                pinnedAt: string | null;
+                position: number;
+                productId: string;
+            }[];
+            scheduledAt: string | null;
+            startedAt: string | null;
+            /** @enum {string} */
+            status: "SCHEDULED" | "LIVE" | "ENDED" | "CANCELLED";
+            title: string;
+            vendor: {
+                displayName: string;
+                id: string;
+                logoUrl: string | null;
+                slug: string;
+            };
+            vendorId: string;
         };
         RefundCreateDto: {
             reason: string;
@@ -4647,28 +4745,39 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Up to 100 sessions */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PublicLiveSessionDto_Output"][];
+                };
             };
         };
     };
     PublicLiveSessionsController_get: {
         parameters: {
-            query?: never;
+            query?: {
+                locale?: "vi" | "en";
+            };
             header?: never;
-            path?: never;
+            path: {
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description The session */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PublicLiveSessionDetailDto_Output"];
+                };
             };
         };
     };
@@ -4676,11 +4785,15 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description `event: <LiveEvent type>` + `data: <LiveEvent JSON>` */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4695,16 +4808,22 @@ export interface operations {
                 limit?: number;
             };
             header?: never;
-            path?: never;
+            path: {
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description Chat messages */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LiveChatMessageDto_Output"][];
+                };
             };
         };
     };
@@ -4712,7 +4831,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -4721,11 +4843,23 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Replay of the same clientMessageId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveChatMessageDto"];
+                };
+            };
+            /** @description Created */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LiveChatMessageDto"];
+                };
             };
         };
     };
@@ -4733,7 +4867,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -4742,6 +4879,7 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Accepted (aggregated into reaction.burst) */
             202: {
                 headers: {
                     [name: string]: unknown;
