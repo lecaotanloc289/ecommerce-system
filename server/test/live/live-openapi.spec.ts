@@ -2,6 +2,7 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import type { OpenAPIObject } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import { JwtAuthGuard } from '../../src/auth/guards/jwt-auth.guard';
+import { ENV } from '../../src/config/config.module';
 import { RolesGuard } from '../../src/auth/guards/roles.guard';
 import { LiveSessionService } from '../../src/live/live-session.service';
 import { PlatformLiveSessionsController } from '../../src/live/platform-live-sessions.controller';
@@ -36,6 +37,7 @@ describe('live vendor / platform routes in OpenAPI', () => {
         { provide: LiveChatService, useValue: {} },
         { provide: LiveSseService, useValue: {} },
         { provide: LiveReactionsService, useValue: {} },
+        { provide: ENV, useValue: {} },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -105,7 +107,7 @@ describe('live vendor / platform routes in OpenAPI', () => {
       'VendorLiveSessionListDto',
     );
     expect(responseRef('get', '/v1/live-sessions/{id}/messages', '200')).toContain(
-      'LiveChatMessageListDto',
+      'LiveChatMessageDto',
     );
     expect(operation('post', '/v1/vendor/live-sessions/{id}/mutes').responses['204']).toBeDefined();
   });
