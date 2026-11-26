@@ -4,6 +4,7 @@ import {
   FileCheck,
   LayoutDashboard,
   Package,
+  Radio,
   RotateCcw,
   Settings,
   ShoppingBag,
@@ -25,6 +26,7 @@ import {
   type Portal,
 } from '@/auth/roles';
 import { ApplicationsPage } from '@/pages/platform/applications-page';
+import { LivePage as PlatformLivePage } from '@/pages/platform/live-page';
 import { OrdersPage } from '@/pages/platform/orders-page';
 import { PlatformDashboardPage } from '@/pages/platform/platform-dashboard-page';
 import { ProductsPage } from '@/pages/platform/products-page';
@@ -33,6 +35,8 @@ import { SeasonalEventsPage } from '@/pages/platform/seasonal-events-page';
 import { SettingsPage } from '@/pages/platform/settings-page';
 import { UsersPage } from '@/pages/platform/users-page';
 import { VendorsPage } from '@/pages/platform/vendors-page';
+import { LivePage as VendorLivePage } from '@/pages/vendor/live-page';
+import { LiveStudioPage } from '@/pages/vendor/live-studio-page';
 import { OrderDetailPage } from '@/pages/vendor/order-detail-page';
 import { OrdersPage as VendorOrdersPage } from '@/pages/vendor/orders-page';
 import { ProductEditPage } from '@/pages/vendor/product-edit-page';
@@ -97,6 +101,7 @@ export const VENDOR_PORTAL: PortalConfig = {
       element: <VendorOrdersPage />,
     },
     { path: 'shipping', labelKey: 'admin.nav.shipping', icon: Truck, element: <ShippingPage /> },
+    { path: 'live', labelKey: 'admin.live.nav', icon: Radio, element: <VendorLivePage /> },
     {
       path: 'wallet',
       labelKey: 'admin.nav.wallet',
@@ -116,6 +121,7 @@ export const VENDOR_PORTAL: PortalConfig = {
     { path: 'products/new', element: <ProductEditPage /> },
     { path: 'products/:id', element: <ProductEditPage /> },
     { path: 'orders/:id', element: <OrderDetailPage /> },
+    { path: 'live/:id', element: <LiveStudioPage /> },
   ],
 };
 
@@ -141,6 +147,7 @@ export const PLATFORM_PORTAL: PortalConfig = {
     { path: 'products', labelKey: 'admin.nav.products', icon: Package, element: <ProductsPage /> },
     { path: 'orders', labelKey: 'admin.nav.orders', icon: ShoppingBag, element: <OrdersPage /> },
     { path: 'refunds', labelKey: 'admin.nav.refunds', icon: RotateCcw, element: <RefundsPage /> },
+    { path: 'live', labelKey: 'admin.live.nav', icon: Radio, element: <PlatformLivePage /> },
     {
       path: 'settings',
       labelKey: 'admin.nav.settings',
