@@ -6,9 +6,7 @@ import { AuthModule } from './auth/auth.module';
 import { CartModule } from './cart/cart.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { DomainErrorFilter } from './common/domain-error.filter';
-import { API_PROXY_SECRET_HEADER } from './common/api-proxy';
-import { redactRequestUrl } from './common/log-redaction';
-import { SSR_CLIENT_KEY_HEADER } from './common/rate-limit';
+import { pinoHttpOptions } from './common/log-config';
 import { IdempotencyModule } from './common/idempotency/idempotency.module';
 import { ConfigModule } from './config/config.module';
 import { CrmModule } from './crm/crm.module';
@@ -37,20 +35,7 @@ const isDev = process.env.NODE_ENV !== 'production';
 @Module({
   imports: [
     LoggerModule.forRoot({
-      pinoHttp: {
-        redact: [
-          'req.headers.authorization',
-          'req.headers.cookie',
-          `req.headers["${SSR_CLIENT_KEY_HEADER}"]`,
-          'res.headers["set-cookie"]',
-          `req.headers["${API_PROXY_SECRET_HEADER}"]`,
-        ],
-        // Query-string credentials (CRM one-click unsubscribe `?token=`) never reach the log.
-        serializers: { req: redactRequestUrl },
-        ...(isDev && {
-          transport: { target: 'pino-pretty', options: { singleLine: true } },
-        }),
-      },
+      pinoHttp: pinoHttpOptions(isDev),
     }),
     ConfigModule,
     PrismaModule,
