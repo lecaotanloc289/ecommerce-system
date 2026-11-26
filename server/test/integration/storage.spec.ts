@@ -21,11 +21,13 @@ describe('StorageService (real S3)', () => {
   let user: StorageOwner & { type: 'user' };
   let vendor: StorageOwner & { type: 'vendor' };
 
+  // Longer than the default hook timeout: a cold runner first pulls the RustFS image (~135 MB),
+  // which globalSetup does not do for this lazily started container.
   beforeAll(async () => {
     s3 = await startTestS3();
     t = await createTestApp({ env: s3.env });
     storage = t.app.get(StorageService);
-  });
+  }, 180_000);
 
   afterAll(async () => {
     await t?.close();

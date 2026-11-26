@@ -27,7 +27,10 @@ export interface TestAppOptions {
   env?: Record<string, string>;
   /** Extra modules, e.g. a test-only module declaring a controller that imports AuthModule. */
   imports?: ModuleMetadata['imports'];
-  /** Providers of the real module graph replaced by a fixed value (e.g. faster protocol timers). */
+  /**
+   * Providers of the real module graph replaced by a fixed value (e.g. faster protocol timers).
+   * ENV, REDIS and PrismaService are refused: they are the harness' own wiring (use `env`).
+   */
   overrides?: readonly ProviderOverride[];
 }
 
@@ -57,6 +60,12 @@ const TEST_ENV_DEFAULTS: Record<string, string> = {
 };
 
 /**
+ * What `reset()` truncates / flushes is reached through these. Replacing one through `overrides`
+ * would bypass the forced REDIS_URL below and could aim `reset()` at a real server.
+ */
+const HARNESS_PROVIDERS: readonly InjectionToken[] = [ENV, REDIS, PrismaService];
+
+/**
  * Real AppModule on Fastify (same plugins as main.ts: prefix `/v1`, helmet, cookie, cors, rate
  * limit) wired to this worker's Testcontainers Postgres + Redis. Starts from an empty database.
  * Integration specs only (needs the `integration` Jest project's globalSetup).
@@ -73,6 +82,11 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   if (!redisUrl || !process.env.TEST_DATABASE_URL_PATTERN) {
     throw new Error(
       'createTestApp() runs only in the integration Jest project (test/integration).',
+    );
+  }
+  if (options.overrides?.some(({ provide }) => HARNESS_PROVIDERS.includes(provide))) {
+    throw new Error(
+      'createTestApp(): ENV, REDIS and PrismaService belong to the harness and cannot be overridden (use `env` for settings).',
     );
   }
   // REDIS_URL / DATABASE_URL always come from the harness; overriding them could aim reset() at

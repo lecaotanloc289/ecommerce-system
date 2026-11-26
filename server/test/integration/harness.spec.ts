@@ -1,4 +1,7 @@
 import { cursorPageArgs, toPage } from '../../src/common/pagination';
+import { ENV } from '../../src/config/config.module';
+import { PrismaService } from '../../src/prisma/prisma.service';
+import { REDIS } from '../../src/redis/redis.module';
 import { MeResponseSchema, PageQuerySchema } from '@repo/core';
 import {
   type TestApp,
@@ -25,6 +28,14 @@ describe('integration harness', () => {
   it('boots the real app against the migrated database', async () => {
     const res = await t.app.inject({ method: 'GET', url: '/v1/health/ready' });
     expect(res.statusCode).toBe(200);
+  });
+
+  it('refuses overrides of its own wiring (ENV, REDIS, PrismaService) before building anything', async () => {
+    for (const provide of [ENV, REDIS, PrismaService]) {
+      await expect(createTestApp({ overrides: [{ provide, useValue: {} }] })).rejects.toThrow(
+        /belong to the harness/,
+      );
+    }
   });
 
   it('authHeader signs a real access token from the user’s DB roles', async () => {
