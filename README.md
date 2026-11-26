@@ -180,7 +180,7 @@ Workflows live in `.github/workflows/`:
 
 - `ci.yml` — lint + typecheck + test + build (runs on PRs + every push to `dev` / `prod`)
 - `deploy-web.yml` — `opennextjs-cloudflare build` → `opennextjs-cloudflare deploy --env <branch>` (Next.js SSR on a Cloudflare Worker, `apps/client/wrangler.jsonc`)
-- `deploy-admin.yml` — `vite build` → `wrangler pages deploy apps/admin/dist`
+- `deploy-admin.yml` — `vite build` → `wrangler pages deploy dist` from `apps/admin` (SPA + the `/v1` proxy Pages Function, `apps/admin/wrangler.jsonc`)
 - `deploy-server.yml` — `flyctl deploy --remote-only --app elma-api-${{ github.ref_name }}` → smoke check `/v1/health`
 - `deploy-worker.yml` — `flyctl deploy` of `workers/jobs` (Fly app `elma-worker-{dev,prod}`) on changes under `workers/jobs/**`. `workers/zalo` has no deploy workflow yet.
 - `e2e.yml` — Playwright flows (`pnpm e2e`) on PRs into `prod` and on manual dispatch

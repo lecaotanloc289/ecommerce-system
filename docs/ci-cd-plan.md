@@ -66,7 +66,7 @@ Steps:
 | ----------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------- |
 | `.github/workflows/ci.yml` _(replace existing)_ | PR open + push to `dev` + push to `prod` | `lint` · `typecheck` · `test` · `build`                                       |
 | `.github/workflows/deploy-web.yml`              | push to `dev` or `prod`                  | `opennextjs-cloudflare build` → `opennextjs-cloudflare deploy --env <branch>` |
-| `.github/workflows/deploy-admin.yml`            | push to `dev` or `prod`                  | Build Vite → `wrangler pages deploy ./apps/admin/dist`                        |
+| `.github/workflows/deploy-admin.yml`            | push to `dev` or `prod`                  | Build Vite → `wrangler pages deploy dist` from `apps/admin` (SPA + function)  |
 | `.github/workflows/deploy-server.yml`           | push to `dev` or `prod`                  | `flyctl deploy --app $APP --remote-only`                                      |
 | `.github/workflows/deploy-worker.yml`           | push to `dev` or `prod` (worker paths)   | `flyctl deploy --app elma-worker-<branch> --remote-only` (no smoke check)     |
 
@@ -98,7 +98,7 @@ The storefront renders SSR on a Worker built by `@opennextjs/cloudflare` (roadma
 | `dev`  | `dev`        | `elma-web-dev`  | `https://elma-web-dev.<account>.workers.dev`  |
 | `prod` | `prod`       | `elma-web-prod` | `https://elma-web-prod.<account>.workers.dev` |
 
-`deploy-web.yml` steps: `pnpm install --frozen-lockfile` → `pnpm turbo run build --filter=@apps/web^...` (builds `@repo/core` / `@repo/i18n` / `@repo/sdk` dist) → in `apps/client`: `pnpm exec opennextjs-cloudflare build --env $BRANCH` (runs `next build`, writes `.open-next/`) → `pnpm exec opennextjs-cloudflare deploy --env $BRANCH`. `NEXT_PUBLIC_API_URL` is set at build time (inlined); `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` are exposed to the deploy step only.
+`deploy-web.yml` steps: `pnpm install --frozen-lockfile` → `pnpm turbo run build --filter=@apps/web^...` (builds `@repo/core` / `@repo/i18n` / `@repo/sdk` dist) → in `apps/client`: `pnpm exec opennextjs-cloudflare build --env $BRANCH` (runs `next build`, writes `.open-next/`) → `pnpm exec opennextjs-cloudflare deploy --env $BRANCH`. `API_URL` (server-side) is set for `next build`; at runtime the Worker reads `API_URL` from the `vars` of its `wrangler.jsonc` environment. `NEXT_PUBLIC_API_URL` is deliberately **not** set: the browser calls `/v1` on the storefront origin (see "Same-origin `/v1` proxies"). `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` are exposed to the deploy step only.
 
 Caching: `open-next.config.ts` uses the read-only static-assets incremental cache, so no R2 bucket / KV / Durable Object is needed yet. When pages start using ISR or `revalidate`, switch to the R2 incremental cache and add the bucket + `WORKER_SELF_REFERENCE` service binding to `wrangler.jsonc` (https://opennext.js.org/cloudflare/caching). Custom domains: add a `routes` entry per env in `wrangler.jsonc`.
 
@@ -113,6 +113,55 @@ Create via dashboard (one-time, manual):
 | `elma-admin`     | `prod`            | `dev`            | prod `elma-admin.pages.dev` · dev `dev.elma-admin.pages.dev` |
 
 Connect the project's GitHub source to the repo so CF's own auto-deploy is **disabled** — Actions drive the deploy via `wrangler pages deploy`. (CF auto-deploy can't run our pnpm/Turbo monorepo build correctly.)
+
+`deploy-admin.yml` builds the SPA **without** `VITE_API_URL` and runs `wrangler pages deploy dist --project-name=elma-admin --branch=<branch>` with `apps/admin` as the working directory, so wrangler also bundles `apps/admin/functions/` (the `/v1` proxy) and applies `apps/admin/wrangler.jsonc` (`API_ORIGIN` per Pages environment: `preview` = branch `dev`, `production` = branch `prod`). With a `wrangler.jsonc` in place, that file — not the dashboard — is the source of the project's variables.
+
+## Same-origin `/v1` proxies (storefront + admin)
+
+Decision H3 (`docs/superpowers/plans/2026-11-26-completion-and-hardening.md`): the frontends and the API are on different sites (`*.workers.dev`, `*.pages.dev`, `*.fly.dev`), and browsers do not send a `SameSite=Lax` cookie on a cross-site `fetch`. So each frontend serves the API under its own origin and the browser only ever calls relative `/v1/...`:
+
+| Frontend   | Proxy                                                          | Upstream from                                   |
+| ---------- | -------------------------------------------------------------- | ----------------------------------------------- |
+| Storefront | Next route handler `apps/client/src/app/v1/[...path]/route.ts` | `API_URL` (`apps/client/wrangler.jsonc` vars)   |
+| Admin      | Pages Function `apps/admin/functions/v1/[[path]].ts`           | `API_ORIGIN` (`apps/admin/wrangler.jsonc` vars) |
+
+Both call `proxyApiRequest` (`@repo/sdk/proxy`): only `/v1/*`, only to that fixed origin, streamed bodies (SSE works), `Set-Cookie` and 3xx `Location` passed through untouched, client-supplied `X-Forwarded-*` dropped. SSR does not go through the proxy (the Worker calls `API_URL` directly), nor do payment / Cloudflare Stream webhooks (they call the API host).
+
+**Per environment, the owner must set (one-time):**
+
+| Where                                                                                                                                                                                 | Key                           | Value                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | --------------------------------------------------------------------------------- |
+| API (`fly secrets set --app elma-api-<env>`)                                                                                                                                          | `OAUTH_CALLBACK_ORIGIN_WEB`   | storefront origin, e.g. `https://elma-web-dev.<account>.workers.dev`              |
+|                                                                                                                                                                                       | `OAUTH_CALLBACK_ORIGIN_ADMIN` | admin origin: `https://dev.elma-admin.pages.dev` / `https://elma-admin.pages.dev` |
+|                                                                                                                                                                                       | `AUTH_REDIRECT_URL_WEB`       | `<storefront origin>/auth/callback`                                               |
+|                                                                                                                                                                                       | `AUTH_REDIRECT_URL_ADMIN`     | `<admin origin>/auth/callback`                                                    |
+|                                                                                                                                                                                       | `WEB_ORIGIN` / `ADMIN_ORIGIN` | the same two origins (CORS, links in emails)                                      |
+|                                                                                                                                                                                       | `API_PROXY_SECRET`            | `openssl rand -base64 32` — one value per environment                             |
+| Storefront Worker (`wrangler secret put API_PROXY_SECRET --env dev\|prod`, in `apps/client`)                                                                                          | `API_PROXY_SECRET`            | the API's value for that environment                                              |
+| Pages project `elma-admin` (dashboard → Settings → Variables and Secrets, or `wrangler pages secret put API_PROXY_SECRET --project-name elma-admin`), **both** Preview and Production | `API_PROXY_SECRET`            | Preview = the dev API's value, Production = the prod API's value                  |
+
+`GOOGLE_OAUTH_CALLBACK_URL` / `FACEBOOK_OAUTH_CALLBACK_URL` are no longer read — remove them from Fly / Doppler. The API **refuses to boot in production** while `OAUTH_CALLBACK_ORIGIN_WEB` / `_ADMIN` are unset or point at localhost, so set them before deploying this change.
+
+`API_PROXY_SECRET` is what lets the API see the end user's IP: the proxy writes `X-Forwarded-For: <CF-Connecting-IP>` and presents the secret; the API then counts the proxy as one more trusted hop on top of `TRUSTED_PROXY_HOPS=1` (Fly edge, `server/fly.toml` — do **not** raise it to 2: direct callers would then choose their own rate-limit bucket). Without the secret on both sides everything still works, but all browser traffic of a frontend shares the rate-limit buckets of Cloudflare's egress IPs (429s under real load) and VNPay receives that egress IP as `vnp_IpAddr`.
+
+### OAuth redirect URIs (Google + Facebook consoles)
+
+The provider sends the browser back to the origin of the app that started the login, so **each app origin of each environment** needs its callback registered — "Authorised redirect URIs" of the Google OAuth client, "Valid OAuth Redirect URIs" of Facebook Login:
+
+```
+https://elma-web-dev.<account>.workers.dev/v1/auth/google/callback
+https://elma-web-dev.<account>.workers.dev/v1/auth/facebook/callback
+https://dev.elma-admin.pages.dev/v1/auth/google/callback
+https://dev.elma-admin.pages.dev/v1/auth/facebook/callback
+https://elma-web-prod.<account>.workers.dev/v1/auth/google/callback
+https://elma-web-prod.<account>.workers.dev/v1/auth/facebook/callback
+https://elma-admin.pages.dev/v1/auth/google/callback
+https://elma-admin.pages.dev/v1/auth/facebook/callback
+http://localhost:3001/v1/auth/google/callback        # local dev (callback origins default to the API)
+http://localhost:3001/v1/auth/facebook/callback
+```
+
+The old `https://elma-api-<env>.fly.dev/v1/auth/<provider>/callback` entries can be removed. A custom domain later means: new origins in the table above, new redirect URIs here.
 
 ---
 
@@ -257,14 +306,15 @@ SMTP_USER_DEV / _PROD
 SMTP_PASS_DEV / _PROD
 ```
 
-Frontend-public env vars (`NEXT_PUBLIC_API_URL`, `VITE_API_URL`) are injected at **build time** by the deploy workflow — not stored in secrets, because they are public anyway:
+The frontends no longer get a public API URL at build time (`NEXT_PUBLIC_API_URL` / `VITE_API_URL` stay unset in the deploy workflows): the browser calls `/v1` on the app's own origin. The API origin is server-side configuration, committed in the wrangler configs (it is not a secret):
 
 ```yaml
+# deploy-web.yml — for `next build` only; the Worker reads API_URL from apps/client/wrangler.jsonc vars
 env:
-  NEXT_PUBLIC_API_URL: https://elma-api-${{ github.ref_name }}.fly.dev
+  API_URL: https://elma-api-${{ github.ref_name }}.fly.dev
 ```
 
-Same pattern for `VITE_API_URL` in the admin workflow. Because `github.ref_name` is already `dev` or `prod`, the URL resolves correctly with no `if/else`.
+`apps/admin/wrangler.jsonc` holds `API_ORIGIN` for the Pages `preview` / `production` environments. `API_PROXY_SECRET` and the `OAUTH_CALLBACK_ORIGIN_*` values are set directly on Fly / the Worker / the Pages project (see "Same-origin `/v1` proxies"), not through GitHub secrets.
 
 ---
 
@@ -331,9 +381,15 @@ curl -sS -o /dev/null -w "%{http_code}\n" $WEB/vi                  # 200, <html 
 curl -sS -o /dev/null -w "%{http_code}\n" $WEB/en/design-system    # 200, <html lang="en">
 curl -sS -o /dev/null -w "%{http_code}\n" https://dev.elma-admin.pages.dev/
 
+# 3b. Same-origin /v1 proxies (both must answer from the API, not with HTML)
+curl -sS $WEB/v1/health                                             # → {"status":"ok"}
+curl -sS https://dev.elma-admin.pages.dev/v1/health                 # → {"status":"ok"}
+curl -sS -o /dev/null -D - "$WEB/v1/auth/google?app=web" | grep -iE "^(HTTP|location|set-cookie)"
+#   302, Location: accounts.google.com … redirect_uri=<WEB>/v1/auth/google/callback, Set-Cookie: oauth_state_web=…
+
 # 4. Browser smoke test
 open $WEB/vi/design-system     # tokens render, no console errors
-open https://dev.elma-admin.pages.dev/
+open https://dev.elma-admin.pages.dev/   # sign in, reload → still signed in (refresh cookie is first-party)
 
 # 5. DB connectivity
 fly ssh console --app elma-api-dev -C "node -e \"require('@prisma/client');console.log('ok')\""
