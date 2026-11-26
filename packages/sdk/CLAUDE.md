@@ -11,7 +11,9 @@ Typed API client for web + admin, generated from the server's OpenAPI spec. Runs
 | `src/schema.d.ts`     | `paths` / `components` types from `openapi-typescript`. **Generated — never hand-edit.**  |
 | `src/client.ts`       | `createApiClient` (openapi-fetch + auth, idempotency, single-flight refresh)              |
 | `src/index.ts`        | Public API: client, generated types, and `export * from '@repo/core'` (Zod schemas/types) |
+| `src/proxy.ts`        | `@repo/sdk/proxy`: `proxyApiRequest`, the same-origin `/v1` proxy for the edge runtimes   |
 | `test/client.test.ts` | Vitest: headers, idempotency key, refresh retry, single-flight, failure paths             |
+| `test/proxy.test.ts`  | Vitest: path allow-list, header rewriting, cookies / redirects, streaming, real HTTP      |
 
 ## Regenerating
 
@@ -68,8 +70,39 @@ await api.POST('/v1/auth/logout'); // gets an auto Idempotency-Key
 - The client never reads or writes cookies or storage; the refresh cookie is HttpOnly. Server-side (RSC),
   pass a custom `fetch` that forwards the incoming `cookie` header if you need to refresh there.
 
+## Same-origin `/v1` proxy (`@repo/sdk/proxy`)
+
+A second entry point (own bundle: no `@repo/core`, no API client) used by the storefront route handler
+`apps/client/src/app/v1/[...path]/route.ts` and the admin Pages Function `apps/admin/functions/v1/[[path]].ts`.
+Web-standard `Request` / `Response` / `fetch` only, so it runs on workerd and Node.
+
+```ts
+import { proxyApiRequest } from '@repo/sdk/proxy';
+
+return proxyApiRequest(request, {
+  apiOrigin: env.API_ORIGIN, // server-side config, never taken from the request
+  clientIp: request.headers.get('cf-connecting-ip'), // only a value the platform sets itself
+  proxySecret: env.API_PROXY_SECRET,
+});
+```
+
+- **Not an open proxy:** only `/v1` and `/v1/*` are forwarded, always to `apiOrigin` (path + query copied
+  verbatim). Anything else → 404; a missing / non-http(s) `apiOrigin`, or one equal to the request's own
+  origin (a loop) → 500; API unreachable → 502. These use the API error shape `{ errorCode, params }`.
+- **Request:** method and body (streamed, `duplex: 'half'`) pass through. Dropped: hop-by-hop headers,
+  `host`, `accept-encoding`, `expect`, and every client-supplied forwarding header (`forwarded`,
+  `x-forwarded-*`, `x-real-ip`, `true-client-ip`, `fly-client-ip`, `cf-*`, `x-api-proxy-secret`). The
+  proxy then writes `X-Forwarded-Host` / `-Proto` from the request URL and — only when `clientIp` is a
+  single IP address — a one-entry `X-Forwarded-For` plus `x-api-proxy-secret`, which makes the API count
+  the proxy as a trusted hop (`server/CLAUDE.md` "Client IP").
+- **Response:** status, body (streamed — SSE works) and headers pass through; redirects are not followed
+  (`redirect: 'manual'`), `Location` is untouched and every `Set-Cookie` stays its own header line.
+  `content-encoding` / `content-length` are removed when `fetch` already decoded the body.
+
 ## Rules
 
 - `src/schema.d.ts` and `openapi.json` are excluded from Prettier (generated); never edit them by hand.
-- tsconfig adds the `DOM` lib (global `fetch`/`Request`/`Response` types) — the package is isomorphic.
+- tsconfig adds the `DOM` + `DOM.Iterable` libs (global `fetch`/`Request`/`Response`/`Headers` types) — the package is isomorphic.
+- One tsup entry per `exports` subpath (`.`, `./proxy`); `src/proxy.ts` must not import `@repo/core` or `client.ts`.
+- `API_PROXY_SECRET_HEADER` in `src/proxy.ts` and `server/src/common/api-proxy.ts` is the same literal — change both together.
 - `lint` is still a placeholder like the other packages until ESLint lands repo-wide (T0.2).
