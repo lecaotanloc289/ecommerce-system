@@ -21,8 +21,10 @@ interface Candidate {
 
 /**
  * `release-payouts`: COMPLETED sub-orders, not paid out yet, whose hold period has passed
- * (`completedAt + holdPeriodDays <= now`, DB clock) and that carry no PENDING/SUCCEEDED refund →
- * the vendor's net goes from escrow to its wallet, one transaction per sub-order.
+ * (`completedAt + holdPeriodDays <= now`, DB clock), that carry no PENDING/SUCCEEDED refund and
+ * whose vendor is ACTIVE → the vendor's net goes from escrow to its wallet, one transaction per
+ * sub-order. A suspended (or otherwise non-ACTIVE) vendor's payouts are held in escrow, not
+ * dropped: they are picked up again once the platform reactivates the vendor.
  */
 export async function releasePayouts(ctx: JobContext) {
   const { holdPeriodDays } = await loadTunables();
@@ -37,6 +39,7 @@ export async function releasePayouts(ctx: JobContext) {
         AND NOT EXISTS (
           SELECT 1 FROM refunds r
           WHERE r.sub_order_id = so.id AND r.status IN ('PENDING', 'SUCCEEDED'))
+        AND EXISTS (SELECT 1 FROM vendors v WHERE v.id = so.vendor_id AND v.status = 'ACTIVE')
         AND so.id > ${afterId}
       ORDER BY so.id
       LIMIT ${limit}::int`,
@@ -51,7 +54,8 @@ export async function releasePayouts(ctx: JobContext) {
  * 1. Lock the ORDER row first (refunds / fulfilment / confirmation take the same first lock), so
  *    two concurrent runs — or a run and an admin refund — serialise here.
  * 2. Re-check under the lock: COMPLETED, `payout_released_at IS NULL`, hold passed (DB clock), no
- *    PENDING/SUCCEEDED refund. Otherwise `skipped` (the other run already paid it).
+ *    PENDING/SUCCEEDED refund. Otherwise `skipped` (the other run already paid it). Vendor not
+ *    ACTIVE (suspended since the candidate scan) → `skipped` + warn log; retried after reactivation.
  * 3. Wallet must exist in the sub-order currency — else `skipped` + error log (needs a human).
  * 4. `payout_released_at = now` `WHERE … IS NULL AND status = 'COMPLETED'` (1 row or throw).
  * 5. Ledger group `PAYOUT_OUT` from `computePayoutPostings`: `PLATFORM_ESCROW −paid`,
@@ -68,16 +72,25 @@ export async function releasePayout(
 ): Promise<ItemOutcome> {
   const order = await lockOrder(tx, ref.orderId);
   if (!order) return 'skipped';
-  const [check] = await tx.$queryRaw<{ due: boolean }[]>`
+  const [check] = await tx.$queryRaw<{ due: boolean; vendorId: string; vendorStatus: string }[]>`
     SELECT (so.status = 'COMPLETED'
             AND so.payout_released_at IS NULL
             AND so.completed_at + make_interval(days => ${holdPeriodDays}::int)
                 <= (now() AT TIME ZONE 'UTC')
             AND NOT EXISTS (
               SELECT 1 FROM refunds r
-              WHERE r.sub_order_id = so.id AND r.status IN ('PENDING', 'SUCCEEDED'))) AS due
-    FROM sub_orders so WHERE so.id = ${ref.id} AND so.order_id = ${ref.orderId}`;
+              WHERE r.sub_order_id = so.id AND r.status IN ('PENDING', 'SUCCEEDED'))) AS due,
+           v.id AS "vendorId", v.status::text AS "vendorStatus"
+    FROM sub_orders so JOIN vendors v ON v.id = so.vendor_id
+    WHERE so.id = ${ref.id} AND so.order_id = ${ref.orderId}`;
   if (!check?.due) return 'skipped';
+  if (check.vendorStatus !== 'ACTIVE') {
+    log.warn(
+      { subOrderId: ref.id, vendorId: check.vendorId, vendorStatus: check.vendorStatus },
+      'payout held: vendor is not ACTIVE — released after reactivation',
+    );
+    return 'skipped';
+  }
 
   const so = await tx.subOrder.findUniqueOrThrow({
     where: { id: ref.id },
