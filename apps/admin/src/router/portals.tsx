@@ -3,6 +3,7 @@ import {
   CalendarDays,
   FileCheck,
   LayoutDashboard,
+  MessageCircle,
   Package,
   RotateCcw,
   Settings,
@@ -41,6 +42,7 @@ import { ShippingPage } from '@/pages/vendor/shipping-page';
 import { StaffPage } from '@/pages/vendor/staff-page';
 import { VendorDashboardPage } from '@/pages/vendor/vendor-dashboard-page';
 import { WalletPage } from '@/pages/vendor/wallet-page';
+import { ZaloPage } from '@/pages/vendor/zalo-page';
 
 /**
  * One entry = one sidebar link + one route under the portal. `roles` narrows access within the
@@ -97,6 +99,7 @@ export const VENDOR_PORTAL: PortalConfig = {
       element: <VendorOrdersPage />,
     },
     { path: 'shipping', labelKey: 'admin.nav.shipping', icon: Truck, element: <ShippingPage /> },
+    { path: 'zalo', labelKey: 'admin.zalo.title', icon: MessageCircle, element: <ZaloPage /> },
     {
       path: 'wallet',
       labelKey: 'admin.nav.wallet',
