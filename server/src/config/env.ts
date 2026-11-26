@@ -92,7 +92,8 @@ export const EnvSchema = z
     /**
      * Shared with the same-origin `/v1` proxies (storefront Worker, admin Pages Function). A
      * request carrying it in `x-api-proxy-secret` counts as one more trusted hop: its client IP is
-     * the X-Forwarded-For entry the proxy wrote. Unset → no request gets the extra hop.
+     * the X-Forwarded-For entry the proxy wrote. Unset (local dev only — required in production)
+     * → no request gets the extra hop.
      */
     API_PROXY_SECRET: SecretSchema.optional(),
 
@@ -143,6 +144,13 @@ export const EnvSchema = z
       path: ['OAUTH_CALLBACK_ORIGIN_WEB'],
     },
   )
+  // Deployed browsers reach the API through the /v1 proxies: without the secret every user would
+  // share the rate-limit buckets of the proxy's egress IPs.
+  .refine((env) => env.NODE_ENV !== 'production' || env.API_PROXY_SECRET !== undefined, {
+    message:
+      'API_PROXY_SECRET is required in production (same value on the storefront Worker and the admin Pages project)',
+    path: ['API_PROXY_SECRET'],
+  })
   .refine(
     (env) =>
       env.NODE_ENV !== 'production' ||

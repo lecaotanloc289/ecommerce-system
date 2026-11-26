@@ -189,6 +189,29 @@ describe('Auth HTTP flow', () => {
     expect(store.families.size).toBe(0);
   });
 
+  it.each([
+    ['only the admin state cookie', { oauth_state_admin: 'admin.real' }, 'http://localhost:5173'],
+    ['only the web state cookie', { oauth_state_web: 'web.real' }, 'http://localhost:3000'],
+    [
+      'both state cookies',
+      { oauth_state_web: 'web.a', oauth_state_admin: 'admin.b' },
+      'http://localhost:3000',
+    ],
+    ['no state cookie', {}, 'http://localhost:3000'],
+  ])(
+    'a callback without ?state fails on the landing page of the app the browser came from: %s',
+    async (_case, cookies, origin) => {
+      const res = await app.inject({
+        method: 'GET',
+        url: '/v1/auth/google/callback?error=access_denied',
+        cookies,
+      });
+      expect(res.statusCode).toBe(302);
+      expect(res.headers.location).toBe(`${origin}/auth/callback?error=auth.error.oauth-failed`);
+      expect(cookieNamed(res.cookies, 'refresh_token')).toBeUndefined();
+    },
+  );
+
   it('callback exchanges the code with the callback URL of the app that started the login and returns there', async () => {
     const callbackUrls = stubGoogleExchange();
 

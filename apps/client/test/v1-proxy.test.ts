@@ -35,7 +35,8 @@ describe('route handler /v1/[...path]', () => {
     }
   });
 
-  it('forwards a browser call to API_URL with the edge client IP and the proxy secret', async () => {
+  it('on Workers, forwards a browser call to API_URL with the edge client IP and the proxy secret', async () => {
+    vi.stubGlobal('navigator', { userAgent: 'Cloudflare-Workers' });
     vi.stubEnv('API_URL', `${API}/v1`);
     vi.stubEnv('API_PROXY_SECRET', SECRET);
     const calls = stubFetch(() => Response.json({ items: [] }));
@@ -66,6 +67,23 @@ describe('route handler /v1/[...path]', () => {
       'x-forwarded-host': 'elma-web-prod.example.workers.dev',
       'x-api-proxy-secret': SECRET,
     });
+  });
+
+  it('off Workers (next dev / next start), does not vouch for a client-supplied CF-Connecting-IP', async () => {
+    vi.stubEnv('API_URL', API);
+    vi.stubEnv('API_PROXY_SECRET', SECRET);
+    const calls = stubFetch(() => Response.json({ items: [] }));
+
+    await route.GET(
+      new Request(`${SHOP}/v1/cart`, {
+        headers: { 'cf-connecting-ip': '6.6.6.6', 'x-forwarded-for': '6.6.6.6' },
+      }),
+    );
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.headers.has('x-forwarded-for')).toBe(false);
+    expect(calls[0]?.headers.has('x-api-proxy-secret')).toBe(false);
+    expect(calls[0]?.headers.has('cf-connecting-ip')).toBe(false);
   });
 
   it('falls back to NEXT_PUBLIC_API_URL, then to the local API outside production', async () => {

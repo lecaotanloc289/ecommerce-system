@@ -192,7 +192,8 @@ function. Cookies are therefore first-party on the admin origin and sign-in pers
   `AUTH_REDIRECT_URL_ADMIN` must be the admin origin of that environment,
   `<admin origin>/v1/auth/google/callback` and `…/facebook/callback` must be registered redirect URIs in the
   Google / Facebook consoles, and `API_PROXY_SECRET` must be set on the Pages project (both environments) —
-  see `docs/ci-cd-plan.md` "Same-origin `/v1` proxies".
+  see `docs/ci-cd-plan.md` "Same-origin `/v1` proxies". Sign-in only completes on that one admin origin:
+  a per-deployment URL (`<hash>.elma-admin.pages.dev`) serves the app but its logins fail at the callback.
 - Tests: `test/v1-proxy.test.ts` (the function with a fake `fetch`), `normalizeApiUrl` in `test/lib.test.ts`;
   the forwarding rules themselves are tested in `packages/sdk/test/proxy.test.ts`.
 

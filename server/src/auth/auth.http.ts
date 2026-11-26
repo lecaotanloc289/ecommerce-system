@@ -80,6 +80,16 @@ export function readOAuthStateCookie(request: FastifyRequest, app: AuthApp): str
 }
 
 /**
+ * The app whose state cookie this browser holds, when it holds exactly one (deployed, an app
+ * origin only ever has its own). Used to pick the failure landing page of a callback whose
+ * `?state` names no app; it is no proof that the login started there.
+ */
+export function oauthStateCookieApp(request: FastifyRequest): AuthApp | null {
+  const held = AuthAppSchema.options.filter((app) => readOAuthStateCookie(request, app));
+  return held.length === 1 ? (held[0] ?? null) : null;
+}
+
+/**
  * Where the provider sends the browser back to for a login started from `app`: the callback
  * route on the origin that app reaches the API through (`OAUTH_CALLBACK_ORIGIN_WEB|ADMIN`). The
  * same URL must be registered as a redirect URI in the provider console.

@@ -77,10 +77,16 @@ describe('parseEnv', () => {
     ).toThrow(/OAUTH_CALLBACK_ORIGIN_WEB and OAUTH_CALLBACK_ORIGIN_ADMIN/);
   });
 
-  it('keeps API_PROXY_SECRET optional but at least 32 characters', () => {
+  it('keeps API_PROXY_SECRET optional outside production but at least 32 characters', () => {
     expect(testEnv().API_PROXY_SECRET).toBeUndefined();
     expect(testEnv({ API_PROXY_SECRET: 'p'.repeat(32) }).API_PROXY_SECRET).toHaveLength(32);
     expect(() => testEnv({ API_PROXY_SECRET: 'short' })).toThrow(/API_PROXY_SECRET/);
+  });
+
+  it('requires API_PROXY_SECRET in production (browsers only arrive through the /v1 proxies)', () => {
+    expect(() => testEnv({ NODE_ENV: 'production' })).toThrow(
+      /API_PROXY_SECRET is required in production/,
+    );
   });
 
   describe('live streaming', () => {
@@ -113,16 +119,17 @@ describe('parseEnv', () => {
         /LIVE_STREAM_PROVIDER/,
       );
       expect(() => testEnv({ NODE_ENV: 'production' })).toThrow(/LIVE_STREAM_PROVIDER/);
-      // Production also requires non-localhost storage URLs and OAuth callback origins.
-      const productionUrls = {
+      // Production also requires non-localhost storage URLs and OAuth callback origins, and the
+      // /v1 proxy secret.
+      const production = {
+        NODE_ENV: 'production',
         S3_ENDPOINT: 'https://account.r2.cloudflarestorage.com',
         MEDIA_PUBLIC_BASE_URL: 'https://media.example.com',
         OAUTH_CALLBACK_ORIGIN_WEB: 'https://shop.example.com',
         OAUTH_CALLBACK_ORIGIN_ADMIN: 'https://admin.example.com',
+        API_PROXY_SECRET: 'test-api-proxy-secret-0123456789abcdef',
       };
-      expect(() =>
-        testEnv({ NODE_ENV: 'production', ...productionUrls, ...cloudflare }),
-      ).not.toThrow();
+      expect(() => testEnv({ ...production, ...cloudflare })).not.toThrow();
     });
 
     it('rejects an unknown provider', () => {
