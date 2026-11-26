@@ -87,8 +87,12 @@ export const EnvSchema = z
      * Shared secret of the storefront SSR (decision H4). A request presenting it may name the end
      * user's IP, and is then rate-limited per that IP instead of the SSR's own egress IP.
      * Unset → no caller is trusted (every request is keyed by `clientIp()`).
+     * Visible ASCII only: it travels in an HTTP header, where a space, a newline or a non-ASCII
+     * character would never arrive intact — such a key could not match (or breaks the caller).
      */
-    SSR_CLIENT_KEY: SecretSchema.optional(),
+    SSR_CLIENT_KEY: SecretSchema.regex(/^[\x21-\x7e]+$/, {
+      message: 'Must be printable ASCII without whitespace (it is sent in an HTTP header)',
+    }).optional(),
 
     /**
      * Payment gateways (webhook verification only — the worker creates sessions and refunds).

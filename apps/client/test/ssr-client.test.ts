@@ -25,6 +25,20 @@ describe('ssrClientHeaders', () => {
       expect(ssrClientHeaders(key, '203.0.113.7')).toEqual({});
     }
   });
+
+  it('returns nothing for a key or an IP that cannot be a header value', () => {
+    // `Headers.set()` would throw on these and fail the page; the API never accepts such a key.
+    for (const key of [
+      'mật-khẩu-bí-mật-của-cửa-hàng-0123456789',
+      `${KEY.slice(0, 10)}\n${KEY.slice(10)}`,
+      `${KEY.slice(0, 10)} ${KEY.slice(10)}`,
+    ]) {
+      expect(ssrClientHeaders(key, '203.0.113.7')).toEqual({});
+    }
+    for (const ip of ['203.0.113.7\r\nx-injected: 1', '203.0.113.7, 198.51.100.1', 'địa-chỉ']) {
+      expect(ssrClientHeaders(KEY, ip)).toEqual({});
+    }
+  });
 });
 
 // The page request's headers, as `next/headers` would return them.
@@ -83,6 +97,15 @@ describe('server-side API reads (lib/api/server.ts)', () => {
   it('sends neither header when the page request has no CF-Connecting-IP', async () => {
     vi.stubEnv('SSR_CLIENT_KEY', KEY);
     incoming.current = new Headers({ 'x-forwarded-for': '198.51.100.1' });
+
+    const request = await readSettings();
+    expect(request.headers.has(SSR_CLIENT_KEY_HEADER)).toBe(false);
+    expect(request.headers.has(SSR_CLIENT_IP_HEADER)).toBe(false);
+  });
+
+  it('a key that cannot be a header value does not break the read (no header is sent)', async () => {
+    vi.stubEnv('SSR_CLIENT_KEY', 'mật-khẩu-bí-mật-của-cửa-hàng-0123456789');
+    incoming.current = new Headers({ 'cf-connecting-ip': '203.0.113.7' });
 
     const request = await readSettings();
     expect(request.headers.has(SSR_CLIENT_KEY_HEADER)).toBe(false);
