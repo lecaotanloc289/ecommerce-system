@@ -12,10 +12,13 @@ import { useLocale } from '@/i18n/use-locale';
 import { compact } from '@/lib/compact';
 import { unwrap } from '@/lib/api-error';
 import { useCursorList } from '@/lib/use-cursor-list';
+import { DuplicatePaymentsSection } from './duplicate-payments';
 import { RetryRefundAction } from './retry-refund';
 
 type RefundRow = {
   id: string;
+  /** Null for an order-level refund of a duplicate payment. */
+  subOrderId: string | null;
   orderId: string;
   amount: Money;
   status: 'PENDING' | 'SUCCEEDED' | 'FAILED';
@@ -25,7 +28,10 @@ type RefundRow = {
 
 const STATUS_KEYS = { PENDING: 'pending', SUCCEEDED: 'succeeded', FAILED: 'failed' } as const;
 
-/** `/platform/refunds` — all refunds, status filter; ADMIN can retry a FAILED one. */
+/**
+ * `/platform/refunds` — duplicate payments waiting for a refund (`DuplicatePaymentsSection`), then
+ * all refunds with a status filter; ADMIN can retry a FAILED one.
+ */
 export function RefundsPage() {
   const { t, locale } = useLocale();
   const [status, setStatus] = useState('');
@@ -52,7 +58,19 @@ export function RefundsPage() {
       ),
     },
     { header: t('admin.platform.refunds.amount'), cell: (r) => <MoneyText money={r.amount} /> },
-    { header: t('admin.platform.refunds.reason'), cell: (r) => r.reason },
+    {
+      header: t('admin.platform.refunds.reason'),
+      cell: (r) => (
+        <span className="flex flex-col gap-0.5">
+          {r.reason}
+          {r.subOrderId === null ? (
+            <span className="text-body-s text-text-muted">
+              {t('admin.platform.refunds.duplicateTag')}
+            </span>
+          ) : null}
+        </span>
+      ),
+    },
     {
       header: t('admin.platform.common.statusFilter'),
       cell: (r) => <StatusBadge status={r.status} />,
@@ -64,6 +82,10 @@ export function RefundsPage() {
   return (
     <>
       <PageHeader title={t('admin.nav.refunds')} />
+      <DuplicatePaymentsSection />
+      <h2 className="mb-3 font-heading text-body-l font-semibold text-text-primary">
+        {t('admin.platform.refunds.listTitle')}
+      </h2>
       <FilterBar>
         <FilterSelect
           label={t('admin.platform.common.statusFilter')}

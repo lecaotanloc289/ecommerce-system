@@ -1081,6 +1081,12 @@ export const en = {
         noConfirmedPayment: 'The order has no confirmed payment.',
         refundExists: 'A refund already exists for this sub-order.',
         refundNotFailed: 'Only a refund the provider refused (failed) can be retried.',
+        paymentNotConfirmed:
+          'The payment is not in the confirmed state (it may already have been refunded).',
+        duplicateRefundExists:
+          'A refund already exists for this payment. If it failed, retry it in the refunds list.',
+        notDuplicate:
+          'This payment is not a duplicate: it paid for the order, or its money is not held by the platform.',
       },
       refunds: {
         refund: 'Refund',
@@ -1092,6 +1098,18 @@ export const en = {
         retryDescription:
           'The payment provider refused this refund of {amount}. A new refund request is sent to the provider; the books are not changed again.',
         retried: 'Refund requested again.',
+        listTitle: 'All refunds',
+        duplicateTag: 'Duplicate payment',
+        duplicatesTitle: 'Duplicate payments',
+        duplicatesDescription:
+          'Payments confirmed for an order that was already paid. The platform holds the money until it is refunded to the customer.',
+        noDuplicates: 'No duplicate payments are waiting for a refund.',
+        confirmedAt: 'Confirmed',
+        refundDuplicate: 'Refund payment',
+        refundDuplicateTitle: 'Refund duplicate payment',
+        refundDuplicateDescription:
+          'The whole payment of {amount} is returned to the customer through the payment provider. The order and its sub-orders do not change. This cannot be undone.',
+        duplicateRefunded: 'Refund requested.',
       },
       settings: {
         description: 'Changes apply to new checkouts only; existing orders keep their snapshot.',

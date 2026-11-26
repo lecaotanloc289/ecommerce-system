@@ -365,6 +365,119 @@ describe('refunds: retry a FAILED provider refund', () => {
   });
 });
 
+describe('refunds: duplicate payments', () => {
+  const DUPLICATE = {
+    id: 'PAY2',
+    orderId: 'ORD1',
+    attemptNo: 2,
+    provider: 'VNPAY',
+    amount: VND(230000),
+    providerTxnId: '14400002',
+    confirmedAt: '2026-11-26T03:00:00.000Z',
+  };
+  const ORDER_LEVEL_REFUND = {
+    id: 'R9',
+    subOrderId: null,
+    paymentId: 'PAY2',
+    orderId: 'ORD1',
+    vendorId: null,
+    amount: VND(230000),
+    status: 'PENDING',
+    reason: 'Paid twice',
+    providerRefundId: null,
+    requestedById: 'U1',
+    createdAt: '2026-11-26T03:05:00.000Z',
+    updatedAt: '2026-11-26T03:05:00.000Z',
+  };
+  const DUPLICATES = 'GET /v1/platform/payments/duplicates';
+  const REFUND_DUPLICATE = 'POST /v1/platform/payments/PAY2/refund-duplicate';
+  const duplicates = () => json({ items: [DUPLICATE], nextCursor: null });
+
+  it('lists them and lets an admin refund one with a reason, idempotently', async () => {
+    signInAs(['PLATFORM_ADMIN']);
+    let refunded = false;
+    const api = fakeApi({
+      [DUPLICATES]: () => (refunded ? json(EMPTY_PAGE) : duplicates()),
+      'GET /v1/platform/refunds': () =>
+        json({ items: refunded ? [ORDER_LEVEL_REFUND] : [], nextCursor: null }),
+      [REFUND_DUPLICATE]: () => {
+        refunded = true;
+        return json(ORDER_LEVEL_REFUND, 201);
+      },
+    });
+    renderAt('/platform/refunds');
+    const user = ui();
+
+    const table = await screen.findByRole('table', { name: 'Duplicate payments' });
+    expect(within(table).getByRole('link', { name: 'ORD1' }).getAttribute('href')).toBe(
+      '/platform/orders?id=ORD1',
+    );
+    expect(within(table).getByText('VNPAY · Attempt 2')).toBeTruthy();
+    expect(within(table).getByText('14400002')).toBeTruthy();
+
+    await user.click(within(table).getByRole('button', { name: 'Refund payment' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Refund duplicate payment' });
+    expect(within(dialog).getByText(/whole payment of/)).toBeTruthy();
+    // A reason is required before anything is sent.
+    await user.click(within(dialog).getByRole('button', { name: 'Refund payment' }));
+    expect(api.posts(REFUND_DUPLICATE)).toHaveLength(0);
+    await user.type(within(dialog).getByRole('textbox'), '  Paid twice ');
+    await user.click(within(dialog).getByRole('button', { name: 'Refund payment' }));
+
+    await waitFor(() => expect(api.posts(REFUND_DUPLICATE)).toHaveLength(1));
+    const post = nth(api.posts(REFUND_DUPLICATE), 0);
+    expect(post.headers.get('Idempotency-Key')).toMatch(/^[0-9A-Z]{26}$/);
+    expect(await post.json()).toEqual({ reason: 'Paid twice' });
+
+    // The payment leaves the section and shows up as an order-level refund in the list.
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Refund duplicate payment' })).toBeNull(),
+    );
+    expect(await screen.findByText('No duplicate payments are waiting for a refund.')).toBeTruthy();
+    const refunds = await screen.findByRole('table', { name: 'Refunds' });
+    expect(within(refunds).getByText('Paid twice')).toBeTruthy();
+    expect(within(refunds).getByText('Duplicate payment')).toBeTruthy();
+  });
+
+  it('shows the server reason when the payment is not refundable', async () => {
+    signInAs(['PLATFORM_ADMIN']);
+    fakeApi({
+      [DUPLICATES]: duplicates,
+      [REFUND_DUPLICATE]: () =>
+        err(409, 'refund.error.not-refundable', { paymentId: 'PAY2', reason: 'not-duplicate' }),
+    });
+    renderAt('/platform/refunds');
+    const user = ui();
+
+    await user.click(await screen.findByRole('button', { name: 'Refund payment' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Refund duplicate payment' });
+    await user.type(within(dialog).getByRole('textbox'), 'Paid twice');
+    await user.click(within(dialog).getByRole('button', { name: 'Refund payment' }));
+    expect(await within(dialog).findByText(/not a duplicate/)).toBeTruthy();
+  });
+
+  it('shows the list to PLATFORM_STAFF without the refund action', async () => {
+    signInAs(['PLATFORM_STAFF']);
+    fakeApi({ [DUPLICATES]: duplicates });
+    renderAt('/platform/refunds');
+
+    const table = await screen.findByRole('table', { name: 'Duplicate payments' });
+    expect(within(table).getByText('14400002')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Refund payment' })).toBeNull();
+    expect(within(table).queryByRole('columnheader', { name: 'Actions' })).toBeNull();
+  });
+
+  it('translates the duplicate-payment reasons (en + vi)', () => {
+    const refused = (reason: string) =>
+      new ApiError(409, 'refund.error.not-refundable', { paymentId: 'PAY2', reason });
+    expect(errorMessage('en', refused('payment-not-confirmed'))).toContain('confirmed state');
+    expect(errorMessage('en', refused('duplicate-refund-exists'))).toContain(
+      'already exists for this payment',
+    );
+    expect(errorMessage('vi', refused('not-duplicate'))).toContain('không phải thanh toán trùng');
+  });
+});
+
 const SETTINGS = {
   id: 'S1',
   commissionBps: 250,

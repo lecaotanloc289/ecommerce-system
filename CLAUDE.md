@@ -436,6 +436,8 @@ Order (parent, customer-facing)
   │                  → DELIVERED → COMPLETED / REFUNDED / CANCELLED
   ├── CouponRedemption[]             (platform-scoped coupons)
   ├── Payment[]                      (one row per attempt; latest = current; refunds reference it)
+  ├── Refund[]                       (order-level: admin refund of a whole duplicate payment, tied to
+  │                                   no sub-order; at most one non-FAILED per payment)
   └── LedgerEntry[]                  (escrow IN, payout OUT, refund, fees)
 
 PlatformSettings (singleton row)
