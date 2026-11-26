@@ -188,9 +188,13 @@ async (payload, ctx) => { … }) }`. Rules: re-read state through `ctx.tx` and w
 Contracts: `docs/superpowers/plans/2026-11-23-live-shopping.md` §1 (outbox payloads §1.4, Redis keys
 §1.5, state machine §1.8) — that plan still describes a separate live outbox worker; its handlers
 and grace job were folded in here (H2). The API (`server/src/live`) writes the `live_session.*` rows;
-`createLiveShopping` (`src/live/index.ts`) builds the stream provider (`@repo/streaming`), a Redis
-connection for PUBLISH / key commands (default retry limits — not the BullMQ connection, whose
-commands never fail during an outage) and the `LiveGraceWorker`.
+`createLiveShopping` (`src/live/index.ts`) builds the stream provider (`@repo/streaming`), the
+`LiveGraceWorker` and two Redis connections of its own — never the BullMQ connection, whose
+commands wait for Redis for ever during an outage: one for PUBLISH / key commands (default retry
+limits) and one that adds the grace jobs (`enableOfflineQueue: false`). Handlers run inside the
+event's DB transaction and hold a dispatcher lane, so a Redis outage must fail them (retried with
+backoff) — on the BullMQ connection a single `live_session.encoder_disconnected` event would stall
+every other outbox event until Redis is back.
 
 | Event                               | Action                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -210,9 +214,10 @@ commands never fail during an outage) and the `LiveGraceWorker`.
   `PermanentError: stream provider refused: …`). Everything else — retryable provider errors,
   Redis / DB failures, `LiveEventValidationError` (a realtime event failing core's
   `LiveEventSchema`) — is retried by the dispatcher (10 attempts, 5 s … backoff, ~43 min).
-- **Grace queue** (`live-disconnect-grace`, BullMQ on the `connectRedis()` connection, worker
-  concurrency = `OUTBOX_CONCURRENCY`): job data `{ liveSessionId, disconnectedAt }`; BullMQ forbids
-  `:` in custom job ids, so the plan's `grace:{id}:{ms}` is written with `-`. Retry policy
+- **Grace queue** (`live-disconnect-grace`; BullMQ worker on the `connectRedis()` connection,
+  concurrency = `OUTBOX_CONCURRENCY`; jobs are added on the fail-fast connection above): job data
+  `{ liveSessionId, disconnectedAt }`; BullMQ forbids `:` in custom job ids, so the plan's
+  `grace:{id}:{ms}` is written with `-`. Retry policy
   (`GRACE_JOB_OPTIONS` + `WORKER_SETTINGS`): 15 attempts, `capped-exponential` backoff 2 s, 4 s, …
   512 s, then 10 min each (~67 min); completed jobs kept 24 h, failed 7 days (by age only).
   Malformed job data → `UnrecoverableError` (no retry). Failures are logged with a `stage`
@@ -227,7 +232,8 @@ DISCONNECT_TIMEOUT`, `peakViewers = max(db, Redis live:{id}:peak)` + outbox `liv
   dedupe; a unique suffix if that is the running job itself). Already ended by DISCONNECT_TIMEOUT →
   re-publish only.
 - **Shutdown:** `live.close()` runs after the dispatcher drain (an in-flight handler may still add a
-  grace job): waits for running grace jobs, closes the queue and the publish connection.
+  grace job): waits for running grace jobs, closes the queue and its two connections (`QUIT` when
+  connected, else the socket is dropped — it never waits for an unreachable Redis).
 
 **Known limits**
 
@@ -420,11 +426,11 @@ container: one fixed schedule per job even with two schedulers, every job runs. 
 provision happy / replay / skip / three races, failed race-loss retire retried, pending-input
 adoption, input id committed although the event failed afterwards, retire, grace scheduling +
 dedupe, bad payload and non-retryable provider error dead-lettered at once, retryable error
-retried until the attempts run out; `test/live-grace.test.ts` — grace job (end + outbox + publish
-
-- TTLs, idempotent replay, reconnect, disconnect → reconnect → disconnect, skew re-schedule,
-  vendor-ended no-op), retry policy, malformed job data on real BullMQ, and end to end through
-  `createLiveShopping` (disconnect event → delayed job → ENDED → input retired → clean close);
-  `test/env.test.ts` — the live env rules. Boundaries use
-  one transaction (where `now()` is fixed) instead of sleeps: `support/market.ts` `setSubOrderTime`
-  sets timestamps relative to the DB clock.
+retried until the attempts run out; `test/live-grace.test.ts` — grace job (end, outbox row, publish
+and TTLs, idempotent replay, reconnect, disconnect → reconnect → disconnect, skew re-schedule,
+vendor-ended no-op), retry policy, malformed job data on real BullMQ, end to end through
+`createLiveShopping` (disconnect event → delayed job → ENDED → input retired → clean close), and a
+Redis outage (its container is stopped: the grace enqueue fails at once, the event is retried, the
+poll returns, `close()` does not hang); `test/env.test.ts` — the live env rules. Boundaries use
+one transaction (where `now()` is fixed) instead of sleeps: `support/market.ts` `setSubOrderTime`
+sets timestamps relative to the DB clock.

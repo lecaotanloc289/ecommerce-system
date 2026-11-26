@@ -11,7 +11,7 @@ export interface LiveShopping {
   handlerDeps: LiveSessionDeps;
   /** Starts consuming `live-disconnect-grace` jobs. */
   start(): void;
-  /** Drains the grace worker, closes its queue and the publish connection. Idempotent. */
+  /** Drains the grace worker, closes its queue and the two connections made here. Idempotent. */
   close(): Promise<void>;
 }
 
@@ -25,11 +25,25 @@ export function createLiveShopping(
   // Own connection for PUBLISH / key commands: default retry limits, so a Redis outage fails the
   // handler (retried with backoff) instead of parking the command behind BullMQ's endless retries.
   const redis = new Redis(env.REDIS_URL);
-  redis.on('error', (error) => {
-    log.warn({ err: describeError(error) }, 'live redis error');
-  });
+  // Own connection for adding grace jobs, offline queue disabled: the add runs inside the event's
+  // DB transaction (`live_session.encoder_disconnected`), so during a Redis outage it must fail at
+  // once. On `bullConnection` it would wait for Redis for ever, holding the row lock, a DB
+  // connection and the dispatcher lane — one such event would stall every other outbox event.
+  const producer = new Redis(env.REDIS_URL, { enableOfflineQueue: false });
+  for (const [name, connection] of [
+    ['publish', redis],
+    ['grace-producer', producer],
+  ] as const) {
+    connection.on('error', (error) => {
+      log.warn({ connection: name, err: describeError(error) }, 'live redis error');
+    });
+  }
   // Same meaning as for the dispatcher: parallel units of work, each needing a DB connection.
-  const grace = new LiveGraceWorker(bullConnection, redis, log, env.OUTBOX_CONCURRENCY);
+  const grace = new LiveGraceWorker(
+    { worker: bullConnection, producer, publish: redis },
+    log,
+    env.OUTBOX_CONCURRENCY,
+  );
   let closing: Promise<void> | null = null;
   return {
     handlerDeps: { redis, streamProvider, graceQueue: grace.queue },
@@ -39,9 +53,20 @@ export function createLiveShopping(
     close: () => {
       closing ??= (async () => {
         await grace.close();
-        await redis.quit();
+        await Promise.all([closeConnection(redis), closeConnection(producer)]);
       })();
       return closing;
     },
   };
+}
+
+/** QUIT when connected, else just drop the socket: shutdown never waits for an unreachable Redis. */
+async function closeConnection(connection: Redis): Promise<void> {
+  if (connection.status !== 'ready') {
+    connection.disconnect();
+    return;
+  }
+  await connection.quit().catch(() => {
+    connection.disconnect();
+  });
 }

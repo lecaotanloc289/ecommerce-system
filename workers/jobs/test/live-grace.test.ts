@@ -19,9 +19,9 @@ import {
   LIVE_DISCONNECT_GRACE_QUEUE,
 } from '../src/live/grace-queue';
 import { LiveGraceWorker } from '../src/live/grace-worker';
-import { OutboxDispatcher } from '../src/outbox/dispatcher';
+import { DEAD_LETTER_AT, OutboxDispatcher } from '../src/outbox/dispatcher';
 import { connectRedis } from '../src/redis';
-import { FakeMailer, insertEvent, prisma, silentLog } from './support/fixtures';
+import { eventRow, FakeMailer, insertEvent, prisma, silentLog } from './support/fixtures';
 import {
   createSession,
   GRACE_SECONDS,
@@ -237,7 +237,11 @@ describe('grace queue (real BullMQ)', () => {
   });
 
   it('malformed job data fails once (never retried)', async () => {
-    const worker = new LiveGraceWorker(bull, redis, silentLog, 2);
+    const worker = new LiveGraceWorker(
+      { worker: bull, producer: bull, publish: redis },
+      silentLog,
+      2,
+    );
     worker.start();
     try {
       const added = await worker.queue.add(
@@ -314,4 +318,58 @@ describe('grace queue (real BullMQ)', () => {
       await live.close(); // idempotent
     }
   });
+
+  it('Redis outage: the grace enqueue fails fast and the event is retried — the dispatcher is not stalled', async () => {
+    const outage = await startRedis();
+    let isStopped = false;
+    const outageBull = await connectRedis(outage.url);
+    outageBull.on('error', () => undefined);
+    const env = parseEnv({
+      NODE_ENV: 'test',
+      DATABASE_URL: process.env.DATABASE_URL,
+      REDIS_URL: outage.url,
+      CRM_UNSUBSCRIBE_SECRET: 'x'.repeat(32),
+    });
+    const live = createLiveShopping(env, outageBull, silentLog, new FakeStreamProvider());
+    const dispatcher = new OutboxDispatcher(
+      createHandlers({
+        live: live.handlerDeps,
+        mailer: new FakeMailer(),
+        providers: {},
+        webOrigin: 'http://localhost:3000',
+        adminOrigin: 'http://localhost:5173',
+        apiPublicUrl: 'http://localhost:3001',
+      }),
+      silentLog,
+      { batchSize: 50, concurrency: 2, pollIntervalMs: 10 },
+    );
+    try {
+      await live.handlerDeps.graceQueue.waitUntilReady();
+      const disconnectedAt = secondsAgo(5);
+      const id = await createSession(owner, {
+        status: 'LIVE',
+        encoderDisconnectedAt: disconnectedAt,
+      });
+      const event = await insertEvent('live_session.encoder_disconnected', job(id, disconnectedAt));
+      await outage.stop();
+      isStopped = true;
+      await vi.waitFor(() => {
+        expect(outageBull.status).not.toBe('ready');
+      });
+
+      // On the BullMQ connection (its commands wait for Redis for ever) this poll never returned:
+      // the handler runs inside the event's transaction and holds a dispatcher lane.
+      await dispatcher.pollOnce();
+
+      const row = await eventRow(event.id);
+      expect(row.processedAt).toBeNull();
+      expect(row.attempts).toBe(1);
+      expect(row.nextAttemptAt).not.toEqual(DEAD_LETTER_AT);
+      expect(row.lastError).toMatch(/enableOfflineQueue/);
+    } finally {
+      await live.close(); // does not wait for Redis either
+      outageBull.disconnect();
+      if (!isStopped) await outage.stop();
+    }
+  }, 20_000);
 });

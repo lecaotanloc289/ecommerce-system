@@ -4,6 +4,20 @@ import { describeError, type Logger } from '../logger';
 import { createGraceProcessor, type GraceJobData } from './grace';
 import { GRACE_JOB_OPTIONS, LIVE_DISCONNECT_GRACE_QUEUE, WORKER_SETTINGS } from './grace-queue';
 
+export interface LiveGraceConnections {
+  /** BullMQ worker connection (`maxRetriesPerRequest: null`), shared with the job scheduler. */
+  worker: Redis;
+  /**
+   * Connection the queue adds jobs on. `createLiveShopping` disables its offline queue: the
+   * `live_session.encoder_disconnected` handler adds its job inside the event's DB transaction, so
+   * during a Redis outage the add must fail at once (event retried with backoff). On the worker
+   * connection the command would wait for Redis for ever — and with it the dispatcher.
+   */
+  producer: Redis;
+  /** PUBLISH / key commands. */
+  publish: Redis;
+}
+
 /**
  * The `live-disconnect-grace` BullMQ queue and its worker. The `live_session.encoder_disconnected`
  * handler adds one delayed job per disconnect (`queue`); the worker runs `endIfStillDisconnected`
@@ -16,15 +30,12 @@ export class LiveGraceWorker {
   private closing: Promise<void> | null = null;
 
   constructor(
-    /** BullMQ connection (`maxRetriesPerRequest: null`), shared with the job scheduler. */
-    private readonly connection: Redis,
-    /** PUBLISH / key commands. */
-    private readonly redis: Redis,
+    private readonly connections: LiveGraceConnections,
     private readonly log: Logger,
     private readonly concurrency: number,
   ) {
     this.queue = new Queue<GraceJobData>(LIVE_DISCONNECT_GRACE_QUEUE, {
-      connection,
+      connection: connections.producer,
       defaultJobOptions: GRACE_JOB_OPTIONS,
     });
     this.queue.on('error', (error) => {
@@ -36,8 +47,16 @@ export class LiveGraceWorker {
     if (this.worker || this.closing) return;
     const worker = new Worker<GraceJobData>(
       LIVE_DISCONNECT_GRACE_QUEUE,
-      createGraceProcessor({ redis: this.redis, graceQueue: this.queue, log: this.log }),
-      { connection: this.connection, concurrency: this.concurrency, settings: WORKER_SETTINGS },
+      createGraceProcessor({
+        redis: this.connections.publish,
+        graceQueue: this.queue,
+        log: this.log,
+      }),
+      {
+        connection: this.connections.worker,
+        concurrency: this.concurrency,
+        settings: WORKER_SETTINGS,
+      },
     );
     worker.on('failed', (job, error) => {
       this.log.warn(
@@ -53,7 +72,7 @@ export class LiveGraceWorker {
   }
 
   /**
-   * Waits for the running grace jobs, then closes the queue (not the shared connection).
+   * Waits for the running grace jobs, then closes the queue (not the connections it was given).
    * Idempotent: concurrent calls share one close.
    */
   close(): Promise<void> {
