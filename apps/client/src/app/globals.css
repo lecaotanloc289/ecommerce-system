@@ -8,14 +8,26 @@
  * still get generated when @apps/web is built. */
 @source '../../../../packages/ui/src';
 
+/* Self-hosted fonts (components/layout/fonts.ts, next/font): its classes on <html> define
+ * --font-rubik / --font-roboto / --font-inter (hashed family + size-adjusted fallback).
+ * They replace the tokens' plain 'Rubik' / 'Roboto' family names. */
+:root {
+  --font-heading:
+    var(--font-rubik), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-sans:
+    var(--font-roboto), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue',
+    Arial, sans-serif;
+}
+
 /* Tiếng Việt dùng Inter — dấu thanh đầy đủ, tránh lỗi glyph của Rubik/Roboto.
  * Override token font; var() cascade tới body + mọi utility font-sans/font-heading. */
 html[lang='vi'] {
   --font-heading:
-    'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Arial,
+    var(--font-inter), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Arial,
     sans-serif;
   --font-sans:
-    'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Arial,
+    var(--font-inter), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Arial,
     sans-serif;
 }
 

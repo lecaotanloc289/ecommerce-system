@@ -8,6 +8,7 @@ import { CheckoutProvider } from '@/store/checkout-store';
 import { AppearanceProvider } from '@/store/appearance-store';
 import { SeasonalRibbon } from '@/components/seasonal/seasonal-ribbon';
 import { Toaster } from '@repo/ui';
+import { fontVariables } from './fonts';
 import { Navbar } from './navbar';
 import { Footer } from './footer';
 
@@ -28,18 +29,9 @@ const noFlashScript = `(function(){try{var s=localStorage,r=document.documentEle
  */
 export function StorefrontShell({ locale, children }: { locale: AppLocale; children: ReactNode }) {
   return (
-    <html lang={locale} suppressHydrationWarning>
+    <html lang={locale} className={fontVariables} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: noFlashScript }} />
-        {/* Elma design system fonts — Rubik (heading) + Roboto (body). See DESIGN.md §4.
-            Inter (vietnamese subset) overrides both for lang="vi" — full Vietnamese
-            diacritic coverage; see globals.css html[lang='vi']. */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Roboto:wght@400;500;700&family=Inter:wght@400;500;700&display=swap"
-          rel="stylesheet"
-        />
       </head>
       <body className="flex min-h-screen flex-col bg-bg-page text-text-body antialiased">
         {/* Locale only: text is translated with @repo/i18n's createWebTranslator (useT/useLocale),
