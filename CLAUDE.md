@@ -16,7 +16,7 @@ This file is the **constitution**. Every PR must respect the Golden Rules and NE
 
 ### Implementation status (as of 2026-11-26)
 
-- `packages/db` — done: Prisma schema (42 models, 28 enums) incl. ops fields (payment redirect/expiry, sub-order fulfilment and platform discount, `OutboxEvent.nextAttemptAt`), `Refund`, `VendorInvitation` the Zalo, vendor CRM and live-shopping tables; migrations, idempotent seed, ledger/money tests (see `packages/db/CLAUDE.md`).
+- `packages/db` — done: Prisma schema (43 models, 28 enums) incl. ops fields (payment redirect/expiry, sub-order fulfilment and platform discount, `OutboxEvent.nextAttemptAt`), `Refund`, `VendorInvitation` the Zalo, vendor CRM and live-shopping tables; migrations, idempotent seed, ledger/money tests (see `packages/db/CLAUDE.md`).
 - `apps/client` (`@apps/web`) — storefront on the API: catalog, search and vendor pages in RSC, SSR on Cloudflare Workers via OpenNext (D1), OAuth sign-in with in-memory session, guest + server cart (merged on sign-in), checkout (per-vendor shipping, VNPay/Stripe, coupons, payment-session polling), order pages, account, seller application and product reviews; live list/watch pages (`/live`, still on mock data); appearance panel (mode / accent / radius / text size), seasonal theming and the `/events` calendar; `/design-system` showcase (see `apps/client/CLAUDE.md`).
 - `apps/admin` (`@apps/admin`) — Vite 6 + React Router 7: in-memory auth session + role guards, `@repo/sdk` with `useApiMutation` (stable Idempotency-Key), `admin.*` i18n; vendor portal (`/vendor/*`: dashboard, products, orders with fulfilment actions, shipping, wallet, staff + invitations) and platform console (`/platform/*`: applications, vendors, products, orders, refunds, settings, users); ESLint + Vitest (see `apps/admin/CLAUDE.md`).
 - `server` (`@server/api`) — NestJS 11 + Fastify API: OAuth + JWT + rotating refresh, `@Idempotent()`, Redis rate limit, cursor pagination, Zod env, OpenAPI export; modules for me/addresses, cart, public catalog, vendor catalog + shipping methods, vendor applications (KYC), checkout + customer orders, vendor fulfilment + wallet, presigned uploads, payment webhooks + confirmation, refunds, reviews, vendor staff, platform admin, Zalo, vendor CRM and live sessions (Cloudflare Stream webhooks, SSE realtime chat / reactions / viewers); ESLint, Jest with a Testcontainers harness (see `server/CLAUDE.md`).
@@ -31,6 +31,7 @@ This file is the **constitution**. Every PR must respect the Golden Rules and NE
 - `packages/streaming` (`@repo/streaming`) — Cloudflare Stream live-input adapter + in-memory fake, timing-safe webhook verification (see `packages/streaming/CLAUDE.md`).
 - Live-shopping side effects run in `@workers/jobs` too (one outbox worker for the whole platform): `live_session.*` handlers (provision / retire Cloudflare live inputs) and the BullMQ `live-disconnect-grace` queue (disconnect-grace auto-end) (see `workers/jobs/CLAUDE.md` "Live shopping").
 - Vendor CRM (wave 7) — backend done: customer 360 / segments / tags / notes, post-purchase automations config, segment campaigns with coupons, customer notifications + per-shop consent + unsubscribe (see `docs/superpowers/plans/2026-11-23-vendor-crm.md`). Delivery (K5) runs in `@workers/jobs`: automation scheduling on `sub-order.delivered` / `.completed`, campaign start, per-message send with send-time re-checks (in-app; email behind `CRM_EMAIL_ENABLED`, off until the unsubscribe page exists; RFC 8058 one-click unsubscribe); the storefront unsubscribe page / notification UI and admin CRM screens are not built yet.
+- Seasonal events (T8.8, decision H8) — admin-managed: table `seasonal_event_settings` (`SeasonalEventSetting`, 43rd model; on/off + featured category ids per calendar event, no row = on with nothing featured), `GET /v1/seasonal-events` (public) + `GET/PUT /v1/platform/seasonal-events[/:eventId]` (PLATFORM_ADMIN) in `server/src/seasonal-events/`, admin page `/platform/seasonal-events`; the storefront only themes enabled events and takes its picks from the featured categories (top-rated products when none).
 
 Same-origin API (decision H3): the deployed frontends and the API are different sites, so each frontend serves the API under its own origin — browsers call relative `/v1/*`, which the storefront route handler (`apps/client/src/app/v1/[...path]/route.ts`) and the admin Pages Function (`apps/admin/functions/v1/[[path]].ts`) forward to the API via `@repo/sdk/proxy`; the refresh and OAuth state cookies are first-party and the OAuth callback returns to the origin of the app that started the login. Sign-in on the deployed apps still depends on configuration outside the repo: `OAUTH_CALLBACK_ORIGIN_WEB|ADMIN` + `API_PROXY_SECRET` on the API / Worker / Pages project and the redirect URIs in the Google / Facebook consoles (see `docs/ci-cd-plan.md` "Same-origin `/v1` proxies").
 
@@ -441,6 +442,9 @@ Order (parent, customer-facing)
 
 PlatformSettings (singleton row)
   commission_bps, hold_period_days, refund_window_days, supported_currencies, ...
+
+SeasonalEventSetting (optional row per calendar event id from @repo/core SEASONAL_EVENT_IDS)
+  event_id, is_enabled, category_ids[]   (no row = enabled, nothing featured)
 
 OutboxEvent
   aggregate_id, event_type, payload (JSONB), created_at, processed_at?,

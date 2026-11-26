@@ -219,6 +219,14 @@ admin-only rows below (sidebar + route guard + in-page gating; the API enforces 
 without a proposal (`null`, created before those fields) fall back to the applicant name + a slug suggested from
 it via `lib/slug.ts`. Whatever the reviewer submits is what the shop gets.
 
+`/platform/seasonal-events` (**ADMIN only**, T8.8, `seasonal-events-page`): one row per calendar event
+(`GET /v1/platform/seasonal-events`, a plain list, not a cursor list) with On / Off and its featured
+categories; "Edit" opens a dialog — switch + category checkboxes from `GET /v1/categories` (at most
+`SEASONAL_EVENT_MAX_CATEGORIES`, saved in the order they were ticked, shown as "Order: A → B") →
+`PUT /v1/platform/seasonal-events/:eventId` (the whole setting). Event names come from the shared
+`events.<id>.name` catalog; dates and artwork are code. No categories = the storefront shows top-rated
+products. Like settings and users it is hidden from staff (sidebar + route guard).
+
 Reusable widgets in `src/components/`: `status-badge` (enum → translated coloured badge), `money-text`
 (core `Money` via `formatMoney`), `confirm-reason-dialog` (required trimmed 1..500 reason: suspend, block,
 reject, refund), `cursor-table`, `filter-bar` (`FilterSelect`, `SearchForm`, `FilterBar`).
@@ -237,7 +245,8 @@ where a FAILED one is retried like any other refund. STAFF see the section witho
 
 Tests: `test/platform-lib.test.ts` (bps, slug, settings validation, reason mapping) and
 `test/platform-pages.test.tsx` (approve / reject dialogs, role gating, refund, refund retry, duplicate payments, settings, users, dashboard;
-global `fetch` faked). Signed-in flows need the OAuth round-trip, so they are covered by these tests, not
+global `fetch` faked), `test/platform-seasonal-events.test.tsx` (staff gating, list, edit dialog → PUT body +
+Idempotency-Key, category cap, server error). Signed-in flows need the OAuth round-trip, so they are covered by these tests, not
 exercised in a real browser.
 
 ## Adding a portal page (T5.3 / T5.4)

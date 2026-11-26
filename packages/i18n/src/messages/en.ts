@@ -490,6 +490,7 @@ export const en = {
     exitPreview: 'Exit preview',
     picksTitle: 'Picks for {event}',
     picksSubtitle: 'Trending gifts this season',
+    picksSubtitleTopRated: 'Top-rated products shoppers love',
     dismiss: 'Hide banner',
     nextUp: 'Next up: {event} · {date}',
     prevYear: 'Previous year',
@@ -929,6 +930,7 @@ export const en = {
       refunds: 'Refunds',
       settings: 'Settings',
       users: 'Users',
+      seasonalEvents: 'Seasonal events',
     },
     dashboard: {
       welcome: 'Welcome, {name}',
@@ -1135,6 +1137,26 @@ export const en = {
         currenciesRequired: 'Select at least one currency.',
         defaultNotSupported: 'The default currency must be one of the supported currencies.',
         updatedAt: 'Last updated {date}',
+      },
+      seasonalEvents: {
+        description:
+          'Switch the events of the yearly calendar on or off and choose the categories their storefront picks come from. Dates, texts and artwork are fixed.',
+        event: 'Event',
+        status: 'Status',
+        enabled: 'On',
+        disabled: 'Off',
+        categories: 'Featured categories',
+        noCategories: 'None — top-rated products are shown',
+        edit: 'Edit',
+        editTitle: 'Edit {event}',
+        enabledLabel: 'Run this event',
+        enabledHint: 'When off, the storefront shows no banner, colors or picks for this event.',
+        categoriesHint:
+          'Up to {max} categories. Picks follow the order you select them in; leave empty to show top-rated products.',
+        order: 'Order: {names}',
+        noCategoriesAvailable: 'There are no categories yet.',
+        save: 'Save',
+        saved: 'Event saved.',
       },
       users: {
         searchPlaceholder: 'Email or name',

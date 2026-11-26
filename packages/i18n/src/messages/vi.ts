@@ -489,6 +489,7 @@ export const vi: Messages = {
     exitPreview: 'Thoát xem trước',
     picksTitle: 'Gợi ý mùa {event}',
     picksSubtitle: 'Quà tặng đang được săn nhiều mùa này',
+    picksSubtitleTopRated: 'Sản phẩm được đánh giá cao nhất',
     dismiss: 'Ẩn banner',
     nextUp: 'Sắp tới: {event} · {date}',
     prevYear: 'Năm trước',
@@ -921,6 +922,7 @@ export const vi: Messages = {
       refunds: 'Hoàn tiền',
       settings: 'Cài đặt',
       users: 'Người dùng',
+      seasonalEvents: 'Sự kiện theo mùa',
     },
     dashboard: {
       welcome: 'Xin chào, {name}',
@@ -1128,6 +1130,26 @@ export const vi: Messages = {
         currenciesRequired: 'Hãy chọn ít nhất một loại tiền tệ.',
         defaultNotSupported: 'Tiền tệ mặc định phải nằm trong các tiền tệ được hỗ trợ.',
         updatedAt: 'Cập nhật lần cuối {date}',
+      },
+      seasonalEvents: {
+        description:
+          'Bật hoặc tắt từng sự kiện trong lịch năm và chọn danh mục để gợi ý sản phẩm trên cửa hàng. Ngày diễn ra, nội dung và hình ảnh là cố định.',
+        event: 'Sự kiện',
+        status: 'Trạng thái',
+        enabled: 'Bật',
+        disabled: 'Tắt',
+        categories: 'Danh mục nổi bật',
+        noCategories: 'Chưa chọn — hiển thị sản phẩm được đánh giá cao',
+        edit: 'Sửa',
+        editTitle: 'Sửa {event}',
+        enabledLabel: 'Chạy sự kiện này',
+        enabledHint: 'Khi tắt, cửa hàng không hiển thị banner, màu sắc hay gợi ý cho sự kiện này.',
+        categoriesHint:
+          'Tối đa {max} danh mục. Gợi ý theo thứ tự bạn chọn; để trống để hiển thị sản phẩm được đánh giá cao.',
+        order: 'Thứ tự: {names}',
+        noCategoriesAvailable: 'Chưa có danh mục nào.',
+        save: 'Lưu',
+        saved: 'Đã lưu sự kiện.',
       },
       users: {
         searchPlaceholder: 'Email hoặc tên',

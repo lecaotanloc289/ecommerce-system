@@ -6559,6 +6559,236 @@
         ],
         "type": "object"
       },
+      "SeasonalEventPublicListDto_Output": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "categories": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                        "type": "string"
+                      },
+                      "name": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "slug": {
+                        "maxLength": 160,
+                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "slug"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "eventId": {
+                  "enum": [
+                    "new-year",
+                    "lunar-new-year",
+                    "lantern-festival",
+                    "valentines-day",
+                    "womens-day",
+                    "hung-kings",
+                    "reunification-day",
+                    "mothers-day",
+                    "childrens-day",
+                    "dragon-boat",
+                    "fathers-day",
+                    "family-day",
+                    "vu-lan",
+                    "national-day",
+                    "mid-autumn",
+                    "vietnamese-womens-day",
+                    "halloween",
+                    "singles-day",
+                    "teachers-day",
+                    "black-friday",
+                    "double-twelve",
+                    "christmas"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "eventId",
+                "categories"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "SeasonalEventSettingDto_Output": {
+        "additionalProperties": false,
+        "properties": {
+          "categoryIds": {
+            "items": {
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "eventId": {
+            "enum": [
+              "new-year",
+              "lunar-new-year",
+              "lantern-festival",
+              "valentines-day",
+              "womens-day",
+              "hung-kings",
+              "reunification-day",
+              "mothers-day",
+              "childrens-day",
+              "dragon-boat",
+              "fathers-day",
+              "family-day",
+              "vu-lan",
+              "national-day",
+              "mid-autumn",
+              "vietnamese-womens-day",
+              "halloween",
+              "singles-day",
+              "teachers-day",
+              "black-friday",
+              "double-twelve",
+              "christmas"
+            ],
+            "type": "string"
+          },
+          "isEnabled": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "eventId",
+          "isEnabled",
+          "categoryIds",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "SeasonalEventSettingListDto_Output": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "categoryIds": {
+                  "items": {
+                    "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "eventId": {
+                  "enum": [
+                    "new-year",
+                    "lunar-new-year",
+                    "lantern-festival",
+                    "valentines-day",
+                    "womens-day",
+                    "hung-kings",
+                    "reunification-day",
+                    "mothers-day",
+                    "childrens-day",
+                    "dragon-boat",
+                    "fathers-day",
+                    "family-day",
+                    "vu-lan",
+                    "national-day",
+                    "mid-autumn",
+                    "vietnamese-womens-day",
+                    "halloween",
+                    "singles-day",
+                    "teachers-day",
+                    "black-friday",
+                    "double-twelve",
+                    "christmas"
+                  ],
+                  "type": "string"
+                },
+                "isEnabled": {
+                  "type": "boolean"
+                },
+                "updatedAt": {
+                  "anyOf": [
+                    {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "eventId",
+                "isEnabled",
+                "categoryIds",
+                "updatedAt"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "SeasonalEventSettingUpdateDto": {
+        "properties": {
+          "categoryIds": {
+            "items": {
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
+          "isEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "isEnabled",
+          "categoryIds"
+        ],
+        "type": "object"
+      },
       "SendLiveChatMessageDto": {
         "properties": {
           "clientMessageId": {
@@ -12177,6 +12407,171 @@
         ]
       }
     },
+    "/v1/platform/seasonal-events": {
+      "get": {
+        "operationId": "PlatformSeasonalEventsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonalEventSettingListDto_Output"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Setting of every calendar event (stored or defaults)",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/v1/platform/seasonal-events/{eventId}": {
+      "get": {
+        "operationId": "PlatformSeasonalEventsController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eventId",
+            "required": true,
+            "schema": {
+              "enum": [
+                "new-year",
+                "lunar-new-year",
+                "lantern-festival",
+                "valentines-day",
+                "womens-day",
+                "hung-kings",
+                "reunification-day",
+                "mothers-day",
+                "childrens-day",
+                "dragon-boat",
+                "fathers-day",
+                "family-day",
+                "vu-lan",
+                "national-day",
+                "mid-autumn",
+                "vietnamese-womens-day",
+                "halloween",
+                "singles-day",
+                "teachers-day",
+                "black-friday",
+                "double-twelve",
+                "christmas"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonalEventSettingDto_Output"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Setting of one event; unknown event id → 422",
+        "tags": [
+          "platform"
+        ]
+      },
+      "put": {
+        "description": "Up to 8 distinct category ids, kept in the given order; an id that is not an existing category → 422 `common.error.validation-failed {field: categoryIds}`.",
+        "operationId": "PlatformSeasonalEventsController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eventId",
+            "required": true,
+            "schema": {
+              "enum": [
+                "new-year",
+                "lunar-new-year",
+                "lantern-festival",
+                "valentines-day",
+                "womens-day",
+                "hung-kings",
+                "reunification-day",
+                "mothers-day",
+                "childrens-day",
+                "dragon-boat",
+                "fathers-day",
+                "family-day",
+                "vu-lan",
+                "national-day",
+                "mid-autumn",
+                "vietnamese-womens-day",
+                "halloween",
+                "singles-day",
+                "teachers-day",
+                "black-friday",
+                "double-twelve",
+                "christmas"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Client-generated ULID; a retry with the same key replays the first response.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeasonalEventSettingUpdateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonalEventSettingDto_Output"
+                }
+              }
+            },
+            "description": "The stored setting"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace one event setting: on/off + featured categories (admin only)",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
     "/v1/platform/settings": {
       "get": {
         "operationId": "PlatformSettingsController_get",
@@ -13200,6 +13595,43 @@
           }
         },
         "summary": "Full-text + trigram product search",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/v1/seasonal-events": {
+      "get": {
+        "description": "An event missing from the list is switched off. `categories` are in the admin order, resolved to `locale`; empty = nothing featured (the storefront falls back to top-rated).",
+        "operationId": "SeasonalEventsPublicController_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "default": "vi",
+              "enum": [
+                "vi",
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonalEventPublicListDto_Output"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Enabled seasonal events with their featured categories (public)",
         "tags": [
           "catalog"
         ]

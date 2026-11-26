@@ -137,7 +137,8 @@ function SwitchRow({
 /** Drawer with every appearance option + event preview. Trigger lives in the navbar. */
 export function AppearancePanel({ className }: { className?: string }) {
   const t = useT();
-  const { prefs, setPref, reset, activeEvent, preview, setPreview } = useAppearance();
+  const { prefs, setPref, reset, activeEvent, seasonalConfig, preview, setPreview } =
+    useAppearance();
   const accentOptions: readonly AccentChoice[] = ['auto', ...ACCENTS];
 
   return (
@@ -283,7 +284,7 @@ export function AppearancePanel({ className }: { className?: string }) {
                 className="h-10 rounded-md border border-border-input bg-bg-elevated px-3 text-body-m text-text-body focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
               >
                 <option value="">{t('appearance.previewNone')}</option>
-                {SEASONAL_EVENT_IDS.map((id) => (
+                {SEASONAL_EVENT_IDS.filter((id) => seasonalConfig?.has(id)).map((id) => (
                   <option key={id} value={id}>
                     {t(`events.${id}.name`)}
                   </option>

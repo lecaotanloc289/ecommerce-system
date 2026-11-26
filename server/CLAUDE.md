@@ -40,6 +40,7 @@ Controllers orchestrate only: middleware (helmet, cors, rate-limit, request-id) 
 - Refunds module (`src/refunds/`) — admin refund of a whole sub-order, order-level refund of a duplicate payment + console lists, see "Refunds" below.
 - Platform admin module (`src/platform/`) — settings, vendor/product moderation, order oversight, platform roles; see "Platform admin" below.
 - Payments module (`src/payments/`) — provider webhooks + payment confirmation, see "Payments" below.
+- Seasonal events module (`src/seasonal-events/`) — public list of enabled events + the platform console's per-event setting, see "Seasonal events" below.
 - Vendor CRM module (`src/crm/`) — customers, segments, tags / notes, automations, campaigns + platform campaign oversight; see "Vendor CRM" below.
 - Zalo module (`src/zalo/`) — vendor Zalo automation (account QR login, templates, message log) + the `queueZaloMessages` helper; delivery runs in `workers/zalo`. See "Zalo notifications" below.
 - Live module (`src/live/`, live shopping) — see "Live sessions" below, incl. realtime (SSE, chat, reactions, viewers). Its outbox events (`live_session.*`) are handled by `workers/jobs` (`workers/jobs/CLAUDE.md` "Live shopping").
@@ -400,6 +401,22 @@ Tests: `test/integration/refunds.spec.ts` (1 of 2 → PARTIALLY_REFUNDED, both �
 - **Suspension / block effects:** catalog, cart and checkout already require product ACTIVE + vendor ACTIVE, so a suspended vendor's products vanish from `GET /v1/products` / search, cart lines become `unavailable`, and checkout answers 409 `product.error.not-available`; reactivation restores them. Orders already placed are untouched (fulfilment of in-flight sub-orders is not blocked by suspension yet). A blocked product is hidden and the vendor gets 409 `product.error.blocked` on publish / archive / edit.
 - **Settings changes** apply to new checkouts only (existing orders keep their snapshots). Removing a currency from `supportedCurrencies` does not touch existing products; vendors just cannot save new ones in it.
 - Tests: `test/integration/platform-admin.spec.ts`.
+
+## Seasonal events (`src/seasonal-events/`, T8.8, decision H8)
+
+`SeasonalEventsModule`. WHEN an event runs is code (`@repo/core` `SEASONAL_EVENT_IDS` / `SEASONAL_EVENTS`); the `seasonal_event_settings` table only stores what an admin changed for one event. **No row = enabled, no featured categories.** Shapes in `@repo/core/schemas/seasonal-event`.
+
+| Endpoint                                    | Roles  | Behaviour                                                                                                                                                                                                                                       |
+| ------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/seasonal-events?locale=`           | public | `{ items: [{ eventId, categories: [{ id, name, slug }] }] }` — every **enabled** event in calendar order (a disabled one is absent); `categories` in the admin's order, name + slug of `locale` (vi fallback), unknown locale → 422             |
+| `GET /v1/platform/seasonal-events`          | ADMIN  | All calendar events: `{ eventId, isEnabled, categoryIds, updatedAt }`; `updatedAt` null = defaults (no row)                                                                                                                                     |
+| `GET /v1/platform/seasonal-events/:eventId` | ADMIN  | One event; an id outside `SEASONAL_EVENT_IDS` → 422                                                                                                                                                                                             |
+| `PUT /v1/platform/seasonal-events/:eventId` | ADMIN  | `@Idempotent()`, body `{ isEnabled, categoryIds }` **replaces** the setting (upsert). ≤ 8 distinct category ids; an id that is not an existing category → 422 `common.error.validation-failed {field:'categoryIds', reason:'unknown-category'}` |
+
+- `category_ids` is a `text[]` without FK: the public list drops ids whose category was deleted or has no translation; the console reads drop deleted ids (so saving the form again cannot 422). Stored rows whose id left the calendar are ignored.
+- The PUT re-reads `PLATFORM_ADMIN` from the DB in its transaction (`assertPlatformAdmin`), like the settings PATCH. The list `GET` is an addition to the plan's `GET/PUT …/:eventId` so the console needs one request, not 22.
+- The storefront reads the public list in the browser (appearance store); there is no cache header — it is one small query per full page load.
+- Tests: `test/integration/seasonal-events.spec.ts`.
 
 ## Vendor CRM (`src/crm/`, K4a)
 

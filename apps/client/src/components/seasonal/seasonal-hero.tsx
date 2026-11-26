@@ -3,20 +3,22 @@
 import { ButtonLink } from '../common/button-link';
 import { Container } from '../layout/container';
 import { useLocale } from '../../i18n/use-locale';
-import { SEASONAL_VISUALS } from '../../lib/seasonal-themes';
+import { seasonalCategories } from '../../lib/seasonal-config';
 import { countdownLabel, formatCalendarDate, lunarLabel } from '../../lib/seasonal-format';
 import { toIsoDate } from '@repo/core';
-import type { DisplayedEvent } from '../../store/appearance-store';
+import { useAppearance, type DisplayedEvent } from '../../store/appearance-store';
 import { EventArt } from './event-art';
 
 /**
  * Home hero for the running (or previewed) event — replaces the product carousel while a
  * season is on. Painted with brand tokens, so it follows the event accent automatically.
+ * "Shop now" opens the first category the platform features for the event, else all products.
  */
 export function SeasonalHero({ event }: { event: DisplayedEvent }) {
   const { locale, t } = useLocale();
   const lunar = lunarLabel(event.id, t);
-  const category = SEASONAL_VISUALS[event.id].categories[0];
+  const { seasonalConfig } = useAppearance();
+  const category = seasonalCategories(seasonalConfig, event.id)[0];
 
   return (
     <Container as="section" className="pt-6 lg:pt-8">
@@ -43,7 +45,7 @@ export function SeasonalHero({ event }: { event: DisplayedEvent }) {
             {t(`events.${event.id}.description`)}
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
-            <ButtonLink size="lg" href={category ? `/search?category=${category}` : '/search'}>
+            <ButtonLink size="lg" href={category ? `/categories/${category.slug}` : '/search'}>
               {t('seasonal.shopNow')}
             </ButtonLink>
             <ButtonLink size="lg" variant="outline" href="/events">
