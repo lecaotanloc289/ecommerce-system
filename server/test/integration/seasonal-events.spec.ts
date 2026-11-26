@@ -218,6 +218,17 @@ describe('seasonal events API (Testcontainers)', () => {
       expect(await t.db.seasonalEventSetting.count()).toBe(1);
     });
 
+    it('concurrent first saves of the same event all succeed and leave one row', async () => {
+      const a = await admin();
+      const results = await Promise.all(
+        [true, false, true, false, true, false].map((isEnabled) =>
+          call(a, 'PUT', '/platform/seasonal-events/vu-lan', { isEnabled, categoryIds: [] }),
+        ),
+      );
+      expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200]);
+      expect(await t.db.seasonalEventSetting.count()).toBe(1);
+    });
+
     it('422 for an event id outside the calendar, on read and write', async () => {
       const a = await admin();
       const get = await call(a, 'GET', '/platform/seasonal-events/easter');
