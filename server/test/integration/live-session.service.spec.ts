@@ -1,21 +1,16 @@
-import { type CreateLiveSession, type ProductId, ProductIdSchema } from '@repo/core';
+import { type CreateLiveSession, type ProductId, ProductIdSchema, Role } from '@repo/core';
 import { ulid } from 'ulid';
 import type { AuthUser } from '../../src/auth/auth.schemas';
-import {
-  addVendorStaff,
-  createProduct,
-  createVendor,
-  resetDatabase,
-  resetRedis,
-} from '../integration/pg';
+import { makeUser, makeVendor } from '../support';
 import {
   captureLiveEvents,
   createLiveTestApp,
   type LiveTestApp,
+  makeLiveProduct,
   outboxEventTypes,
   provision,
   vendorUser,
-} from './live-test-app';
+} from '../support/live';
 
 /** LiveSessionService against real Postgres (migrated schema + partial indexes) and Redis. */
 describe('LiveSessionService (Postgres + Redis)', () => {
@@ -34,18 +29,17 @@ describe('LiveSessionService (Postgres + Redis)', () => {
 
   afterAll(async () => {
     await events?.close();
-    await ctx?.app.close();
+    await ctx?.close();
   });
 
   beforeEach(async () => {
-    await resetDatabase(ctx.db);
-    await resetRedis(ctx.redis);
-    const vendor = await createVendor(ctx.db);
-    vendorId = vendor.vendorId;
-    owner = vendorUser(vendor.ownerId, vendorId);
-    productA = await createProduct(ctx.db, vendorId);
-    productB = await createProduct(ctx.db, vendorId);
-    productC = await createProduct(ctx.db, vendorId);
+    await ctx.reset();
+    const made = await makeVendor(ctx.db);
+    vendorId = made.vendor.id;
+    owner = vendorUser(made.owner.id, vendorId);
+    productA = await makeLiveProduct(ctx.db, vendorId);
+    productB = await makeLiveProduct(ctx.db, vendorId);
+    productC = await makeLiveProduct(ctx.db, vendorId);
   });
 
   function input(overrides: Partial<CreateLiveSession> = {}): CreateLiveSession {
@@ -141,11 +135,11 @@ describe('LiveSessionService (Postgres + Redis)', () => {
     });
 
     it('scopes Idempotency-Keys per vendor', async () => {
-      const other = await createVendor(ctx.db);
+      const other = await makeVendor(ctx.db);
       const key = ulid();
       const mine = await ctx.service.create(owner, key, input());
       const theirs = await ctx.service.create(
-        vendorUser(other.ownerId, other.vendorId),
+        vendorUser(other.owner.id, other.vendor.id),
         key,
         input(),
       );
@@ -163,8 +157,8 @@ describe('LiveSessionService (Postgres + Redis)', () => {
     });
 
     it('rejects another vendor’s product and writes nothing', async () => {
-      const other = await createVendor(ctx.db);
-      const foreign = await createProduct(ctx.db, other.vendorId);
+      const other = await makeVendor(ctx.db);
+      const foreign = await makeLiveProduct(ctx.db, other.vendor.id);
       await expect(
         ctx.service.create(owner, ulid(), input({ productIds: [productA, foreign] })),
       ).rejects.toMatchObject({
@@ -182,7 +176,7 @@ describe('LiveSessionService (Postgres + Redis)', () => {
     });
 
     it('rejects an inactive product', async () => {
-      const draft = await createProduct(ctx.db, vendorId, 'DRAFT');
+      const draft = await makeLiveProduct(ctx.db, vendorId, 'DRAFT');
       await expect(
         ctx.service.create(owner, ulid(), input({ productIds: [draft] })),
       ).rejects.toMatchObject({
@@ -198,24 +192,27 @@ describe('LiveSessionService (Postgres + Redis)', () => {
         code: 'vendor.error.not-active',
       });
 
-      const other = await createVendor(ctx.db);
+      const other = await makeVendor(ctx.db);
       await ctx.db.userRole.deleteMany({
-        where: { userId: other.ownerId, vendorId: other.vendorId },
+        where: { userId: other.owner.id, vendorId: other.vendor.id },
       });
       await expect(
-        ctx.service.create(vendorUser(other.ownerId, other.vendorId), ulid(), input()),
+        ctx.service.create(vendorUser(other.owner.id, other.vendor.id), ulid(), input()),
       ).rejects.toMatchObject({ code: 'vendor.error.not-active' });
 
-      const noVendor = vendorUser(other.ownerId, other.vendorId);
+      const noVendor = vendorUser(other.owner.id, other.vendor.id);
       await expect(
         ctx.service.create({ id: noVendor.id, roles: noVendor.roles }, ulid(), input()),
       ).rejects.toMatchObject({ code: 'vendor.error.not-active' });
     });
 
     it('lets vendor staff create for their vendor', async () => {
-      const staffId = await addVendorStaff(ctx.db, vendorId);
+      const staff = await makeUser(ctx.db, {
+        roles: [Role.CUSTOMER, Role.VENDOR_STAFF],
+        vendorId,
+      });
       const { session } = await ctx.service.create(
-        vendorUser(staffId, vendorId, 'VENDOR_STAFF'),
+        vendorUser(staff.id, vendorId, 'VENDOR_STAFF'),
         ulid(),
         input(),
       );
@@ -582,8 +579,8 @@ describe('LiveSessionService (Postgres + Redis)', () => {
 
   describe('ownership', () => {
     it('vendor B gets 404 on vendor A’s session and cannot use A’s products', async () => {
-      const b = await createVendor(ctx.db);
-      const vendorB = vendorUser(b.ownerId, b.vendorId);
+      const b = await makeVendor(ctx.db);
+      const vendorB = vendorUser(b.owner.id, b.vendor.id);
       const sessionA = await createSession(owner, [productA]);
 
       for (const call of [

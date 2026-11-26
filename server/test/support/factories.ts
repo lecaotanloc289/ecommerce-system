@@ -231,6 +231,7 @@ export interface MakePlatformSettingsOptions {
   holdPeriodDays?: number;
   refundWindowDays?: number;
   maxCouponStack?: number;
+  liveChatCooldownSeconds?: number;
 }
 
 export interface MakeCouponOptions {

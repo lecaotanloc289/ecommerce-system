@@ -1,16 +1,18 @@
 import { createHash, createHmac } from 'node:crypto';
 import { ulid } from 'ulid';
-import { createProduct, createVendor, resetDatabase, resetRedis } from '../integration/pg';
+import type { AuthUser } from '../../src/auth/auth.schemas';
+import { makeVendor } from '../support';
 import {
   captureLiveEvents,
   createLiveTestApp,
   type LiveTestApp,
+  makeLiveProduct,
   NOTIFICATIONS_SECRET,
   outboxEventTypes,
   provision,
   STREAM_SECRET,
   vendorUser,
-} from './live-test-app';
+} from '../support/live';
 
 /** Cloudflare webhooks over HTTP: auth, raw-body signature, replay guard, encoder ordering. */
 describe('Live webhooks HTTP', () => {
@@ -18,8 +20,7 @@ describe('Live webhooks HTTP', () => {
   let events: Awaited<ReturnType<typeof captureLiveEvents>>;
   let sessionId: string;
   let liveInputId: string;
-  let ownerId: string;
-  let vendorId: string;
+  let owner: AuthUser;
 
   beforeAll(async () => {
     ctx = await createLiveTestApp();
@@ -28,15 +29,15 @@ describe('Live webhooks HTTP', () => {
 
   afterAll(async () => {
     await events?.close();
-    await ctx?.app.close();
+    await ctx?.close();
   });
 
   beforeEach(async () => {
-    await resetDatabase(ctx.db);
-    await resetRedis(ctx.redis);
-    ({ vendorId, ownerId } = await createVendor(ctx.db));
-    const productId = await createProduct(ctx.db, vendorId);
-    const { session } = await ctx.service.create(vendorUser(ownerId, vendorId), ulid(), {
+    await ctx.reset();
+    const made = await makeVendor(ctx.db);
+    owner = vendorUser(made.owner.id, made.vendor.id);
+    const productId = await makeLiveProduct(ctx.db, made.vendor.id);
+    const { session } = await ctx.service.create(owner, ulid(), {
       title: 'Webhook show',
       scheduledAt: null,
       productIds: [productId],
@@ -119,7 +120,7 @@ describe('Live webhooks HTTP', () => {
     it('processes a duplicate delivery once (sha256 of the raw body, 24 h)', async () => {
       // Go live so a disconnect writes an outbox row we can count.
       await postLiveInput(notification('connected', new Date(Date.now() - 10_000)));
-      await ctx.service.goLive(vendorUser(ownerId, vendorId), sessionId);
+      await ctx.service.goLive(owner, sessionId);
 
       const body = notification('disconnected', new Date());
       expect((await postLiveInput(body)).statusCode).toBe(204);
@@ -211,8 +212,8 @@ describe('Live webhooks HTTP', () => {
         isConnected: true,
         occurredAt: new Date(),
       });
-      await ctx.service.goLive(vendorUser(ownerId, vendorId), sessionId);
-      await ctx.service.end(vendorUser(ownerId, vendorId), sessionId);
+      await ctx.service.goLive(owner, sessionId);
+      await ctx.service.end(owner, sessionId);
     }
 
     // Deliberately not `JSON.stringify` output (spacing, key order): the signature must be

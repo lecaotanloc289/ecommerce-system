@@ -1,7 +1,7 @@
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
-import type { ModuleMetadata } from '@nestjs/common';
+import type { InjectionToken, ModuleMetadata } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
@@ -27,6 +27,13 @@ export interface TestAppOptions {
   env?: Record<string, string>;
   /** Extra modules, e.g. a test-only module declaring a controller that imports AuthModule. */
   imports?: ModuleMetadata['imports'];
+  /** Providers of the real module graph replaced by a fixed value (e.g. faster protocol timers). */
+  overrides?: readonly ProviderOverride[];
+}
+
+export interface ProviderOverride {
+  provide: InjectionToken;
+  useValue: unknown;
 }
 
 export interface TestApp {
@@ -73,14 +80,17 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const env = testEnv({ ...TEST_ENV_DEFAULTS, ...options.env, REDIS_URL: redisUrl });
   const silentLogger: Params = { pinoHttp: { level: 'silent' } };
 
-  const moduleRef = await Test.createTestingModule({
+  const builder = Test.createTestingModule({
     imports: [AppModule, ...(options.imports ?? [])],
   })
     .overrideProvider(ENV)
     .useValue(env)
     .overrideProvider(PARAMS_PROVIDER_TOKEN)
-    .useValue(silentLogger)
-    .compile();
+    .useValue(silentLogger);
+  for (const { provide, useValue } of options.overrides ?? []) {
+    builder.overrideProvider(provide).useValue(useValue);
+  }
+  const moduleRef = await builder.compile();
 
   const app = moduleRef.createNestApplication<NestFastifyApplication>(
     new FastifyAdapter({ trustProxy: true }),

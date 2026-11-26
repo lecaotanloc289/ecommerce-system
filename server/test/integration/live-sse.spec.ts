@@ -1,13 +1,18 @@
 import type { AddressInfo } from 'node:net';
 import { ulid } from 'ulid';
-import { LiveRealtimeService } from '../../../src/live/realtime/live-realtime.service';
-import { LiveSseService } from '../../../src/live/realtime/live-sse.service';
-import { liveKeys } from '../../../src/live/live-redis-keys';
-import { createVendor, resetDatabase, resetRedis, type TestVendor } from '../../integration/pg';
-import { createLiveTestApp, type LiveTestApp, vendorUser } from '../live-test-app';
-import { eventsOf, eventually, liveSession, openSse, scheduledSession } from './realtime-helpers';
-
-const WEB_ORIGIN = 'http://localhost:3000';
+import { LiveRealtimeService } from '../../src/live/realtime/live-realtime.service';
+import { LiveSseService } from '../../src/live/realtime/live-sse.service';
+import { liveKeys } from '../../src/live/live-redis-keys';
+import { makeVendor } from '../support';
+import {
+  createLiveTestApp,
+  type LiveTestApp,
+  type LiveVendor,
+  liveSession,
+  scheduledSession,
+  vendorUser,
+} from '../support/live';
+import { eventsOf, eventually, openSse } from '../support/sse';
 
 /**
  * SSE over a real listening Fastify app (`listen(0)` + streaming `fetch`), real Redis/Postgres.
@@ -17,12 +22,11 @@ const WEB_ORIGIN = 'http://localhost:3000';
 describe('GET /live-sessions/:id/events (SSE)', () => {
   let ctx: LiveTestApp;
   let baseUrl: string;
-  let vendor: TestVendor;
+  let vendor: LiveVendor;
   const streams: { close(): void }[] = [];
 
   beforeAll(async () => {
     ctx = await createLiveTestApp({
-      corsOrigin: WEB_ORIGIN,
       realtime: {
         pingIntervalMs: 100,
         viewerTickMs: 150,
@@ -36,12 +40,11 @@ describe('GET /live-sessions/:id/events (SSE)', () => {
     baseUrl = `http://127.0.0.1:${(address satisfies AddressInfo).port}/v1`;
   });
 
-  afterAll(() => ctx?.app.close());
+  afterAll(() => ctx?.close());
 
   beforeEach(async () => {
-    await resetDatabase(ctx.db);
-    await resetRedis(ctx.redis);
-    vendor = await createVendor(ctx.db);
+    await ctx.reset();
+    vendor = await makeVendor(ctx.db);
   });
 
   afterEach(async () => {
@@ -58,13 +61,15 @@ describe('GET /live-sessions/:id/events (SSE)', () => {
 
   it('streams with SSE + CORS headers, a ping, and a pinned-product event', async () => {
     const { sessionId, productId, owner } = await scheduledSession(ctx, vendor);
-    const stream = await open(sessionId, { origin: WEB_ORIGIN });
+    // The harness registers CORS like main.ts: the storefront origin is allowed with credentials.
+    const origin = ctx.env.WEB_ORIGIN;
+    const stream = await open(sessionId, { origin });
 
     expect(stream.response.status).toBe(200);
     expect(stream.response.headers.get('content-type')).toBe('text/event-stream; charset=utf-8');
     expect(stream.response.headers.get('cache-control')).toBe('no-cache');
     expect(stream.response.headers.get('x-accel-buffering')).toBe('no');
-    expect(stream.response.headers.get('access-control-allow-origin')).toBe(WEB_ORIGIN);
+    expect(stream.response.headers.get('access-control-allow-origin')).toBe(origin);
     expect(stream.response.headers.get('access-control-allow-credentials')).toBe('true');
 
     await stream.waitFor((frames) => frames.some((frame) => frame.comment === 'connected'));
@@ -126,7 +131,7 @@ describe('GET /live-sessions/:id/events (SSE)', () => {
     const stream = await open(sessionId);
     await stream.waitFor((frames) => frames.some((frame) => frame.comment === 'connected'));
 
-    await ctx.service.end(vendorUser(owner.id, vendor.vendorId), sessionId);
+    await ctx.service.end(vendorUser(owner.id, vendor.vendor.id), sessionId);
 
     await stream.waitForEnd();
     expect(eventsOf(stream.frames(), 'session.ended')).toEqual([

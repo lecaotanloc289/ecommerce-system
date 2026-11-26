@@ -336,7 +336,7 @@ Never rename or drop in a single migration:
 **Pyramid**
 
 - **Unit (Vitest, per `packages/*`):** pure functions, schema validation, Money math, payment adapter logic with mocked HTTP. Fast (<1s per file).
-- **Integration (Jest, in `server/`):** services that hit DB via Testcontainers (Postgres + Redis). Covers transaction rollback, idempotency replay, outbox publishing, role + ownership guards.
+- **Integration (Jest, in `server/`):** services that hit DB via Testcontainers (Postgres + Redis; RustFS for the storage spec) — one harness, `server/test/support/`. Covers transaction rollback, idempotency replay, outbox publishing, role + ownership guards.
 - **E2E (Playwright, in the `e2e/` workspace `@repo/e2e`):** smoke flows only, against the real API + worker + storefront + admin on a throwaway DB (see `e2e/CLAUDE.md`): guest cart → sign-in merge (minted refresh cookie, no OAuth), 2-vendor checkout → signed VNPay IPN → paid, vendor accept/ship/deliver + customer confirm, payout job → exact wallet net, admin approves a vendor application. CI: `.github/workflows/e2e.yml` (PRs into `prod` + manual dispatch).
 
 **What to test**

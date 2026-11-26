@@ -1,39 +1,5 @@
-import { CurrencySchema } from '@repo/core';
-import { ulid } from 'ulid';
-import { createProduct, type TestVendor } from '../../integration/pg';
-import { type LiveTestApp, provision, vendorUser } from '../live-test-app';
-
-/** The singleton settings row (chat cooldown is read from it). */
-export async function createPlatformSettings(ctx: LiveTestApp, liveChatCooldownSeconds = 2) {
-  await ctx.db.platformSettings.create({
-    data: {
-      id: ulid(),
-      liveChatCooldownSeconds,
-      supportedCurrencies: [CurrencySchema.enum.VND],
-    },
-  });
-}
-
-/** A SCHEDULED session of the vendor (one product in the line-up). */
-export async function scheduledSession(ctx: LiveTestApp, vendor: TestVendor) {
-  const productId = await createProduct(ctx.db, vendor.vendorId);
-  const owner = vendorUser(vendor.ownerId, vendor.vendorId);
-  const { session } = await ctx.service.create(owner, ulid(), {
-    title: 'Flash sale',
-    scheduledAt: null,
-    productIds: [productId],
-  });
-  return { sessionId: session.id, productId, owner };
-}
-
-/** A LIVE session: provisioned, encoder connected, went live. */
-export async function liveSession(ctx: LiveTestApp, vendor: TestVendor) {
-  const scheduled = await scheduledSession(ctx, vendor);
-  const liveInputId = await provision(ctx, scheduled.sessionId);
-  await ctx.service.applyEncoderEvent({ liveInputId, isConnected: true, occurredAt: new Date() });
-  await ctx.service.goLive(scheduled.owner, scheduled.sessionId);
-  return scheduled;
-}
+// SSE client helpers for integration specs that read a streaming endpoint over a real socket:
+// `import { eventsOf, openSse } from '../support/sse';`
 
 export interface SseFrame {
   event: string | null;

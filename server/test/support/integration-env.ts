@@ -14,3 +14,7 @@ if (!pattern || !redisUrl) {
 const worker = process.env.JEST_WORKER_ID ?? '1';
 process.env.DATABASE_URL = pattern.replace('{worker}', worker);
 process.env.REDIS_URL = `${redisUrl}/${worker}`;
+// AppModule decides at import time, from the raw environment, whether `/dev/live-sessions` exists
+// (`devLiveRoutesEnabled`). Pin it so a developer shell cannot change the route table under test;
+// `live-dev-routes.spec.ts` flips it before loading AppModule.
+process.env.LIVE_STREAM_PROVIDER = 'fake';

@@ -2,11 +2,11 @@ import { Logger } from '@nestjs/common';
 import type { LiveEvent } from '@repo/core';
 import Redis from 'ioredis';
 import { ulid } from 'ulid';
-import { LiveRealtimeService } from '../../../src/live/realtime/live-realtime.service';
+import { LiveRealtimeService } from '../../src/live/realtime/live-realtime.service';
 
 /**
- * The per-instance subscriber over a real Redis (pg harness container). Two services = two
- * API instances, each with its own subscriber connection.
+ * The per-instance subscriber over a real Redis (the harness container, this worker's DB index).
+ * Two services = two API instances, each with its own subscriber connection.
  */
 describe('LiveRealtimeService', () => {
   let base: Redis;

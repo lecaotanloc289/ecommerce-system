@@ -1,43 +1,38 @@
 import { Role } from '@repo/core';
 import { ulid } from 'ulid';
-import {
-  addVendorStaff,
-  createProduct,
-  createUser,
-  createVendor,
-  resetDatabase,
-  resetRedis,
-} from '../integration/pg';
-import { createLiveTestApp, type LiveTestApp, provision } from './live-test-app';
+import { makeUser, makeVendor } from '../support';
+import { createLiveTestApp, type LiveTestApp, makeLiveProduct, provision } from '../support/live';
 
 /**
- * HTTP (Fastify inject) over the real LiveModule, guards, pipes, filter, Postgres and Redis.
- * Tokens are real access JWTs built from the DB roles.
+ * HTTP (Fastify inject) over the real AppModule: guards, pipes, filter, Postgres and Redis.
+ * Tokens are real access JWTs built from the DB roles. Dev routes are on (fake stream provider);
+ * `live-dev-routes.spec.ts` covers the app without them.
  */
 describe('Live sessions HTTP', () => {
   let ctx: LiveTestApp;
   let vendorId: string;
-  let ownerId: string;
+  let owner: { id: string };
   let productId: string;
 
   beforeAll(async () => {
-    ctx = await createLiveTestApp({ devRoutes: true });
+    ctx = await createLiveTestApp();
   });
 
-  afterAll(() => ctx?.app.close());
+  afterAll(() => ctx?.close());
 
   beforeEach(async () => {
-    await resetDatabase(ctx.db);
-    await resetRedis(ctx.redis);
-    ({ vendorId, ownerId } = await createVendor(ctx.db));
-    productId = await createProduct(ctx.db, vendorId);
+    await ctx.reset();
+    const made = await makeVendor(ctx.db);
+    vendorId = made.vendor.id;
+    owner = made.owner;
+    productId = await makeLiveProduct(ctx.db, vendorId);
   });
 
   async function createSession(key = ulid()) {
     return ctx.app.inject({
       method: 'POST',
       url: '/v1/vendor/live-sessions',
-      headers: { ...(await ctx.authHeader(ownerId)), 'idempotency-key': key },
+      headers: { ...(await ctx.authHeader(owner)), 'idempotency-key': key },
       payload: { title: '  Flash sale  ', productIds: [productId] },
     });
   }
@@ -61,7 +56,7 @@ describe('Live sessions HTTP', () => {
     const noKey = await ctx.app.inject({
       method: 'POST',
       url: '/v1/vendor/live-sessions',
-      headers: await ctx.authHeader(ownerId),
+      headers: await ctx.authHeader(owner),
       payload: { title: 'Flash sale', productIds: [] },
     });
     expect(noKey.statusCode).toBe(400);
@@ -70,7 +65,7 @@ describe('Live sessions HTTP', () => {
     const invalid = await ctx.app.inject({
       method: 'POST',
       url: '/v1/vendor/live-sessions',
-      headers: { ...(await ctx.authHeader(ownerId)), 'idempotency-key': ulid() },
+      headers: { ...(await ctx.authHeader(owner)), 'idempotency-key': ulid() },
       payload: { title: 'x', productIds: [productId, productId], vendorId: ulid() },
     });
     expect(invalid.statusCode).toBe(422);
@@ -79,9 +74,12 @@ describe('Live sessions HTTP', () => {
 
   it('role matrix', async () => {
     const session = (await createSession()).json<{ id: string }>();
-    const customerId = await createUser(ctx.db);
-    const staffId = await createUser(ctx.db, [{ role: Role.PLATFORM_STAFF }]);
-    const vendorStaffId = await addVendorStaff(ctx.db, vendorId);
+    const customerUser = await makeUser(ctx.db);
+    const platformStaff = await makeUser(ctx.db, { roles: [Role.PLATFORM_STAFF] });
+    const vendorStaff = await makeUser(ctx.db, {
+      roles: [Role.CUSTOMER, Role.VENDOR_STAFF],
+      vendorId,
+    });
 
     const guest = await ctx.app.inject({ method: 'GET', url: '/v1/vendor/live-sessions' });
     expect(guest.statusCode).toBe(401);
@@ -89,15 +87,15 @@ describe('Live sessions HTTP', () => {
     const customer = await ctx.app.inject({
       method: 'GET',
       url: '/v1/vendor/live-sessions',
-      headers: await ctx.authHeader(customerId),
+      headers: await ctx.authHeader(customerUser),
     });
     expect(customer.statusCode).toBe(403);
 
-    for (const userId of [ownerId, vendorStaffId]) {
+    for (const user of [owner, vendorStaff]) {
       const list = await ctx.app.inject({
         method: 'GET',
         url: '/v1/vendor/live-sessions?status=SCHEDULED',
-        headers: await ctx.authHeader(userId),
+        headers: await ctx.authHeader(user),
       });
       expect(list.statusCode).toBe(200);
       expect(list.json<{ id: string }[]>().map((s) => s.id)).toEqual([session.id]);
@@ -106,7 +104,7 @@ describe('Live sessions HTTP', () => {
     const platformList = await ctx.app.inject({
       method: 'GET',
       url: '/v1/platform/live-sessions',
-      headers: await ctx.authHeader(staffId),
+      headers: await ctx.authHeader(platformStaff),
     });
     expect(platformList.statusCode).toBe(200);
     expect(platformList.json<{ id: string }[]>().map((s) => s.id)).toEqual([session.id]);
@@ -114,14 +112,14 @@ describe('Live sessions HTTP', () => {
     const vendorOnPlatform = await ctx.app.inject({
       method: 'GET',
       url: '/v1/platform/live-sessions',
-      headers: await ctx.authHeader(ownerId),
+      headers: await ctx.authHeader(owner),
     });
     expect(vendorOnPlatform.statusCode).toBe(403);
 
     const staffOnVendor = await ctx.app.inject({
       method: 'GET',
       url: '/v1/vendor/live-sessions',
-      headers: await ctx.authHeader(staffId),
+      headers: await ctx.authHeader(platformStaff),
     });
     expect(staffOnVendor.statusCode).toBe(403);
   });
@@ -133,7 +131,7 @@ describe('Live sessions HTTP', () => {
     const goLive = await ctx.app.inject({
       method: 'POST',
       url: `/v1/vendor/live-sessions/${session.id}/go-live`,
-      headers: await ctx.authHeader(ownerId),
+      headers: await ctx.authHeader(owner),
     });
     expect(goLive.statusCode).toBe(200);
     expect(goLive.json()).toMatchObject({ status: 'LIVE' });
@@ -146,16 +144,16 @@ describe('Live sessions HTTP', () => {
       method: 'POST',
       url,
       payload,
-      headers: await ctx.authHeader(ownerId),
+      headers: await ctx.authHeader(owner),
     });
     expect(vendor.statusCode).toBe(403);
 
-    const staffId = await createUser(ctx.db, [{ role: Role.PLATFORM_STAFF }]);
+    const platformStaff = await makeUser(ctx.db, { roles: [Role.PLATFORM_STAFF] });
     const staff = await ctx.app.inject({
       method: 'POST',
       url,
       payload,
-      headers: await ctx.authHeader(staffId),
+      headers: await ctx.authHeader(platformStaff),
     });
     expect(staff.statusCode).toBe(200);
     expect(staff.json()).toMatchObject({
@@ -168,18 +166,18 @@ describe('Live sessions HTTP', () => {
       method: 'POST',
       url,
       payload: { reason: ' x ' },
-      headers: await ctx.authHeader(staffId),
+      headers: await ctx.authHeader(platformStaff),
     });
     expect(shortReason.statusCode).toBe(422);
   });
 
   it('vendor B gets 404 on vendor A’s session; malformed ids are 404', async () => {
     const session = (await createSession()).json<{ id: string }>();
-    const b = await createVendor(ctx.db);
+    const b = await makeVendor(ctx.db);
     const asB = await ctx.app.inject({
       method: 'GET',
       url: `/v1/vendor/live-sessions/${session.id}`,
-      headers: await ctx.authHeader(b.ownerId),
+      headers: await ctx.authHeader(b.owner),
     });
     expect(asB.statusCode).toBe(404);
     expect(asB.json()).toEqual({ errorCode: 'live.error.not-found', params: {} });
@@ -198,7 +196,7 @@ describe('Live sessions HTTP', () => {
     const before = await ctx.app.inject({
       method: 'GET',
       url,
-      headers: await ctx.authHeader(ownerId),
+      headers: await ctx.authHeader(owner),
     });
     expect(before.statusCode).toBe(409);
     expect(before.json()).toEqual({ errorCode: 'live.error.not-provisioned', params: {} });
@@ -207,7 +205,7 @@ describe('Live sessions HTTP', () => {
     const res = await ctx.app.inject({
       method: 'GET',
       url,
-      headers: await ctx.authHeader(ownerId),
+      headers: await ctx.authHeader(owner),
     });
     expect(res.statusCode).toBe(200);
     expect(res.headers['cache-control']).toBe('no-store');
@@ -220,7 +218,7 @@ describe('Live sessions HTTP', () => {
     const down = await ctx.app.inject({
       method: 'GET',
       url,
-      headers: await ctx.authHeader(ownerId),
+      headers: await ctx.authHeader(owner),
     });
     expect(down.statusCode).toBe(503);
     expect(down.json()).toEqual({
@@ -231,8 +229,8 @@ describe('Live sessions HTTP', () => {
 
   it('line-up: PUT products, pin and unpin over HTTP', async () => {
     const session = (await createSession()).json<{ id: string }>();
-    const second = await createProduct(ctx.db, vendorId);
-    const headers = await ctx.authHeader(ownerId);
+    const second = await makeLiveProduct(ctx.db, vendorId);
+    const headers = await ctx.authHeader(owner);
 
     const put = await ctx.app.inject({
       method: 'PUT',
@@ -283,7 +281,7 @@ describe('Live sessions HTTP', () => {
     await ctx.app.inject({
       method: 'POST',
       url: `/v1/vendor/live-sessions/${session.id}/cancel`,
-      headers: await ctx.authHeader(ownerId),
+      headers: await ctx.authHeader(owner),
     });
     const gone = await ctx.app.inject({ method: 'GET', url: `/v1/live-sessions/${session.id}` });
     expect(gone.statusCode).toBe(404);
@@ -300,7 +298,7 @@ describe('Live sessions HTTP', () => {
   it('dev encoder simulation (fake provider) drives the same path as the webhook', async () => {
     const session = (await createSession()).json<{ id: string }>();
     const url = `/v1/dev/live-sessions/${session.id}/encoder`;
-    const headers = await ctx.authHeader(ownerId);
+    const headers = await ctx.authHeader(owner);
 
     const unprovisioned = await ctx.app.inject({
       method: 'POST',
@@ -320,36 +318,13 @@ describe('Live sessions HTTP', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ isEncoderConnected: true });
 
-    const b = await createVendor(ctx.db);
+    const b = await makeVendor(ctx.db);
     const foreign = await ctx.app.inject({
       method: 'POST',
       url,
-      headers: await ctx.authHeader(b.ownerId),
+      headers: await ctx.authHeader(b.owner),
       payload: { connected: false },
     });
     expect(foreign.statusCode).toBe(404);
-  });
-});
-
-describe('Live sessions HTTP without dev routes', () => {
-  let ctx: LiveTestApp;
-
-  beforeAll(async () => {
-    ctx = await createLiveTestApp({ devRoutes: false });
-  });
-
-  afterAll(() => ctx?.app.close());
-
-  it('does not register /dev/live-sessions', async () => {
-    await resetDatabase(ctx.db);
-    const { ownerId } = await createVendor(ctx.db);
-    const res = await ctx.app.inject({
-      method: 'POST',
-      url: `/v1/dev/live-sessions/${ulid()}/encoder`,
-      headers: await ctx.authHeader(ownerId),
-      payload: { connected: true },
-    });
-    expect(res.statusCode).toBe(404);
-    expect(res.json()).toEqual({ errorCode: 'common.error.not-found', params: {} });
   });
 });

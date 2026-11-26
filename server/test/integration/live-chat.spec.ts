@@ -1,15 +1,15 @@
+import { Role } from '@repo/core';
 import { ulid } from 'ulid';
-import { liveKeys } from '../../../src/live/live-redis-keys';
+import { liveKeys } from '../../src/live/live-redis-keys';
+import { makePlatformSettings, makeUser, makeVendor } from '../support';
 import {
-  addVendorStaff,
-  createUser,
-  createVendor,
-  resetDatabase,
-  resetRedis,
-  type TestVendor,
-} from '../../integration/pg';
-import { captureLiveEvents, createLiveTestApp, type LiveTestApp } from '../live-test-app';
-import { createPlatformSettings, liveSession, scheduledSession } from './realtime-helpers';
+  captureLiveEvents,
+  createLiveTestApp,
+  type LiveTestApp,
+  type LiveVendor,
+  liveSession,
+  scheduledSession,
+} from '../support/live';
 
 type Captured = Awaited<ReturnType<typeof captureLiveEvents>>;
 
@@ -17,7 +17,7 @@ type Captured = Awaited<ReturnType<typeof captureLiveEvents>>;
 describe('Live chat, reactions and moderation HTTP', () => {
   let ctx: LiveTestApp;
   let capture: Captured;
-  let vendor: TestVendor;
+  let vendor: LiveVendor;
   let customerId: string;
 
   beforeAll(async () => {
@@ -27,21 +27,20 @@ describe('Live chat, reactions and moderation HTTP', () => {
 
   afterAll(async () => {
     await capture?.close();
-    await ctx?.app.close();
+    await ctx?.close();
   });
 
   beforeEach(async () => {
-    await resetDatabase(ctx.db);
-    await resetRedis(ctx.redis);
-    vendor = await createVendor(ctx.db);
-    customerId = await createUser(ctx.db);
+    await ctx.reset();
+    vendor = await makeVendor(ctx.db);
+    customerId = (await makeUser(ctx.db)).id;
   });
 
   async function post(url: string, userId: string | null, payload?: object) {
     return ctx.app.inject({
       method: 'POST',
       url: `/v1${url}`,
-      headers: userId === null ? {} : await ctx.authHeader(userId),
+      headers: userId === null ? {} : await ctx.authHeader({ id: userId }),
       ...(payload !== undefined && { payload }),
     });
   }
@@ -55,7 +54,7 @@ describe('Live chat, reactions and moderation HTTP', () => {
 
   describe('POST /live-sessions/:id/messages', () => {
     it('201 with displayName from the DB; published; listed oldest first', async () => {
-      await createPlatformSettings(ctx, 0);
+      await makePlatformSettings(ctx.db, { liveChatCooldownSeconds: 0 });
       const { sessionId } = await liveSession(ctx, vendor);
       await ctx.db.user.update({ where: { id: customerId }, data: { name: 'Lan Anh' } });
 
@@ -115,7 +114,7 @@ describe('Live chat, reactions and moderation HTTP', () => {
     });
 
     it('guest 401; not live 409; unknown session 404', async () => {
-      await createPlatformSettings(ctx);
+      await makePlatformSettings(ctx.db);
       const { sessionId } = await scheduledSession(ctx, vendor);
 
       const guest = await say(sessionId, null);
@@ -129,7 +128,7 @@ describe('Live chat, reactions and moderation HTTP', () => {
     });
 
     it('validates the body: > 200 chars, blank text, bad clientMessageId → 422', async () => {
-      await createPlatformSettings(ctx, 0);
+      await makePlatformSettings(ctx.db, { liveChatCooldownSeconds: 0 });
       const { sessionId } = await liveSession(ctx, vendor);
 
       const long = await say(sessionId, customerId, 'x'.repeat(201));
@@ -141,12 +140,12 @@ describe('Live chat, reactions and moderation HTTP', () => {
     });
 
     it('muted user → 403 until unmuted', async () => {
-      await createPlatformSettings(ctx, 0);
+      await makePlatformSettings(ctx.db, { liveChatCooldownSeconds: 0 });
       const { sessionId } = await liveSession(ctx, vendor);
 
       expect(
         (
-          await post(`/vendor/live-sessions/${sessionId}/mutes`, vendor.ownerId, {
+          await post(`/vendor/live-sessions/${sessionId}/mutes`, vendor.owner.id, {
             userId: customerId,
           })
         ).statusCode,
@@ -159,7 +158,7 @@ describe('Live chat, reactions and moderation HTTP', () => {
         (
           await post(
             `/vendor/live-sessions/${sessionId}/mutes/${customerId}/unmute`,
-            vendor.ownerId,
+            vendor.owner.id,
           )
         ).statusCode,
       ).toBe(204);
@@ -167,7 +166,7 @@ describe('Live chat, reactions and moderation HTTP', () => {
     });
 
     it('cooldown boundary: 2nd within the cooldown 429, after it 201', async () => {
-      await createPlatformSettings(ctx, 1);
+      await makePlatformSettings(ctx.db, { liveChatCooldownSeconds: 1 });
       const { sessionId } = await liveSession(ctx, vendor);
 
       expect((await say(sessionId, customerId)).statusCode).toBe(201);
@@ -176,14 +175,14 @@ describe('Live chat, reactions and moderation HTTP', () => {
       expect(tooSoon.json()).toEqual({ errorCode: 'live.error.chat-rate-limited', params: {} });
 
       // Another user is not affected by this user's cooldown.
-      expect((await say(sessionId, await createUser(ctx.db))).statusCode).toBe(201);
+      expect((await say(sessionId, (await makeUser(ctx.db)).id)).statusCode).toBe(201);
 
       await new Promise((resolve) => setTimeout(resolve, 1_050));
       expect((await say(sessionId, customerId)).statusCode).toBe(201);
     });
 
     it('dedupe: a replay of the same clientMessageId returns the original (200), stored once', async () => {
-      await createPlatformSettings(ctx, 5);
+      await makePlatformSettings(ctx.db, { liveChatCooldownSeconds: 5 });
       const { sessionId } = await liveSession(ctx, vendor);
       const clientMessageId = ulid();
 
@@ -199,13 +198,12 @@ describe('Live chat, reactions and moderation HTTP', () => {
 
     it('dedupe is atomic: concurrent POSTs with one clientMessageId store one message', async () => {
       for (const cooldownSeconds of [0, 5]) {
-        await resetDatabase(ctx.db);
-        await resetRedis(ctx.redis);
-        vendor = await createVendor(ctx.db);
-        customerId = await createUser(ctx.db);
-        await createPlatformSettings(ctx, cooldownSeconds);
+        await ctx.reset();
+        vendor = await makeVendor(ctx.db);
+        customerId = (await makeUser(ctx.db)).id;
+        await makePlatformSettings(ctx.db, { liveChatCooldownSeconds: cooldownSeconds });
         const { sessionId } = await liveSession(ctx, vendor);
-        const headers = await ctx.authHeader(customerId);
+        const headers = await ctx.authHeader({ id: customerId });
         const payload = { clientMessageId: ulid(), text: 'same' };
 
         const responses = await Promise.all(
@@ -228,7 +226,7 @@ describe('Live chat, reactions and moderation HTTP', () => {
     });
 
     it('a pending claim → 409 common.error.conflict; a failed send releases its claim', async () => {
-      await createPlatformSettings(ctx, 5);
+      await makePlatformSettings(ctx.db, { liveChatCooldownSeconds: 5 });
       const { sessionId } = await liveSession(ctx, vendor);
       const pending = ulid();
       await ctx.redis.set(liveKeys.chatDedupe(sessionId, pending), 'pending', 'EX', 60);
@@ -247,7 +245,7 @@ describe('Live chat, reactions and moderation HTTP', () => {
   describe('per-user limits before any DB read', () => {
     it('caps chat + reactions per user across sessions; unknown sessions are cached as 404', async () => {
       const lookups = jest.spyOn(ctx.service, 'getPublicStatus');
-      const headers = await ctx.authHeader(customerId);
+      const headers = await ctx.authHeader({ id: customerId });
       const responses = await Promise.all(
         Array.from({ length: 21 }, () =>
           ctx.app.inject({
@@ -267,7 +265,7 @@ describe('Live chat, reactions and moderation HTTP', () => {
       // Negative cache: the same unknown id is looked up once per second, not per request.
       lookups.mockClear();
       const unknown = ulid();
-      const otherId = await createUser(ctx.db);
+      const otherId = (await makeUser(ctx.db)).id;
       for (let i = 0; i < 3; i += 1) expect((await say(unknown, otherId)).statusCode).toBe(404);
       expect(lookups).toHaveBeenCalledTimes(1);
       lookups.mockRestore();
@@ -276,16 +274,16 @@ describe('Live chat, reactions and moderation HTTP', () => {
 
   describe('vendor moderation', () => {
     it('deletes a message of its own session (chat.deleted); vendor B gets 404', async () => {
-      await createPlatformSettings(ctx, 0);
+      await makePlatformSettings(ctx.db, { liveChatCooldownSeconds: 0 });
       const { sessionId } = await liveSession(ctx, vendor);
       const clientMessageId = ulid();
       const { id: messageId } = (await say(sessionId, customerId, 'spam', clientMessageId)).json<{
         id: string;
       }>();
-      const other = await createVendor(ctx.db);
+      const other = await makeVendor(ctx.db);
       const url = `/vendor/live-sessions/${sessionId}/messages/${messageId}/delete`;
 
-      const foreign = await post(url, other.ownerId);
+      const foreign = await post(url, other.owner.id);
       expect(foreign.statusCode).toBe(404);
       expect(foreign.json()).toEqual({ errorCode: 'live.error.not-found', params: {} });
       expect(await ctx.redis.xlen(liveKeys.chat(sessionId))).toBe(1);
@@ -293,10 +291,13 @@ describe('Live chat, reactions and moderation HTTP', () => {
       expect((await post(url, customerId)).statusCode).toBe(403);
       expect((await post(url, null)).statusCode).toBe(401);
 
-      const staffId = await addVendorStaff(ctx.db, vendor.vendorId);
-      expect((await post(url, staffId)).statusCode).toBe(204);
+      const staff = await makeUser(ctx.db, {
+        roles: [Role.CUSTOMER, Role.VENDOR_STAFF],
+        vendorId: vendor.vendor.id,
+      });
+      expect((await post(url, staff.id)).statusCode).toBe(204);
       expect(await ctx.redis.xlen(liveKeys.chat(sessionId))).toBe(0);
-      expect((await post(url, vendor.ownerId)).statusCode).toBe(204); // idempotent
+      expect((await post(url, vendor.owner.id)).statusCode).toBe(204); // idempotent
 
       // A client retry of the deleted message neither replays nor re-posts it.
       const retry = await say(sessionId, customerId, 'spam', clientMessageId);
@@ -311,27 +312,27 @@ describe('Live chat, reactions and moderation HTTP', () => {
 
       const malformed = await post(
         `/vendor/live-sessions/${sessionId}/messages/abc/delete`,
-        vendor.ownerId,
+        vendor.owner.id,
       );
       expect(malformed.statusCode).toBe(404);
     });
 
     it('mute: own sessions only; body validated; vendor B 404; keys always expire', async () => {
       const { sessionId, owner } = await scheduledSession(ctx, vendor);
-      const other = await createVendor(ctx.db);
+      const other = await makeVendor(ctx.db);
       const mutes = `/vendor/live-sessions/${sessionId}/mutes`;
 
-      expect((await post(mutes, other.ownerId, { userId: customerId })).statusCode).toBe(404);
-      expect((await post(mutes, vendor.ownerId, { userId: 'nope' })).statusCode).toBe(422);
-      expect((await post(mutes, vendor.ownerId, { userId: customerId })).statusCode).toBe(204);
+      expect((await post(mutes, other.owner.id, { userId: customerId })).statusCode).toBe(404);
+      expect((await post(mutes, vendor.owner.id, { userId: 'nope' })).statusCode).toBe(422);
+      expect((await post(mutes, vendor.owner.id, { userId: customerId })).statusCode).toBe(204);
       expect(await ctx.redis.sismember(liveKeys.muted(sessionId), customerId)).toBe(1);
       expect(await ctx.redis.ttl(liveKeys.muted(sessionId))).toBeGreaterThan(86_000);
-      expect((await post(`${mutes}/nope/unmute`, vendor.ownerId)).statusCode).toBe(422);
+      expect((await post(`${mutes}/nope/unmute`, vendor.owner.id)).statusCode).toBe(422);
 
       // A write after the end (racing its EXPIRE) still gets a TTL.
       await ctx.service.cancel(owner, sessionId);
       await ctx.redis.del(liveKeys.muted(sessionId));
-      expect((await post(mutes, vendor.ownerId, { userId: ulid() })).statusCode).toBe(204);
+      expect((await post(mutes, vendor.owner.id, { userId: ulid() })).statusCode).toBe(204);
       expect(await ctx.redis.ttl(liveKeys.muted(sessionId))).toBeGreaterThan(86_000);
     });
   });
@@ -342,7 +343,7 @@ describe('Live chat, reactions and moderation HTTP', () => {
 
     it('202; reactions from several users aggregate into one burst', async () => {
       const { sessionId } = await liveSession(ctx, vendor);
-      const otherId = await createUser(ctx.db);
+      const otherId = (await makeUser(ctx.db)).id;
 
       const results = await Promise.all([
         react(sessionId, customerId),
@@ -369,7 +370,7 @@ describe('Live chat, reactions and moderation HTTP', () => {
       expect((await react(sessionId, customerId, 'ANGRY')).statusCode).toBe(422);
 
       // One token, fired together, so all 11 land in the same 1 s window.
-      const headers = await ctx.authHeader(customerId);
+      const headers = await ctx.authHeader({ id: customerId });
       const burst = await Promise.all(
         Array.from({ length: 11 }, () =>
           ctx.app.inject({
@@ -383,7 +384,7 @@ describe('Live chat, reactions and moderation HTTP', () => {
       const statuses = burst.map((r) => r.statusCode).sort();
       expect(statuses).toEqual([...Array<number>(10).fill(202), 429]);
       // Another user has their own budget.
-      expect((await react(sessionId, await createUser(ctx.db))).statusCode).toBe(202);
+      expect((await react(sessionId, (await makeUser(ctx.db)).id)).statusCode).toBe(202);
     });
   });
 });
