@@ -25,20 +25,24 @@ import {
 import { ButtonLink } from '../common/button-link';
 
 /**
- * The link read from the URL, kept in memory for this tab only (never in storage): the token is
- * removed from the address bar on arrival, so switching the language — a client navigation to
- * the same page without it — finds it here. A reload loses it (open the email link again).
+ * What this tab knows about the page, in memory only (never in storage): the token is removed
+ * from the address bar on arrival, so switching the language — a client navigation to the same
+ * page without it — finds the link (or the finished outcome) here. A reload forgets it. Once the
+ * unsubscribe went through, only the scope is kept, not the token.
  */
-let rememberedLink: UnsubscribeLink | null = null;
+type Remembered =
+  | { kind: 'link'; link: UnsubscribeLink }
+  | { kind: 'done'; scope: UnsubscribeScope };
+let remembered: Remembered | null = null;
 
 /** Read token + scope once, then drop the token from the URL (see `hrefWithoutToken`). */
-function takeLinkFromLocation(): UnsubscribeLink | null {
+function takeFromLocation(): Remembered | null {
   const search = new URLSearchParams(window.location.search);
-  if (!search.has('token')) return rememberedLink;
+  if (!search.has('token')) return remembered;
   const link = parseUnsubscribeLink(search);
   window.history.replaceState(null, '', hrefWithoutToken(window.location.href));
-  rememberedLink = link;
-  return link;
+  remembered = link ? { kind: 'link', link } : null;
+  return remembered;
 }
 
 type Phase =
@@ -65,13 +69,15 @@ export function UnsubscribePanel() {
   const [scope, setScope] = React.useState<UnsubscribeScope>('MARKETING');
 
   React.useEffect(() => {
-    const link = takeLinkFromLocation();
-    if (!link) {
+    const known = takeFromLocation();
+    if (!known) {
       setPhase({ kind: 'invalid' });
-      return;
+    } else if (known.kind === 'done') {
+      setPhase({ kind: 'done', scope: known.scope });
+    } else {
+      setScope(known.link.scope);
+      setPhase({ kind: 'ready', link: known.link, error: null });
     }
-    setScope(link.scope);
-    setPhase({ kind: 'ready', link, error: null });
   }, []);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -81,10 +87,11 @@ export function UnsubscribePanel() {
     setPhase({ kind: 'submitting', link });
     try {
       await unsubscribe({ token: link.token, scope });
+      remembered = { kind: 'done', scope };
       setPhase({ kind: 'done', scope });
     } catch (error) {
       if (unsubscribeFailure(error) === 'invalid') {
-        rememberedLink = null;
+        remembered = null;
         setPhase({ kind: 'invalid' });
       } else {
         setPhase({ kind: 'ready', link, error: describeError(locale, error) });

@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { fetchUnreadCount } from '@/lib/api/crm';
 import { createUnreadStore } from '@/lib/notifications';
 
 /**
@@ -10,6 +11,14 @@ import { createUnreadStore } from '@/lib/notifications';
 export const unreadNotifications = createUnreadStore();
 
 const getServerSnapshot = () => null;
+
+/** Re-read the count from the API (after marking read); a failure keeps the current value. */
+export function refreshUnreadCount(): void {
+  fetchUnreadCount().then(
+    (count) => unreadNotifications.set(count),
+    () => undefined,
+  );
+}
 
 /** Unread count, or null while unknown (signed out, not loaded yet, or the read failed). */
 export function useUnreadCount(): number | null {

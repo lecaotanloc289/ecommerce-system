@@ -116,17 +116,15 @@ describe('notification list state', () => {
 });
 
 describe('unread store', () => {
-  it('notifies on change only and never goes below zero', () => {
+  it('notifies subscribers on change only', () => {
     const store = createUnreadStore();
     const listener = vi.fn();
     const unsubscribe = store.subscribe(listener);
-    store.decrement();
     expect(store.get()).toBeNull();
     store.set(1);
     store.set(1);
     expect(listener).toHaveBeenCalledTimes(1);
-    store.decrement();
-    store.decrement();
+    store.set(0);
     expect(store.get()).toBe(0);
     expect(listener).toHaveBeenCalledTimes(2);
     unsubscribe();

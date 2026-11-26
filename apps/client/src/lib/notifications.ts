@@ -40,14 +40,12 @@ type Listener = () => void;
 
 /**
  * The unread count shared by the bell and the notifications page (`null` = unknown / signed
- * out). A tiny external store for `useSyncExternalStore`, so marking read on the page updates
- * the badge without a refetch.
+ * out). A tiny external store for `useSyncExternalStore`, so the notifications page can update the
+ * badge (read all → 0, mark one → re-read) without waiting for the bell's next poll.
  */
 export interface UnreadStore {
   get(): number | null;
   set(count: number | null): void;
-  /** One fewer unread (a notification was just marked read); never below 0. */
-  decrement(): void;
   subscribe(listener: Listener): () => void;
 }
 
@@ -62,9 +60,6 @@ export function createUnreadStore(): UnreadStore {
   return {
     get: () => count,
     set,
-    decrement: () => {
-      if (count !== null) set(Math.max(0, count - 1));
-    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

@@ -11,7 +11,11 @@ import { fetchNotifications, markAllNotificationsRead, markNotificationRead } fr
 import { appendNotifications, markAllRead, replaceNotification } from '@/lib/notifications';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/store/auth-provider';
-import { unreadNotifications, useUnreadCount } from '@/store/unread-notifications';
+import {
+  refreshUnreadCount,
+  unreadNotifications,
+  useUnreadCount,
+} from '@/store/unread-notifications';
 
 /**
  * `/account/notifications`: the user's in-app notifications, newest first (cursor "show older"),
@@ -26,7 +30,10 @@ export function NotificationList() {
   const [nextCursor, setNextCursor] = React.useState<string | null>(null);
   const [loadFailed, setLoadFailed] = React.useState(false);
   const [loadingMore, setLoadingMore] = React.useState(false);
-  const [busyId, setBusyId] = React.useState<string | null>(null);
+  // Ids with a mark-read request in flight: the ref guards double clicks (title link + button)
+  // synchronously, the state drives the spinners.
+  const marking = React.useRef(new Set<string>());
+  const [busyIds, setBusyIds] = React.useState<ReadonlySet<string>>(new Set());
   const [markingAll, setMarkingAll] = React.useState(false);
   const [actionError, setActionError] = React.useState<string | null>(null);
 
@@ -64,17 +71,21 @@ export function NotificationList() {
   };
 
   const markOne = async (notification: Notification) => {
-    if (notification.readAt !== null) return;
-    setBusyId(notification.id);
+    const { id } = notification;
+    if (notification.readAt !== null || marking.current.has(id)) return;
+    marking.current.add(id);
+    setBusyIds(new Set(marking.current));
     setActionError(null);
     try {
-      const updated = await markNotificationRead(notification.id);
+      const updated = await markNotificationRead(id);
       setItems((prev) => (prev ? replaceNotification(prev, updated) : prev));
-      unreadNotifications.decrement();
+      // Re-read rather than decrement: it may already have been read in another tab.
+      refreshUnreadCount();
     } catch (error) {
       setActionError(describeError(locale, error));
     } finally {
-      setBusyId(null);
+      marking.current.delete(id);
+      setBusyIds(new Set(marking.current));
     }
   };
 
@@ -168,7 +179,7 @@ export function NotificationList() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      loading={busyId === n.id}
+                      loading={busyIds.has(n.id)}
                       aria-label={t('customerCrm.notifications.markReadNamed', { title: n.title })}
                       onClick={() => void markOne(n)}
                     >
