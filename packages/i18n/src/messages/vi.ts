@@ -1012,6 +1012,8 @@ export const vi: Messages = {
         reject: 'Từ chối',
         approveTitle: 'Duyệt đơn đăng ký',
         approveDescription: 'Thao tác này tạo cửa hàng và đặt người đăng ký làm chủ cửa hàng.',
+        proposedName: 'Tên cửa hàng đề xuất',
+        proposedSlug: 'Đường dẫn đề xuất (slug)',
         displayName: 'Tên cửa hàng',
         displayNameRequired: 'Vui lòng nhập tên cửa hàng (tối đa 120 ký tự).',
         slug: 'Đường dẫn cửa hàng (slug)',

@@ -8,7 +8,8 @@ import { cn } from '@/lib/utils';
 
 /**
  * Label + input + translated error, wired with `aria-invalid` / `aria-describedby`. `hint` is
- * already-translated help text shown under the input while there is no error.
+ * already-translated help text under the input; it stays visible next to an error, since it is
+ * what explains the expected format.
  */
 export function TextField({
   name,
@@ -27,6 +28,7 @@ export function TextField({
   const id = React.useId();
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
+  const describedBy = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ');
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       <Label htmlFor={id}>{label}</Label>
@@ -34,14 +36,15 @@ export function TextField({
         id={id}
         name={name}
         invalid={error !== undefined}
-        aria-describedby={error ? errorId : hint ? hintId : undefined}
+        aria-describedby={describedBy || undefined}
         {...inputProps}
       />
       {error ? (
         <p id={errorId} className="text-body-s text-danger-fg">
           {t(error)}
         </p>
-      ) : hint ? (
+      ) : null}
+      {hint ? (
         <p id={hintId} className="text-body-s text-text-muted">
           {hint}
         </p>

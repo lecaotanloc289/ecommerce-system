@@ -153,8 +153,11 @@ describe('applications: detail, approve, reject', () => {
     const user = ui();
 
     // The proposal is part of what the reviewer reads before deciding.
+    // It is labelled as a proposal: after approval the shop itself may carry other values.
     expect(await screen.findByText('Gốm Bát Tràng')).toBeTruthy();
     expect(screen.getByText('gom-viet')).toBeTruthy();
+    expect(screen.getByText('Proposed shop name')).toBeTruthy();
+    expect(screen.getByText('Proposed URL slug')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Approve' }));
     const dialog = await screen.findByRole('dialog', { name: 'Approve application' });

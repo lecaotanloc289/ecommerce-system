@@ -174,12 +174,12 @@ export function ApplicationDialog({ id, onClose }: { id: string; onClose: () => 
             <dl className="grid gap-3 sm:grid-cols-2">
               {app.displayName !== null ? (
                 <Field
-                  label={t('admin.platform.applications.displayName')}
+                  label={t('admin.platform.applications.proposedName')}
                   value={app.displayName}
                 />
               ) : null}
               {app.slug !== null ? (
-                <Field label={t('admin.platform.applications.slug')} value={app.slug} />
+                <Field label={t('admin.platform.applications.proposedSlug')} value={app.slug} />
               ) : null}
               <Field label={t('admin.platform.applications.taxId')} value={app.taxId} />
               <Field

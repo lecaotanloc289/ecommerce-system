@@ -1020,6 +1020,8 @@ export const en = {
         reject: 'Reject',
         approveTitle: 'Approve application',
         approveDescription: 'This creates the shop and makes the applicant its owner.',
+        proposedName: 'Proposed shop name',
+        proposedSlug: 'Proposed URL slug',
         displayName: 'Shop name',
         displayNameRequired: 'Please enter the shop name (up to 120 characters).',
         slug: 'Shop URL slug',

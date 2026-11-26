@@ -189,8 +189,8 @@ admin-only rows below (sidebar + route guard + in-page gating; the API enforces 
 | `/platform/settings`     | ADMIN | Commission as percent (`lib/bps.ts`: exact integer bps ↔ percent, ≤ 2 decimals), hold / refund-window days, payment timeout, max coupon stack, currencies. `lib/settings-form.ts` mirrors the server bounds (default ∈ supported)                                                                               |
 | `/platform/users`        | ADMIN | Search; grant / revoke PLATFORM_STAFF / PLATFORM_ADMIN. `params.reason` (`last-platform-admin`, `self-demotion`, `not-platform-admin`) maps to specific texts in `errorMessage`                                                                                                                                 |
 
-**Approve form prefill (T8.5):** the detail shows the shop `displayName` / `slug` the applicant proposed, and the
-approve form starts from them (a proposed slug is kept when the reviewer only edits the name). Applications
+**Approve form prefill (T8.5):** the detail shows the shop `displayName` / `slug` the applicant proposed (labelled
+"Proposed …": the shop created on approval may carry other values), and the approve form starts from them (a proposed slug is kept when the reviewer only edits the name). Applications
 without a proposal (`null`, created before those fields) fall back to the applicant name + a slug suggested from
 it via `lib/slug.ts`. Whatever the reviewer submits is what the shop gets.
 
