@@ -749,6 +749,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Live sessions of every vendor (max 100, newest first) */
         get: operations["PlatformLiveSessionsController_list"];
         put?: never;
         post?: never;
@@ -767,6 +768,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Terminate a live broadcast (LIVE → ENDED TERMINATED, reason → endNote) */
         post: operations["PlatformLiveSessionsController_terminate"];
         delete?: never;
         options?: never;
@@ -1687,8 +1689,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Own live sessions (max 100, newest first) */
         get: operations["VendorLiveSessionsController_list"];
         put?: never;
+        /** Create (schedule) a live session */
         post: operations["VendorLiveSessionsController_create"];
         delete?: never;
         options?: never;
@@ -1703,6 +1707,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** One own live session */
         get: operations["VendorLiveSessionsController_get"];
         put?: never;
         post?: never;
@@ -1721,6 +1726,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Cancel a scheduled session (SCHEDULED → CANCELLED) */
         post: operations["VendorLiveSessionsController_cancel"];
         delete?: never;
         options?: never;
@@ -1737,6 +1743,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** End the broadcast (LIVE → ENDED) */
         post: operations["VendorLiveSessionsController_end"];
         delete?: never;
         options?: never;
@@ -1753,6 +1760,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Go live (SCHEDULED → LIVE, encoder connected) */
         post: operations["VendorLiveSessionsController_goLive"];
         delete?: never;
         options?: never;
@@ -1767,6 +1775,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** RTMPS URL + stream key (never cache, never log) */
         get: operations["VendorLiveSessionsController_ingestCredentials"];
         put?: never;
         post?: never;
@@ -1785,6 +1794,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Delete a chat message of an own session */
         post: operations["VendorLiveModerationController_deleteMessage"];
         delete?: never;
         options?: never;
@@ -1801,6 +1811,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Mute a viewer in the chat of an own session */
         post: operations["VendorLiveModerationController_mute"];
         delete?: never;
         options?: never;
@@ -1817,6 +1828,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Unmute a viewer */
         post: operations["VendorLiveModerationController_unmute"];
         delete?: never;
         options?: never;
@@ -1832,6 +1844,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** Replace the line-up (array order = position) */
         put: operations["VendorLiveSessionsController_replaceProducts"];
         post?: never;
         delete?: never;
@@ -1849,6 +1862,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Pin a line-up product */
         post: operations["VendorLiveSessionsController_pin"];
         delete?: never;
         options?: never;
@@ -1865,6 +1879,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Unpin a line-up product */
         post: operations["VendorLiveSessionsController_unpin"];
         delete?: never;
         options?: never;
@@ -2843,6 +2858,11 @@ export interface components {
                 txnGroupId: string;
             }[];
             nextCursor: string | null;
+        };
+        LiveIngestCredentialsDto_Output: {
+            /** Format: starts_with */
+            rtmpsUrl: string;
+            streamKey: string;
         };
         MeResponseDto_Output: {
             avatarUrl: string | null;
@@ -3866,6 +3886,62 @@ export interface components {
             };
             slug: string;
         };
+        VendorLiveSessionDto_Output: {
+            /** Format: date-time */
+            createdAt: string;
+            endNote: string | null;
+            endReason: ("VENDOR" | "DISCONNECT_TIMEOUT" | "TERMINATED") | null;
+            endedAt: string | null;
+            id: string;
+            isEncoderConnected: boolean;
+            isProvisioned: boolean;
+            peakViewers: number;
+            playback: {
+                /** Format: uri */
+                hlsUrl: string;
+                /** Format: uri */
+                iframeUrl: string;
+            } | null;
+            products: {
+                pinnedAt: string | null;
+                position: number;
+                productId: string;
+            }[];
+            scheduledAt: string | null;
+            startedAt: string | null;
+            /** @enum {string} */
+            status: "SCHEDULED" | "LIVE" | "ENDED" | "CANCELLED";
+            title: string;
+            vendorId: string;
+        };
+        VendorLiveSessionListDto_Output: {
+            /** Format: date-time */
+            createdAt: string;
+            endNote: string | null;
+            endReason: ("VENDOR" | "DISCONNECT_TIMEOUT" | "TERMINATED") | null;
+            endedAt: string | null;
+            id: string;
+            isEncoderConnected: boolean;
+            isProvisioned: boolean;
+            peakViewers: number;
+            playback: {
+                /** Format: uri */
+                hlsUrl: string;
+                /** Format: uri */
+                iframeUrl: string;
+            } | null;
+            products: {
+                pinnedAt: string | null;
+                position: number;
+                productId: string;
+            }[];
+            scheduledAt: string | null;
+            startedAt: string | null;
+            /** @enum {string} */
+            status: "SCHEDULED" | "LIVE" | "ENDED" | "CANCELLED";
+            title: string;
+            vendorId: string;
+        }[];
         VendorPreferenceDto_Output: {
             marketingOptIn: boolean;
             serviceOptOut: boolean;
@@ -5283,11 +5359,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Live sessions */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["VendorLiveSessionListDto_Output"];
+                };
             };
         };
     };
@@ -5295,7 +5374,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -5304,11 +5386,14 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The live session */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["VendorLiveSessionDto_Output"];
+                };
             };
         };
     };
@@ -6683,18 +6768,24 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Live sessions */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["VendorLiveSessionListDto_Output"];
+                };
             };
         };
     };
     VendorLiveSessionsController_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -6704,11 +6795,23 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Idempotent replay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorLiveSessionDto_Output"];
+                };
+            };
+            /** @description Created */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["VendorLiveSessionDto_Output"];
+                };
             };
         };
     };
@@ -6716,16 +6819,22 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description The live session */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["VendorLiveSessionDto_Output"];
+                };
             };
         };
     };
@@ -6733,16 +6842,22 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description The live session */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["VendorLiveSessionDto_Output"];
+                };
             };
         };
     };
@@ -6750,16 +6865,22 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description The live session */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["VendorLiveSessionDto_Output"];
+                };
             };
         };
     };
@@ -6767,16 +6888,22 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description The live session */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["VendorLiveSessionDto_Output"];
+                };
             };
         };
     };
@@ -6784,16 +6911,22 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description Ingest credentials */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LiveIngestCredentialsDto_Output"];
+                };
             };
         };
     };
@@ -6801,11 +6934,16 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                messageId: string;
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description Deleted (idempotent) */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -6818,7 +6956,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -6827,6 +6968,7 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Muted */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -6839,11 +6981,16 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                userId: string;
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description Unmuted */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -6856,7 +7003,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -6865,11 +7015,14 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The live session */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["VendorLiveSessionDto_Output"];
+                };
             };
         };
     };
@@ -6877,16 +7030,23 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                productId: string;
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description The live session */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["VendorLiveSessionDto_Output"];
+                };
             };
         };
     };
@@ -6894,16 +7054,23 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                productId: string;
+                /** @description Live session id (ULID) */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description The live session */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["VendorLiveSessionDto_Output"];
+                };
             };
         };
     };
