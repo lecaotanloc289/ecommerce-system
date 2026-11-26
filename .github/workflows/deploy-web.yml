@@ -24,8 +24,11 @@ jobs:
     permissions:
       contents: read
     env:
-      # Inlined at build time (public). `github.ref_name` is `dev` or `prod`.
-      NEXT_PUBLIC_API_URL: https://elma-api-${{ github.ref_name }}.fly.dev
+      # Server-side only, for `next build`; at runtime the Worker reads `API_URL` from the
+      # `vars` of its wrangler.jsonc environment. NEXT_PUBLIC_API_URL stays unset on purpose: the
+      # browser then calls `/v1` on the storefront origin (the same-origin API proxy).
+      # `github.ref_name` is `dev` or `prod`.
+      API_URL: https://elma-api-${{ github.ref_name }}.fly.dev
     defaults:
       run:
         working-directory: apps/client

@@ -27,4 +27,12 @@ describe('middleware matcher', () => {
     expect(matches('/images/logo.svg')).toBe(false);
     expect(matches('/robots.txt')).toBe(false);
   });
+
+  it('skips the /v1 API proxy (a locale redirect would break every API call) but not look-alikes', () => {
+    expect(matches('/v1')).toBe(false);
+    expect(matches('/v1/auth/refresh')).toBe(false);
+    expect(matches('/v1/products/x-4.5')).toBe(false);
+    expect(matches('/v10/products')).toBe(true);
+    expect(matches('/v1x')).toBe(true);
+  });
 });
