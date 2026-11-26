@@ -1,15 +1,16 @@
 'use client';
 
 import { Link } from '@/i18n/navigation';
-import { Play } from 'lucide-react';
+import { Play, Radio } from 'lucide-react';
+import type { PublicLiveSession } from '@repo/core';
 import { formatDate } from '@repo/i18n';
 import { LiveBadge } from './live-badge';
-import { ViewerCount } from './viewer-count';
+import { ProductImage } from '../product/product-image';
 import { useLocale } from '../../i18n/use-locale';
 import { formatDateTime } from '../../lib/live';
-import type { MockLiveSession } from '../../mocks/live';
 
-export function LiveCard({ session }: { session: MockLiveSession }) {
+/** Session tile for `/live`: the shop's logo on a dark tile (the API has no poster image). */
+export function LiveCard({ session }: { session: PublicLiveSession }) {
   const { locale, t } = useLocale();
   const isReplay = session.status === 'ENDED';
 
@@ -18,21 +19,18 @@ export function LiveCard({ session }: { session: MockLiveSession }) {
       href={`/live/${session.id}`}
       className="group flex flex-col overflow-hidden rounded-lg border border-border-subtle bg-bg-elevated transition-shadow hover:shadow-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
     >
-      <div className="relative">
-        <img
-          src={session.poster}
-          alt=""
-          className="aspect-[3/4] w-full object-cover transition-transform duration-300 group-hover:scale-105"
-          loading="lazy"
-        />
+      <div className="relative flex aspect-[3/4] w-full items-center justify-center bg-gradient-to-b from-black/75 to-black">
+        {session.vendor.logoUrl ? (
+          <ProductImage
+            src={session.vendor.logoUrl}
+            alt=""
+            className="size-20 rounded-full object-cover ring-2 ring-white/40 transition-transform duration-300 group-hover:scale-105"
+          />
+        ) : (
+          <Radio className="size-12 text-white/70" aria-hidden />
+        )}
         <div className="absolute left-3 top-3 flex items-center gap-2">
           <LiveBadge status={session.status} />
-          {session.status === 'LIVE' ? (
-            <ViewerCount
-              count={session.peakViewers}
-              className="rounded-sm bg-black/60 px-1.5 py-1 text-white"
-            />
-          ) : null}
         </div>
         {isReplay ? (
           <span className="absolute inset-0 flex items-center justify-center bg-black/20">
@@ -47,7 +45,7 @@ export function LiveCard({ session }: { session: MockLiveSession }) {
           {session.title}
         </h3>
         <span className="text-body-s text-text-muted">
-          {t('live.byVendor', { vendor: session.vendorName })}
+          {t('live.byVendor', { vendor: session.vendor.displayName })}
         </span>
         <span className="mt-auto pt-1 text-body-s text-text-body">
           {session.status === 'SCHEDULED' && session.scheduledAt

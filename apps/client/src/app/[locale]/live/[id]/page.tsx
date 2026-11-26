@@ -1,21 +1,18 @@
-import { notFound } from 'next/navigation';
 import { LiveWatch } from '@/components/live/live-watch';
 import { pageLocale } from '@/i18n/page-locale';
-import { getLiveSession, liveSessions } from '@/mocks/live';
+import { getLiveSession } from '@/lib/api/server';
 
-/** Prerender every mock session id (the locale comes from `[locale]/layout.tsx`). */
-export function generateStaticParams() {
-  return liveSessions.map((s) => ({ id: s.id }));
-}
+export const dynamic = 'force-dynamic';
 
+/** Watch page: RSC snapshot of the session (404 → not found), then realtime in the browser. */
 export default async function LiveSessionPage({
   params,
 }: {
   params: Promise<{ locale: string; id: string }>;
 }) {
-  await pageLocale(params);
+  const locale = await pageLocale(params);
   const { id } = await params;
-  const session = getLiveSession(id);
-  if (!session) notFound();
-  return <LiveWatch session={session} />;
+  const session = await getLiveSession(id, locale);
+  // Remount on another session: the realtime state belongs to one session.
+  return <LiveWatch key={session.id} initial={session} />;
 }

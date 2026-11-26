@@ -21,6 +21,12 @@ test('pages that read nothing on the server are served prerendered', async ({ re
     expect(res.status(), path).toBe(200);
     expect(res.headers()['x-nextjs-cache'], path).toBe('HIT');
   }
+  // Live pages read the API on the server (`force-dynamic`): rendered per request, never stale.
+  for (const path of ['/en/live', '/vi/live']) {
+    const res = await request.get(path);
+    expect(res.status(), path).toBe(200);
+    expect(res.headers()['x-nextjs-cache'], path).toBeUndefined();
+  }
 });
 
 test('a minted refresh cookie signs the customer in through the normal silent refresh', async ({

@@ -1,242 +1,168 @@
 'use client';
 
 import * as React from 'react';
-import { SendLiveChatMessageSchema } from '@repo/core';
-import type { LiveEventSchema, LiveSessionStatus, ReactionKind } from '@repo/core';
-import { getLiveSession, liveChatLines, mockLiveUser } from '../mocks/live';
+import type { LiveChatMessage, PublicLiveSessionDetail } from '@repo/core';
+import { useLocale } from '../i18n/use-locale';
+import {
+  fetchLiveChat,
+  fetchLiveSession,
+  liveEventsUrl,
+  sendLiveChatMessage,
+  sendLiveReaction,
+} from './api/live';
+import {
+  LIVE_EVENT_TYPES,
+  canStream,
+  initialLiveState,
+  isTerminalEvent,
+  needsRefetch,
+  nextStepAfterProbe,
+  parseLiveEventFrame,
+  reconnectDelay,
+  reduceLive,
+  type LiveState,
+  type SessionProbe,
+} from './live-state';
+
+/** `open` = stream connected; `reconnecting` = waiting / probing after a failure. */
+export type LiveConnection = 'connecting' | 'open' | 'reconnecting' | 'closed';
+
+export interface UseLiveEvents extends LiveState {
+  connection: LiveConnection;
+  /** Posts a chat message; throws (`ApiError`) when the API refuses it. */
+  sendMessage: (text: string, clientMessageId: string) => Promise<void>;
+  /** Sends a heart (fire-and-forget: a refused reaction is not worth an error). */
+  sendReaction: () => void;
+}
 
 /**
- * Mock realtime layer for the live watch page.
+ * Realtime state of a watch page, seeded with the RSC snapshot `initial`.
  *
- * The reducer consumes core `LiveEvent`s via the schema's INPUT type (ids are plain strings,
- * which is also what the non-ULID mock ids are). The mock source is the `setInterval` timers
- * in `useLiveEvents`; the real source is an `EventSource` on `/v1/live-sessions/:id/events`
- * whose `message` handler runs `LiveEventSchema.parse` and calls the same `dispatch`.
- * `sendMessage` / `sendReaction` become `POST .../chat` and `POST .../reactions` (the server
- * echoes `chat.message` / `reaction.burst`). Nothing outside this file changes.
+ * Source: an `EventSource` on `GET /v1/live-sessions/:id/events` (browser API origin, so the
+ * same-origin `/v1` proxy by default). Frames are `event: <type>` + `data: <LiveEvent json>`;
+ * each is validated (`parseLiveEventFrame`) before it reaches the reducer. On every open the
+ * session and the chat history are re-read over REST (no `Last-Event-ID` replay). On any stream
+ * error the source is closed and, after `reconnectDelay(attempt)`, the session is probed over REST:
+ * still SCHEDULED / LIVE → new stream; 404 or over → stop; probe failed → back off again. After
+ * `session.ended` / `session.cancelled` the stream is closed for good (the server would 404).
  */
-type LiveEventInput = (typeof LiveEventSchema)['_zod']['input'];
-
-export type LiveChatLine = Extract<LiveEventInput, { type: 'chat.message' }>['message'] & {
-  isOwn: boolean;
-};
-
-/** Max chat length, read from the core request schema (undefined if core drops the bound). */
-export const CHAT_MAX_LENGTH = SendLiveChatMessageSchema.shape.text.maxLength ?? undefined;
-
-export interface ReactionBurst {
-  /** Monotonic — a new value means a new burst to animate. */
-  seq: number;
-  count: number;
-}
-
-interface LiveState {
-  status: LiveSessionStatus;
-  messages: LiveChatLine[];
-  viewers: number;
-  productIds: string[];
-  pinnedProductId: string | null;
-  burst: ReactionBurst;
-}
-
-const MAX_MESSAGES = 100; // server keeps ~200 (live:{id}:chat MAXLEN); the UI needs fewer
-
-function reduce(state: LiveState, event: LiveEventInput): LiveState {
-  switch (event.type) {
-    case 'chat.message':
-      if (state.messages.some((m) => m.id === event.message.id)) return state;
-      return {
-        ...state,
-        messages: [...state.messages, { ...event.message, isOwn: false }].slice(-MAX_MESSAGES),
-      };
-    case 'chat.deleted':
-      return { ...state, messages: state.messages.filter((m) => m.id !== event.messageId) };
-    case 'viewers.updated':
-      return { ...state, viewers: event.count };
-    case 'product.pinned':
-      return { ...state, pinnedProductId: event.productId };
-    case 'product.unpinned':
-      return state.pinnedProductId === event.productId
-        ? { ...state, pinnedProductId: null }
-        : state;
-    case 'products.updated': {
-      const productIds = [...event.products]
-        .sort((a, b) => a.position - b.position)
-        .map((p) => p.productId);
-      const pinned = event.products.find((p) => p.pinnedAt !== null)?.productId ?? null;
-      return { ...state, productIds, pinnedProductId: pinned };
-    }
-    case 'reaction.burst': {
-      const count = Object.values(event.counts).reduce((sum, n) => sum + n, 0);
-      return { ...state, burst: { seq: state.burst.seq + 1, count } };
-    }
-    case 'session.live':
-      return { ...state, status: 'LIVE' };
-    case 'session.ended':
-      return { ...state, status: 'ENDED', pinnedProductId: null };
-    case 'session.cancelled':
-      return { ...state, status: 'CANCELLED', pinnedProductId: null };
-    // Vendor-side lifecycle signals: nothing to render on the storefront.
-    case 'session.provisioned':
-    case 'encoder.status':
-    case 'recording.ready':
-      return state;
-    default: {
-      const _exhaustive: never = event;
-      return _exhaustive;
-    }
-  }
-}
-
-type Action = LiveEventInput | { type: 'local.message'; line: LiveChatLine };
-
-function reduceAction(state: LiveState, action: Action): LiveState {
-  if (action.type === 'local.message') {
-    return { ...state, messages: [...state.messages, action.line].slice(-MAX_MESSAGES) };
-  }
-  return reduce(state, action);
-}
-
-const SEEDED_LINES = 8;
-const CHAT_INTERVAL_MS = 2600;
-const VIEWERS_INTERVAL_MS = 4000;
-const PIN_INTERVAL_MS = 30_000;
-const REACTION_INTERVAL_MS = 3500;
-
-function chatLine(sessionId: string, n: number, sentAt: string): LiveChatLine {
-  const line = liveChatLines[n % liveChatLines.length] ?? { displayName: '', text: '' };
-  return {
-    id: `${sessionId}-${n}`,
-    sessionId,
-    userId: `mock-viewer-${n % liveChatLines.length}`,
-    displayName: line.displayName,
-    text: line.text,
-    sentAt,
-    isOwn: false,
-  };
-}
-
-function initialState(sessionId: string): LiveState {
-  const session = getLiveSession(sessionId);
-  const isLive = session?.status === 'LIVE';
-  return {
-    status: session?.status ?? 'CANCELLED',
-    // Stable seed timestamps keep the prerendered HTML hydration-safe.
-    messages: isLive
-      ? liveChatLines
-          .slice(0, SEEDED_LINES)
-          .map((_, n) => chatLine(sessionId, n, session?.startedAt ?? ''))
-      : [],
-    viewers: isLive ? Math.round((session?.peakViewers ?? 0) * 0.85) : 0,
-    productIds: session?.products.map((p) => p.productId) ?? [],
-    pinnedProductId: session?.products.find((p) => p.pinnedAt !== null)?.productId ?? null,
-    burst: { seq: 0, count: 0 },
-  };
-}
-
-export interface UseLiveEvents {
-  status: LiveSessionStatus;
-  messages: LiveChatLine[];
-  viewers: number;
-  productIds: string[];
-  pinnedProductId: string | null;
-  /** Latest reaction burst (own + other viewers) for the floating-hearts layer. */
-  burst: ReactionBurst;
-  sendMessage: (text: string) => void;
-  sendReaction: (kind: ReactionKind) => void;
-}
-
-export function useLiveEvents(sessionId: string): UseLiveEvents {
-  const session = getLiveSession(sessionId);
-  const isMockLive = session?.status === 'LIVE';
-  const [state, dispatch] = React.useReducer(reduceAction, sessionId, initialState);
-  const counterRef = React.useRef(SEEDED_LINES);
+export function useLiveEvents(initial: PublicLiveSessionDetail): UseLiveEvents {
+  const { locale } = useLocale();
+  const sessionId = initial.id;
+  const initialCanStream = canStream(initial.status);
+  const [state, dispatch] = React.useReducer(reduceLive, initial, initialLiveState);
+  const [connection, setConnection] = React.useState<LiveConnection>(
+    initialCanStream ? 'connecting' : 'closed',
+  );
 
   React.useEffect(() => {
-    if (!isMockLive || !session) return;
-    const productIds = session.products.map((p) => p.productId);
-    const timers: ReturnType<typeof setInterval>[] = [];
+    if (!initialCanStream) return;
+    let disposed = false;
+    let source: EventSource | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
 
-    timers.push(
-      setInterval(() => {
-        dispatch({
-          type: 'chat.message',
-          message: chatLine(sessionId, counterRef.current++, new Date().toISOString()),
-        });
-      }, CHAT_INTERVAL_MS),
-    );
-    timers.push(
-      setInterval(() => {
-        const base = Math.round(session.peakViewers * 0.85);
-        const count = Math.max(0, base + Math.round((Math.random() - 0.5) * 80));
-        dispatch({ type: 'viewers.updated', sessionId, count });
-      }, VIEWERS_INTERVAL_MS),
-    );
-    timers.push(
-      setInterval(() => {
-        dispatch({
-          type: 'reaction.burst',
-          sessionId,
-          counts: { HEART: 1 + Math.floor(Math.random() * 3) },
-        });
-      }, REACTION_INTERVAL_MS),
-    );
-    let pinIndex = 0;
-    if (productIds.length > 1) {
-      timers.push(
-        setInterval(() => {
-          pinIndex = (pinIndex + 1) % productIds.length;
-          const productId = productIds[pinIndex];
-          if (productId) {
-            dispatch({
-              type: 'product.pinned',
-              sessionId,
-              productId,
-              pinnedAt: new Date().toISOString(),
-            });
-          }
-        }, PIN_INTERVAL_MS),
-      );
+    const refetchSession = async (): Promise<SessionProbe> => {
+      try {
+        const session = await fetchLiveSession(sessionId, locale);
+        if (disposed) return { kind: 'error' };
+        if (!session) {
+          dispatch({ type: 'gone' });
+          return { kind: 'not-found' };
+        }
+        dispatch({ type: 'session', session });
+        return { kind: 'session', status: session.status };
+      } catch {
+        return { kind: 'error' };
+      }
+    };
+
+    const refetchChat = async () => {
+      try {
+        const messages = await fetchLiveChat(sessionId);
+        if (!disposed) dispatch({ type: 'history', messages });
+      } catch {
+        // Keep what is on screen; the next (re)connect reads it again.
+      }
+    };
+
+    const closeSource = () => {
+      source?.close();
+      source = null;
+    };
+
+    const stop = () => {
+      closeSource();
+      setConnection('closed');
+    };
+
+    const scheduleProbe = () => {
+      setConnection('reconnecting');
+      timer = setTimeout(() => void probe(), reconnectDelay(attempt++));
+    };
+
+    const probe = async () => {
+      const result = await refetchSession();
+      if (disposed) return;
+      const step = nextStepAfterProbe(result);
+      if (step === 'connect') connect();
+      else if (step === 'stop') stop();
+      else scheduleProbe();
+    };
+
+    const onFrame = (type: string) => (message: MessageEvent<string>) => {
+      const event = parseLiveEventFrame(type, message.data, sessionId);
+      if (!event) return;
+      dispatch({ type: 'event', event });
+      if (isTerminalEvent(event)) stop();
+      if (needsRefetch(event)) void refetchSession();
+    };
+
+    function connect() {
+      const es = new EventSource(liveEventsUrl(sessionId));
+      source = es;
+      es.onopen = () => {
+        attempt = 0;
+        setConnection('open');
+        void refetchSession();
+        void refetchChat();
+      };
+      for (const type of LIVE_EVENT_TYPES) es.addEventListener(type, onFrame(type));
+      // A dropped stream (the browser would retry on its own schedule) and a refused one (404 /
+      // 429 — EventSource hides the status) both go through our backoff + REST probe.
+      es.onerror = () => {
+        if (source !== es) return;
+        closeSource();
+        scheduleProbe();
+      };
     }
-    return () => timers.forEach(clearInterval);
-  }, [isMockLive, session, sessionId]);
+
+    connect();
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      closeSource();
+    };
+  }, [sessionId, locale, initialCanStream]);
 
   const sendMessage = React.useCallback(
-    (text: string) => {
-      const trimmed = text.trim();
-      if (!trimmed || !mockLiveUser.isSignedIn) return;
-      const n = counterRef.current++;
-      dispatch({
-        type: 'local.message',
-        line: {
-          id: `${sessionId}-own-${n}`,
-          sessionId,
-          userId: 'mock-self',
-          displayName: mockLiveUser.displayName,
-          text: CHAT_MAX_LENGTH ? trimmed.slice(0, CHAT_MAX_LENGTH) : trimmed,
-          sentAt: new Date().toISOString(),
-          isOwn: true,
-        },
-      });
+    async (text: string, clientMessageId: string) => {
+      const message: LiveChatMessage = await sendLiveChatMessage(
+        sessionId,
+        clientMessageId,
+        text.trim(),
+      );
+      dispatch({ type: 'own-message', message });
     },
     [sessionId],
   );
 
-  const sendReaction = React.useCallback(
-    (kind: ReactionKind) => {
-      dispatch({ type: 'reaction.burst', sessionId, counts: { [kind]: 1 } });
-    },
-    [sessionId],
-  );
+  const sendReaction = React.useCallback(() => {
+    dispatch({ type: 'own-reaction' });
+    sendLiveReaction(sessionId, 'HEART').catch(() => {
+      // Rate-limited or the live just ended: the next state refresh shows the real state.
+    });
+  }, [sessionId]);
 
-  return {
-    status: state.status,
-    messages: state.messages,
-    viewers: state.viewers,
-    productIds: state.productIds,
-    pinnedProductId: state.pinnedProductId,
-    burst: state.burst,
-    sendMessage,
-    sendReaction,
-  };
+  return { ...state, connection, sendMessage, sendReaction };
 }

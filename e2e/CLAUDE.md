@@ -78,7 +78,7 @@ There is no fake clock. Flows move time by data: `support/db.ts` back-dates
 
 | File                            | Flow                                                                                          |
 | ------------------------------- | --------------------------------------------------------------------------------------------- |
-| `00-stack.spec.ts`              | Stack is up; static storefront pages are served prerendered; a minted cookie signs in         |
+| `00-stack.spec.ts`              | Stack up; static pages prerendered, `/live` rendered per request; minted cookie signs in      |
 | `01-guest-cart.spec.ts`         | (a) guest browses home → category → product, adds to cart, signs in, cart merged              |
 | `02-checkout-payment.spec.ts`   | (b) 2-vendor checkout → fake gateway → signed VNPay IPN → order PAID in "My orders"           |
 | `03-fulfilment.spec.ts`         | (c) both vendor owners accept → ship → deliver in the admin portal; customer confirms receipt |

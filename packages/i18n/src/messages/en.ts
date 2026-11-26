@@ -1427,6 +1427,7 @@ export const en = {
     byVendor: 'by {vendor}',
     viewProduct: 'View product',
     playerUnavailable: 'Video is not available yet',
+    reconnecting: 'Connection lost — reconnecting…',
   },
 } as const;
 
