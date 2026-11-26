@@ -68,7 +68,8 @@ export class PlatformOrdersService {
     const row = await this.prisma.client.order.findUnique({ where: { id }, ...DETAIL_ARGS });
     if (!row) throw new DomainError('order.error.not-found', { id });
     const refunds = await this.prisma.client.refund.findMany({
-      where: { subOrder: { orderId: id } },
+      // Sub-order refunds and order-level ones (duplicate payments, no sub-order).
+      where: { OR: [{ subOrder: { orderId: id } }, { orderId: id }] },
       orderBy: { id: 'asc' },
     });
     return PlatformOrderDetailSchema.parse({

@@ -2274,6 +2274,98 @@
         ],
         "type": "object"
       },
+      "DuplicatePaymentPageDto_Output": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "amount": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "currency": {
+                      "enum": [
+                        "VND",
+                        "USD"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "type": "object"
+                },
+                "attemptNo": {
+                  "maximum": 9007199254740991,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "confirmedAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "id": {
+                  "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                  "type": "string"
+                },
+                "orderId": {
+                  "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                  "type": "string"
+                },
+                "provider": {
+                  "enum": [
+                    "VNPAY",
+                    "STRIPE"
+                  ],
+                  "type": "string"
+                },
+                "providerTxnId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "orderId",
+                "attemptNo",
+                "provider",
+                "amount",
+                "providerTxnId",
+                "confirmedAt"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
       "HealthReadyResponseDto_Output": {
         "additionalProperties": false,
         "properties": {
@@ -3941,8 +4033,15 @@
                   "type": "string"
                 },
                 "subOrderId": {
-                  "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "updatedAt": {
                   "format": "date-time",
@@ -6036,8 +6135,15 @@
             "type": "string"
           },
           "subOrderId": {
-            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "updatedAt": {
             "format": "date-time",
@@ -6127,8 +6233,15 @@
                   "type": "string"
                 },
                 "subOrderId": {
-                  "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "updatedAt": {
                   "format": "date-time",
@@ -6136,8 +6249,15 @@
                   "type": "string"
                 },
                 "vendorId": {
-                  "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -11526,6 +11646,112 @@
         ]
       }
     },
+    "/v1/platform/payments/duplicates": {
+      "get": {
+        "description": "CONFIRMED payments that are not the one the order was sold against (the customer paid twice), whose money is held in the order’s escrow and that have no refund yet. An entry leaves the list once `POST /v1/platform/payments/{id}/refund-duplicate` is called for it.",
+        "operationId": "PlatformRefundsController_listDuplicates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicatePaymentPageDto_Output"
+                }
+              }
+            },
+            "description": "One page"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Duplicate payments waiting for a refund, newest first",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/v1/platform/payments/{id}/refund-duplicate": {
+      "post": {
+        "description": "Order-level refund of the WHOLE payment: no sub-order, stock or order status changes. Escrow → customer in the ledger; the provider refund runs asynchronously (refund PENDING until the worker settles it; a FAILED one is retried with `POST /v1/platform/refunds/{id}/retry`). Payment not CONFIRMED, already refunded once, or not a duplicate (it is the payment of the sale, or its money is not held in escrow) → 409 `refund.error.not-refundable` (`reason`: `payment-not-confirmed` | `duplicate-refund-exists` | `not-duplicate`); unknown payment → 404 `common.error.not-found`; a payment of your own order → 403 `common.error.forbidden`.",
+        "operationId": "PlatformRefundsController_refundDuplicate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Client-generated ULID; a retry with the same key replays the first response.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundCreateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundDto_Output"
+                }
+              }
+            },
+            "description": "The created order-level refund"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Refund a duplicate payment (admin)",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
     "/v1/platform/products": {
       "get": {
         "operationId": "PlatformProductsController_list",
@@ -11773,7 +11999,7 @@
     },
     "/v1/platform/refunds/{id}/retry": {
       "post": {
-        "description": "Recovery path when the provider refused a refund: inserts a NEW PENDING refund (same amount, currency, payment and sub-order; reason references the failed one) and asks the worker to call the provider again. The ledger is not touched (the original refund already moved the money to the customer). Refund not FAILED, sub-order not REFUNDED (or CANCELLED for a late-payment refund), or another PENDING/SUCCEEDED refund exists → 409 `refund.error.not-refundable` (`reason`: `refund-not-failed` | `status` | `refund-exists`); unknown refund → 404 `common.error.not-found`; your own order → 403.",
+        "description": "Recovery path when the provider refused a refund: inserts a NEW PENDING refund (same amount, currency, payment and sub-order; reason references the failed one) and asks the worker to call the provider again. The ledger is not touched (the original refund already moved the money to the customer). Refund not FAILED, sub-order not REFUNDED (or CANCELLED for a late-payment refund), or another PENDING/SUCCEEDED refund exists → 409 `refund.error.not-refundable` (`reason`: `refund-not-failed` | `status` | `refund-exists`); unknown refund → 404 `common.error.not-found`; your own order → 403. An order-level refund (duplicate payment) is retried the same way; its 409 reasons are `refund-not-failed` | `payment-not-confirmed` | `duplicate-refund-exists`.",
         "operationId": "PlatformRefundsController_retry",
         "parameters": [
           {

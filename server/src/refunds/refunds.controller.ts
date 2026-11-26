@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { Refund, RefundPage } from '@repo/core';
+import type { DuplicatePaymentPage, Refund, RefundPage } from '@repo/core';
 import { ZodResponse } from 'nestjs-zod';
 import type { AuthUser } from '../auth/auth.schemas';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -10,7 +10,11 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Idempotent } from '../common/idempotency/idempotent.decorator';
 import { RateLimit } from '../common/rate-limit';
 import { BEARER_AUTH } from '../openapi/openapi';
+import { DuplicateRefundsService } from './duplicate-refunds.service';
 import {
+  DuplicatePaymentListQueryDto,
+  DuplicatePaymentPageDto,
+  PaymentParamsDto,
   RefundCreateDto,
   RefundDto,
   RefundListQueryDto,
@@ -26,14 +30,59 @@ const IDEMPOTENCY_HEADER = {
   description: 'Client-generated ULID; a retry with the same key replays the first response.',
 } as const;
 
-/** Platform refunds (roadmap D12): admin-initiated, whole sub-order. */
+/**
+ * Platform refunds: admin-initiated, a whole sub-order (roadmap D12) or a whole duplicate
+ * payment (order-level, plan 2026-11-26 T8.4).
+ */
 @ApiTags('platform')
 @ApiBearerAuth(BEARER_AUTH)
 @Controller('platform')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('PLATFORM_STAFF', 'PLATFORM_ADMIN')
 export class PlatformRefundsController {
-  constructor(private readonly refunds: RefundsService) {}
+  constructor(
+    private readonly refunds: RefundsService,
+    private readonly duplicates: DuplicateRefundsService,
+  ) {}
+
+  @ApiOperation({
+    summary: 'Duplicate payments waiting for a refund, newest first',
+    description:
+      'CONFIRMED payments that are not the one the order was sold against (the customer paid ' +
+      'twice), whose money is held in the order’s escrow and that have no refund yet. An entry ' +
+      'leaves the list once `POST /v1/platform/payments/{id}/refund-duplicate` is called for it.',
+  })
+  @ZodResponse({ status: 200, description: 'One page', type: DuplicatePaymentPageDto })
+  @Get('payments/duplicates')
+  listDuplicates(@Query() query: DuplicatePaymentListQueryDto): Promise<DuplicatePaymentPage> {
+    return this.duplicates.list(query);
+  }
+
+  @ApiOperation({
+    summary: 'Refund a duplicate payment (admin)',
+    description:
+      'Order-level refund of the WHOLE payment: no sub-order, stock or order status changes. ' +
+      'Escrow → customer in the ledger; the provider refund runs asynchronously (refund PENDING ' +
+      'until the worker settles it; a FAILED one is retried with ' +
+      '`POST /v1/platform/refunds/{id}/retry`). Payment not CONFIRMED, already refunded once, or ' +
+      'not a duplicate (it is the payment of the sale, or its money is not held in escrow) → 409 ' +
+      '`refund.error.not-refundable` (`reason`: `payment-not-confirmed` | ' +
+      '`duplicate-refund-exists` | `not-duplicate`); unknown payment → 404 ' +
+      '`common.error.not-found`; a payment of your own order → 403 `common.error.forbidden`.',
+  })
+  @ApiHeader(IDEMPOTENCY_HEADER)
+  @ZodResponse({ status: 201, description: 'The created order-level refund', type: RefundDto })
+  @Post('payments/:id/refund-duplicate')
+  @Roles('PLATFORM_ADMIN')
+  @Idempotent()
+  @RateLimit('strict')
+  refundDuplicate(
+    @CurrentUser() user: AuthUser,
+    @Param() params: PaymentParamsDto,
+    @Body() body: RefundCreateDto,
+  ): Promise<Refund> {
+    return this.duplicates.refundDuplicate(user.id, params.id, body);
+  }
 
   @ApiOperation({
     summary: 'Refund a whole sub-order (admin)',
@@ -68,7 +117,9 @@ export class PlatformRefundsController {
       'moved the money to the customer). Refund not FAILED, sub-order not REFUNDED (or CANCELLED ' +
       'for a late-payment refund), or another PENDING/SUCCEEDED refund exists → 409 ' +
       '`refund.error.not-refundable` (`reason`: `refund-not-failed` | `status` | ' +
-      '`refund-exists`); unknown refund → 404 `common.error.not-found`; your own order → 403.',
+      '`refund-exists`); unknown refund → 404 `common.error.not-found`; your own order → 403. ' +
+      'An order-level refund (duplicate payment) is retried the same way; its 409 reasons are ' +
+      '`refund-not-failed` | `payment-not-confirmed` | `duplicate-refund-exists`.',
   })
   @ApiHeader(IDEMPOTENCY_HEADER)
   @ZodResponse({ status: 201, description: 'The new PENDING refund', type: RefundDto })

@@ -814,6 +814,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/platform/payments/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Duplicate payments waiting for a refund, newest first
+         * @description CONFIRMED payments that are not the one the order was sold against (the customer paid twice), whose money is held in the order’s escrow and that have no refund yet. An entry leaves the list once `POST /v1/platform/payments/{id}/refund-duplicate` is called for it.
+         */
+        get: operations["PlatformRefundsController_listDuplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/payments/{id}/refund-duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refund a duplicate payment (admin)
+         * @description Order-level refund of the WHOLE payment: no sub-order, stock or order status changes. Escrow → customer in the ledger; the provider refund runs asynchronously (refund PENDING until the worker settles it; a FAILED one is retried with `POST /v1/platform/refunds/{id}/retry`). Payment not CONFIRMED, already refunded once, or not a duplicate (it is the payment of the sale, or its money is not held in escrow) → 409 `refund.error.not-refundable` (`reason`: `payment-not-confirmed` | `duplicate-refund-exists` | `not-duplicate`); unknown payment → 404 `common.error.not-found`; a payment of your own order → 403 `common.error.forbidden`.
+         */
+        post: operations["PlatformRefundsController_refundDuplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/platform/products": {
         parameters: {
             query?: never;
@@ -899,7 +939,7 @@ export interface paths {
         put?: never;
         /**
          * Retry a FAILED provider refund (admin)
-         * @description Recovery path when the provider refused a refund: inserts a NEW PENDING refund (same amount, currency, payment and sub-order; reason references the failed one) and asks the worker to call the provider again. The ledger is not touched (the original refund already moved the money to the customer). Refund not FAILED, sub-order not REFUNDED (or CANCELLED for a late-payment refund), or another PENDING/SUCCEEDED refund exists → 409 `refund.error.not-refundable` (`reason`: `refund-not-failed` | `status` | `refund-exists`); unknown refund → 404 `common.error.not-found`; your own order → 403.
+         * @description Recovery path when the provider refused a refund: inserts a NEW PENDING refund (same amount, currency, payment and sub-order; reason references the failed one) and asks the worker to call the provider again. The ledger is not touched (the original refund already moved the money to the customer). Refund not FAILED, sub-order not REFUNDED (or CANCELLED for a late-payment refund), or another PENDING/SUCCEEDED refund exists → 409 `refund.error.not-refundable` (`reason`: `refund-not-failed` | `status` | `refund-exists`); unknown refund → 404 `common.error.not-found`; your own order → 403. An order-level refund (duplicate payment) is retried the same way; its 409 reasons are `refund-not-failed` | `payment-not-confirmed` | `duplicate-refund-exists`.
          */
         post: operations["PlatformRefundsController_retry"];
         delete?: never;
@@ -2656,6 +2696,24 @@ export interface components {
             }[];
             totalCustomers: number;
         };
+        DuplicatePaymentPageDto_Output: {
+            items: {
+                amount: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                attemptNo: number;
+                /** Format: date-time */
+                confirmedAt: string;
+                id: string;
+                orderId: string;
+                /** @enum {string} */
+                provider: "VNPAY" | "STRIPE";
+                providerTxnId: string | null;
+            }[];
+            nextCursor: string | null;
+        };
         HealthReadyResponseDto_Output: {
             /** @constant */
             db: "up";
@@ -2972,7 +3030,7 @@ export interface components {
                 requestedById: string;
                 /** @enum {string} */
                 status: "PENDING" | "SUCCEEDED" | "FAILED";
-                subOrderId: string;
+                subOrderId: string | null;
                 /** Format: date-time */
                 updatedAt: string;
             }[];
@@ -3376,7 +3434,7 @@ export interface components {
             requestedById: string;
             /** @enum {string} */
             status: "PENDING" | "SUCCEEDED" | "FAILED";
-            subOrderId: string;
+            subOrderId: string | null;
             /** Format: date-time */
             updatedAt: string;
         };
@@ -3397,10 +3455,10 @@ export interface components {
                 requestedById: string;
                 /** @enum {string} */
                 status: "PENDING" | "SUCCEEDED" | "FAILED";
-                subOrderId: string;
+                subOrderId: string | null;
                 /** Format: date-time */
                 updatedAt: string;
-                vendorId: string;
+                vendorId: string | null;
             }[];
             nextCursor: string | null;
         };
@@ -5194,6 +5252,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatformOrderDetailDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformRefundsController_listDuplicates: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicatePaymentPageDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformRefundsController_refundDuplicate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundCreateDto"];
+            };
+        };
+        responses: {
+            /** @description The created order-level refund */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundDto_Output"];
                 };
             };
         };
