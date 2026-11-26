@@ -9,7 +9,7 @@ import { CATALOG_PAGE_SIZE, CatalogListing } from '@/components/product/catalog-
 import { getCategory, getPublicSettings, listProducts } from '@/lib/api/server';
 import {
   catalogFiltersToQuery,
-  parseCatalogFilters,
+  resolveCatalogFilters,
   type SearchParamsRecord,
 } from '@/lib/catalog-query';
 import { catalogMetadata } from '@/lib/metadata';
@@ -37,26 +37,26 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const locale = await pageLocale(params);
   const { slug } = await params;
   const t = createWebTranslator(locale);
-  const [category, settings, query] = await Promise.all([
+  const query = await searchParams;
+  const settings = getPublicSettings();
+  const pendingFilters = resolveCatalogFilters(query, async () => (await settings).defaultCurrency);
+  // One round trip: the list is read with the requested slug alongside the category (the API
+  // resolves a slug of either language; when it is not this page's, the page redirects below and
+  // the list is dropped). Only a price bound makes the list wait for the currency.
+  const [category, { defaultCurrency: currency }, filters, page] = await Promise.all([
     getCategory(slug, locale),
-    getPublicSettings(),
-    searchParams,
+    settings,
+    pendingFilters,
+    pendingFilters.then((f) =>
+      listProducts({ locale, categorySlug: slug, limit: CATALOG_PAGE_SIZE, ...f }),
+    ),
   ]);
-  const currency = settings.defaultCurrency;
-  const filters = parseCatalogFilters(query, currency);
 
   // `/categories/:slug` accepts either language's slug; keep the URL in the page's language.
   if (category.slug !== slug) {
     const qs = new URLSearchParams(catalogFiltersToQuery(filters, currency)).toString();
     redirect({ href: `/categories/${category.slug}${qs ? `?${qs}` : ''}`, locale });
   }
-
-  const page = await listProducts({
-    locale,
-    categorySlug: category.slug,
-    limit: CATALOG_PAGE_SIZE,
-    ...filters,
-  });
 
   const subcategories =
     category.children.length > 0 ? (

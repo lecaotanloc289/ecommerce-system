@@ -43,17 +43,16 @@ function findCategoryPath(tree: CategoryTree, ids: readonly string[]): CategoryN
 export default async function ProductPage({ params }: Props) {
   const locale = await pageLocale(params);
   const { slug } = await params;
-  const product = await getProduct(slug, locale);
+  // The tree does not depend on the product: both in one round trip, then reviews + related
+  // (which need the product id / its category's slug) in a second one.
+  const [product, tree] = await Promise.all([getProduct(slug, locale), getCategoryTree(locale)]);
   // Any language's slug resolves; keep the URL in the page's language.
   if (product.slug !== slug) redirect({ href: `/product/${product.slug}`, locale });
 
-  // Reviews run in parallel with tree → related (which needs the category slug).
-  const reviewsPromise = getProductReviews(product.id);
-  const tree = await getCategoryTree(locale);
   const categoryPath = findCategoryPath(tree, product.categoryIds);
   const category = categoryPath.at(-1);
   const [reviews, relatedPage] = await Promise.all([
-    reviewsPromise,
+    getProductReviews(product.id),
     category
       ? listProducts({ locale, categorySlug: category.slug, limit: RELATED_LIMIT })
       : Promise.resolve(null),
