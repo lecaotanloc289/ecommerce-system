@@ -52,7 +52,8 @@ export async function reconcilePendingRefunds(ctx: JobContext & ReconcileRefunds
  * 2. `provider.lookupRefund(...)` — outside any transaction, so no row lock is held during the
  *    external call. Transient errors throw (the row is retried on the next run); an error a retry
  *    cannot fix is logged and `skipped`.
- * 3. PENDING → stays PENDING (a newly learned `providerRefundId` is stored). NOT_FOUND → stays
+ * 3. PENDING → stays PENDING (a newly learned `providerRefundId` is stored, but only from an
+ *    `exact` answer — an inexact one may describe a sibling refund). NOT_FOUND → stays
  *    PENDING + `error` log: the provider never got the request (or lost it) — only requeueing the
  *    dead-lettered outbox row, or a human, can tell; this job never guesses FAILED.
  * 4. SUCCEEDED / FAILED → lock the ORDER row first (as every order writer), then:
@@ -136,7 +137,10 @@ export async function reconcileRefund(
     return 'skipped';
   }
   if (result.status === 'PENDING') {
-    if (result.providerRefundId !== null && refund.providerRefundId === null) {
+    // Only an `exact` answer names THIS refund. An inexact one (VNPay: payment + amount) may be a
+    // sibling's, and a stored id makes the `refund.requested` handler skip the provider call —
+    // which would strand a refund whose own request never arrived once its event is requeued.
+    if (result.exact && result.providerRefundId !== null && refund.providerRefundId === null) {
       await prisma.refund.updateMany({
         where: { id: refund.id, status: 'PENDING', providerRefundId: null },
         data: { providerRefundId: result.providerRefundId },

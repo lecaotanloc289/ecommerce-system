@@ -218,7 +218,10 @@ amount })` outside any transaction (VNPay `querydr`, Stripe `refunds.retrieve` /
    `metadata.refundId`; both capped at 15 s in `src/payments/providers.ts`).
    `payment.error.provider-unavailable` / unknown errors → the row counts as `failed` and is asked
    again next run; an error a retry cannot fix (`PERMANENT_PROVIDER_ERRORS`) → `error` log, skipped.
-3. **PENDING** at the provider → stays PENDING (a newly learned `providerRefundId` is stored).
+3. **PENDING** at the provider → stays PENDING. A newly learned `providerRefundId` is stored only
+   from an `exact` answer (Stripe): a VNPay answer matched by payment + amount may be a sibling
+   refund's, and a stored id makes the `refund.requested` handler skip the provider call when the
+   event is requeued.
    **NOT_FOUND** → stays PENDING + `error` log "provider has no record": the request never arrived —
    requeue its dead-lettered `refund.requested` row or settle it by hand. The job never guesses FAILED.
 4. **SUCCEEDED / FAILED** → one transaction: lock the ORDER row, then — when the answer is not
@@ -356,7 +359,8 @@ refund blocks payout, wallet currency mismatch skipped, books balance (groups su
 Σ VENDOR_WALLET), retention keeps dead letters; `test/reconcile-pending-refunds.test.ts` (fake
 `lookupRefund`): SUCCEEDED → Refund + Payment REFUNDED with the ledger untouched, age threshold,
 refund left to the handler while its event is pending / retrying and picked up once processed or
-dead-lettered, FAILED, still PENDING (+ provider id stored), NOT_FOUND never guessed, partial keeps
+dead-lettered, FAILED, still PENDING (+ provider id stored from an exact answer only), NOT_FOUND
+never guessed, partial keeps
 the payment CONFIRMED, two runs in parallel, inexact (VNPay) answers refused on an equal-amount
 sibling / retry and applied on a unique amount, a settlement during the lookup is not overwritten,
 provider outage = `failed`, unaskable rows skipped; `test/scheduler.test.ts` starts a Redis 7

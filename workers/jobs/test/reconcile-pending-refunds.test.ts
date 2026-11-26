@@ -231,6 +231,32 @@ describe('reconcile-pending-refunds', () => {
     expect((await paymentRow(paymentId)).status).toBe('CONFIRMED');
   });
 
+  it('still PENDING by payment + amount → the provider id is not recorded (it may be a sibling refund)', async () => {
+    // VNPay reports "a refund of 125 000đ is in flight"; both sibling refunds have that amount,
+    // and one of them may never have reached VNPay (dead-lettered request).
+    const inexact = fakeProvider(() =>
+      Promise.resolve(
+        answer('PENDING', { providerRefundId: '14226999', failureCode: '05', exact: false }),
+      ),
+    );
+    const { refunds } = await pendingRefunds({ subOrders: [{}, {}] });
+
+    expect(await run({ VNPAY: inexact })).toEqual({
+      candidates: 2,
+      done: 0,
+      skipped: 2,
+      failed: 0,
+    });
+    // A stored provider id would make the refund.requested handler skip the provider call when
+    // the dead-lettered request is requeued.
+    for (const refund of refunds) {
+      expect(await refundRow(refund.id)).toMatchObject({
+        status: 'PENDING',
+        providerRefundId: null,
+      });
+    }
+  });
+
   it('NOT_FOUND at the provider → never guessed FAILED: the row stays PENDING', async () => {
     const vnpay = fakeProvider(() => Promise.resolve(answer('NOT_FOUND', { failureCode: '91' })));
     const { refunds } = await pendingRefunds();
