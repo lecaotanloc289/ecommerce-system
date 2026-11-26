@@ -2,7 +2,10 @@ import { LiveEventSchema } from '@repo/core';
 import type { Redis } from 'ioredis';
 import type { z } from 'zod';
 
-/** Redis keys shared with the server (plan §1.5). */
+/**
+ * Redis keys shared with the server (`server/src/live/live-redis-keys.ts`, live-shopping plan
+ * §1.5) — the names are a cross-process contract, keep them in sync.
+ */
 export const liveKeys = {
   events: (id: string) => `live:${id}:events`,
   chat: (id: string) => `live:${id}:chat`,
@@ -16,7 +19,10 @@ export const liveKeys = {
   provisionPending: (id: string) => `live:provision-pending:${id}`,
 };
 
-/** Outlives the full retry window (~67 min) by a wide margin; ids left after that need ops. */
+/**
+ * Outlives the dispatcher's whole retry window (10 attempts, ~43 min of backoff) by a wide
+ * margin; ids left after that need ops (CLAUDE.md "Live shopping → Known limits").
+ */
 export const PROVISION_PENDING_TTL_SECONDS = 7 * 86_400;
 
 /** A realtime event failed core's `LiveEventSchema` — a bug in the event builder, not the row. */

@@ -4,20 +4,23 @@ import { parseEnv } from './env';
 import { createHandlers } from './handlers';
 import { createJobs } from './jobs';
 import { JobScheduler } from './jobs/scheduler';
+import { createLiveShopping } from './live';
 import { createLogger, describeError } from './logger';
 import { OutboxDispatcher } from './outbox/dispatcher';
 import { createProviders } from './payments/providers';
 import { connectRedis } from './redis';
 
 /**
- * Worker entry: validate env, wire dependencies, start the scheduled jobs and run the outbox
- * dispatcher until SIGTERM/SIGINT.
+ * Worker entry: validate env, wire dependencies, start the scheduled jobs and the live grace
+ * worker, and run the outbox dispatcher until SIGTERM/SIGINT.
  */
 async function main(): Promise<void> {
   const env = parseEnv(process.env);
   const log = createLogger(env.LOG_LEVEL);
 
   const redis = await connectRedis(env.REDIS_URL);
+  const live = createLiveShopping(env, redis, log);
+  log.info({ liveStreamProvider: env.LIVE_STREAM_PROVIDER }, 'live stream provider');
   const mailer = createSmtpMailer({
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
@@ -30,6 +33,7 @@ async function main(): Promise<void> {
 
   const dispatcher = new OutboxDispatcher(
     createHandlers({
+      live: live.handlerDeps,
       mailer,
       providers,
       webOrigin: env.WEB_ORIGIN,
@@ -101,9 +105,12 @@ async function main(): Promise<void> {
 
   try {
     await scheduler.start();
+    live.start();
     await dispatcher.run(shutdown.signal);
   } finally {
     await scheduler.close(); // idempotent; waits for the running job (stopped between rows)
+    // After the dispatcher drain: an in-flight live handler may still add a grace job.
+    await live.close();
     mailer.close();
     await redis.quit();
     await prisma.$disconnect();

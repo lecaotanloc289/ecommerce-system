@@ -4,7 +4,9 @@
 - **Status:** Implemented (MVP backend + storefront mock UI) 2026-11-23 — vendor broadcast console
   (`apps/admin`) and the Phase 0 real-account spike are still pending; see the plan
   `docs/superpowers/plans/2026-11-23-live-shopping.md` (its contracts supersede §4–§8 where they
-  differ: adapter in `@repo/streaming`, worker in `workers/outbox`, extra `LiveSession` columns)
+  differ: adapter in `@repo/streaming`, a dedicated live outbox worker — folded into `workers/jobs`
+  on 2026-11-26, decision H2 of `docs/superpowers/plans/2026-11-26-completion-and-hardening.md`; the
+  worker named in §2 / §9 / D1 below no longer exists — extra `LiveSession` columns)
 - **Owner:** `server/src/live` (API), `packages/core` (schemas), `packages/db` (models), `apps/client` (viewer), `apps/admin` (vendor broadcast console)
 - **Constitution:** root `CLAUDE.md` Golden Rules + NEVER DO list
 - **Video infrastructure:** Cloudflare Stream (Live Inputs)
@@ -66,7 +68,7 @@ interactive part (chat, pins) runs on our own low-latency channel (§7), not ins
         ▲                                                       │  ├ LiveRealtimeService (Redis pub/sub)      │
         │ create / delete live input                            │  └ StreamProvider (interface)               │
         │                                                       └───────────────┬─────────────────────────────┘
- ┌──────┴──────── workers/outbox (BullMQ) ─────────┐                            │ $transaction
+ ┌──────┴──── workers/jobs (outbox + BullMQ) ──────┐                            │ $transaction
  │ live_session.provision_requested → create input │◄──── outbox_events ────────┤
  │ live_session.ended → delete input               │                            ▼
  │ live_session.disconnect_grace → auto-end        │                      PostgreSQL + Redis
@@ -298,7 +300,7 @@ Each step lists its verification evidence (root `CLAUDE.md` §8).
    disconnect, vendor A cannot touch vendor B's session or pin B's product, one LIVE per vendor.
 3. Webhook controllers: signature check, Redis dedupe, map uid → session.
    → verify: tests with Phase 0 fixtures — bad signature 401, duplicate delivery no-op.
-4. Worker handlers (`workers/outbox`): provision, delete input, disconnect grace.
+4. Worker handlers (`workers/jobs`): provision, delete input, disconnect grace.
    → verify: integration test — reconnect inside grace keeps LIVE; outside grace ends it.
 5. Platform terminate endpoint. → verify: guard test (staff OK, vendor 403).
 
@@ -353,13 +355,13 @@ Cost guard: Stream bills per minute delivered, so one 60-minute session watched 
 
 ## 11. Open decisions
 
-| #   | Decision                             | Options                                                                                                                          | Recommendation                         |
-| --- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| D1  | Outbox dispatcher does not exist yet | (a) build `workers/outbox` (BullMQ) first — also needed by payments; (b) call Cloudflare synchronously as a documented exception | **(a)**                                |
-| D2  | Where the stream key comes from      | (a) fetched from Cloudflare on demand (read-only, no side effect); (b) stored encrypted in DB at provisioning                    | **(a)** — no secret at rest            |
-| D3  | Realtime transport                   | (a) SSE + POST; (b) WebSocket gateway (socket.io + Redis adapter); (c) Durable Objects                                           | **(a)**                                |
-| D4  | Who can broadcast                    | (a) `VENDOR_OWNER` only; (b) owner + `VENDOR_STAFF`                                                                              | **(b)** — staff usually run the stream |
-| D5  | Persist chat                         | (a) Redis only, 24 h; (b) Postgres for moderation/replay                                                                         | **(a)** for MVP                        |
+| #   | Decision                             | Options                                                                                                                                   | Recommendation                         |
+| --- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| D1  | Outbox dispatcher does not exist yet | (a) build a dedicated outbox worker (BullMQ) first — also needed by payments; (b) call Cloudflare synchronously as a documented exception | **(a)**                                |
+| D2  | Where the stream key comes from      | (a) fetched from Cloudflare on demand (read-only, no side effect); (b) stored encrypted in DB at provisioning                             | **(a)** — no secret at rest            |
+| D3  | Realtime transport                   | (a) SSE + POST; (b) WebSocket gateway (socket.io + Redis adapter); (c) Durable Objects                                                    | **(a)**                                |
+| D4  | Who can broadcast                    | (a) `VENDOR_OWNER` only; (b) owner + `VENDOR_STAFF`                                                                                       | **(b)** — staff usually run the stream |
+| D5  | Persist chat                         | (a) Redis only, 24 h; (b) Postgres for moderation/replay                                                                                  | **(a)** for MVP                        |
 
 ## 12. Docs to update when implemented
 

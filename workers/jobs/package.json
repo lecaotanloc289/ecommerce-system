@@ -2,7 +2,7 @@
   "name": "@workers/jobs",
   "version": "0.0.0",
   "private": true,
-  "description": "Background worker: outbox dispatcher (payment sessions, refunds, transactional email) + scheduled jobs. See CLAUDE.md.",
+  "description": "Background worker: outbox dispatcher (payment sessions, refunds, transactional email, vendor CRM, live shopping) + scheduled jobs + the live disconnect-grace queue. See CLAUDE.md.",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -12,6 +12,7 @@
     "dev": "tsup --watch --onSuccess \"node --enable-source-maps dist/main.js\"",
     "start": "node --enable-source-maps dist/main.js",
     "run-job": "node --enable-source-maps dist/run-job.js",
+    "retry-grace": "node --enable-source-maps dist/retry-grace.js",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit && tsc --noEmit -p test",
     "test": "vitest run"
@@ -21,6 +22,7 @@
     "@repo/db": "workspace:*",
     "@repo/i18n": "workspace:*",
     "@repo/payments": "workspace:*",
+    "@repo/streaming": "workspace:*",
     "bullmq": "6.7.6",
     "ioredis": "^5.11.1",
     "nodemailer": "10.6.0",
