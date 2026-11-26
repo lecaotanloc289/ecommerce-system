@@ -33,6 +33,9 @@ Root export only (`@repo/i18n`), built by tsup to `dist/`.
 - **Seasonal events:** `events.<id>.{name,tagline,description,offer}` is keyed by `@repo/core`'s
   `SEASONAL_EVENT_IDS` (kebab ids); `test/catalog.test.ts` fails if an event lacks copy or has extra copy.
   `appearance.*` = storefront appearance panel, `seasonal.*` = shared event UI (ribbon, hero, calendar).
+- **`benefit.*`** (storefront trust strip) is static copy with no digits and no `{placeholders}`: there is
+  no platform-wide shipping threshold and every window / rate is a `PlatformSettings` tunable
+  (`test/catalog.test.ts`).
 - Existing catalog keys are camelCase leaves (`common.addToCart`); keep that style within the tree.
 - **`crm.*` namespace:** platform default CRM templates (each must pass core `assertCrmTemplate`, and none may
   contain `{couponCode}`; tested in `test/crm-templates.test.ts`), notification titles, and the email /

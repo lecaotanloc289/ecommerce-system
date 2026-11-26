@@ -45,6 +45,17 @@ describe('message catalogs', () => {
   });
 });
 
+describe('benefit bar copy', () => {
+  // The marketplace has no platform-wide shipping threshold, and every window / rate is a
+  // PlatformSettings tunable, so a number in this static copy would be made up.
+  it.each(APP_LOCALES)('%s carries no figures and no {placeholders}', (locale) => {
+    const withFigures = Object.entries(messages[locale].benefit).filter(
+      ([, text]) => /\d/.test(text) || placeholders(text).length > 0,
+    );
+    expect(withFigures.map(([key]) => key)).toEqual([]);
+  });
+});
+
 describe('error catalogs', () => {
   it.each(APP_LOCALES)('%s translates every core error code', (locale) => {
     const catalog: Readonly<Record<string, string>> = errorMessages[locale];

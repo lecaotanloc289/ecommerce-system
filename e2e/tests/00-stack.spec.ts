@@ -12,6 +12,17 @@ test('API, storefront and admin are up', async ({ request, page }) => {
   expect(admin.ok()).toBe(true);
 });
 
+// One request-time read (`headers()`, `cookies()`, next-intl `getLocale()`) in the shared shell or
+// the root not-found turns EVERY page dynamic without failing the build — the build table still
+// prints ● — so ask the running server whether it serves the build-time HTML.
+test('pages that read nothing on the server are served prerendered', async ({ request }) => {
+  for (const path of ['/vi/cart', '/en/checkout/info', '/en/sign-in']) {
+    const res = await request.get(path);
+    expect(res.status(), path).toBe(200);
+    expect(res.headers()['x-nextjs-cache'], path).toBe('HIT');
+  }
+});
+
 test('a minted refresh cookie signs the customer in through the normal silent refresh', async ({
   context,
   page,
