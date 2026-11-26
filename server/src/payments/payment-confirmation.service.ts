@@ -44,8 +44,9 @@ export interface PaymentResultInput {
  * - `already-processed` — nothing written: the payment is no longer PENDING for this result
  * - `refund-requested`  — money arrived for a CANCELLED order: CONFIRMED + escrow IN + Refund rows
  * - `manual-review`     — money arrived for an order already paid by another attempt (or whose
- *                         sub-orders already carry a refund): CONFIRMED + escrow IN, logged for a
- *                         manual refund (the Refund table allows one active refund per sub-order)
+ *                         sub-orders already carry a refund): CONFIRMED + order-level escrow IN,
+ *                         logged; a PLATFORM_ADMIN gives it back with the order-level refund
+ *                         `POST /v1/platform/payments/:id/refund-duplicate` (`src/refunds/`)
  * - `not-found`         — no such payment for this provider
  * - `amount-mismatch`   — provider amount/currency ≠ the Payment row (a PENDING one is FAILED)
  */
@@ -412,7 +413,9 @@ export class PaymentConfirmationService {
   ): void {
     this.logger.error(
       `payment ${paymentId} (${amount.amount} ${amount.currency}) confirmed for order ${orderId} ` +
-        `but not applied (${reason}): held in escrow, refund it manually`,
+        `but not applied (${reason}): held in escrow, refund it from the platform console ` +
+        `(duplicate payments); if it is not listed there (the order's only confirmed payment), ` +
+        `investigate the order first`,
     );
   }
 

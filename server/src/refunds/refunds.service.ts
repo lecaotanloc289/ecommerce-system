@@ -23,16 +23,16 @@ import { cursorPageArgs, toPage } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 import { queueZaloStatusMessages } from '../zalo/zalo-message-queue';
 
-type Tx = Parameters<Parameters<PrismaService['client']['$transaction']>[0]>[0];
+export type Tx = Parameters<Parameters<PrismaService['client']['$transaction']>[0]>[0];
 
-const REFUND_TX_TIMEOUT_MS = 15_000;
+export const REFUND_TX_TIMEOUT_MS = 15_000;
 
 /** D11: an admin may refund a sub-order from PAID up to DELIVERED (not COMPLETED: payout window). */
 const REFUNDABLE: readonly SubOrderStatus[] = ['PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED'];
 /** Goods are still with the vendor → the stock comes back. From SHIPPED on it may never return. */
 const STOCK_RETURNED: readonly SubOrderStatus[] = ['PAID', 'PROCESSING'];
 
-function isUniqueViolation(error: unknown): boolean {
+export function isUniqueViolation(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
 }
 
@@ -40,9 +40,14 @@ function notRefundable(subOrderId: string, reason: string): DomainError {
   return new DomainError('refund.error.not-refundable', { subOrderId, reason });
 }
 
+/** Same 409 for an order-level refund: its target is a (duplicate) payment, not a sub-order. */
+export function paymentNotRefundable(paymentId: string, reason: string): DomainError {
+  return new DomainError('refund.error.not-refundable', { paymentId, reason });
+}
+
 type RefundRow = Prisma.RefundGetPayload<object>;
 
-function toRefund(row: RefundRow): Refund {
+export function toRefund(row: RefundRow): Refund {
   return RefundSchema.parse({
     id: row.id,
     subOrderId: row.subOrderId,
@@ -237,6 +242,8 @@ export class RefundsService {
    * targets PENDING rows, and CONFIRMED → REFUNDED leaves this set). Not `attemptNo`: a late
    * payment of an older attempt is the duplicate. Interim rule until payments record which one
    * the order consumed (needs a migration). No exact match → latest CONFIRMED attempt + warning.
+   * `DuplicateRefundsService.findDuplicates` mirrors this pick in SQL (every other CONFIRMED
+   * payment is a duplicate) — change both together.
    */
   private async salePayment(tx: Tx, orderId: string, subOrderId: string) {
     const order = await tx.order.findUniqueOrThrow({
@@ -279,12 +286,16 @@ export class RefundsService {
       this.logger.log({ refundId: refund.id, retryOf: refundId, adminId }, 'refund retried');
       return refund;
     } catch (error) {
-      // Backstop: `refunds_sub_order_id_active_key` (one non-FAILED refund per sub-order).
+      // Backstop: `refunds_sub_order_id_active_key` (one non-FAILED refund per sub-order) /
+      // `refunds_order_level_payment_id_active_key` (one per duplicate payment).
       if (isUniqueViolation(error)) {
         const failed = await this.prisma.client.refund.findUnique({
           where: { id: refundId },
-          select: { subOrderId: true },
+          select: { subOrderId: true, paymentId: true },
         });
+        if (failed && failed.subOrderId === null) {
+          throw paymentNotRefundable(failed.paymentId, 'duplicate-refund-exists');
+        }
         throw notRefundable(failed?.subOrderId ?? refundId, 'refund-exists');
       }
       throw error;
@@ -298,13 +309,17 @@ export class RefundsService {
    *    refund; Σ non-FAILED refunds of the payment + this amount must stay ≤ the payment.
    * 3. New PENDING Refund (same amount / currency / payment / sub-order, `requestedById` = admin,
    *    reason references the failed one) + outbox `refund.requested`.
+   *
+   * An order-level refund (duplicate payment, no sub-order) takes `retryOrderLevelInTx` after
+   * the same locks.
    */
   private async retryInTx(tx: Tx, adminId: string, refundId: string): Promise<Refund> {
+    // The order of a refund: its sub-order's, or — order-level — its own `order_id`.
     const orders = await tx.$queryRaw<{ id: string; customer_id: string; status: string }[]>`
       SELECT o.id, o.customer_id, o.status::text AS status
-      FROM orders o
-      JOIN sub_orders s ON s.order_id = o.id
-      JOIN refunds r ON r.sub_order_id = s.id
+      FROM refunds r
+      LEFT JOIN sub_orders s ON s.id = r.sub_order_id
+      JOIN orders o ON o.id = COALESCE(r.order_id, s.order_id)
       WHERE r.id = ${refundId}
       FOR UPDATE OF o`;
     const order = orders[0];
@@ -317,10 +332,13 @@ export class RefundsService {
       where: { id: refundId },
       include: { subOrder: { select: { status: true } } },
     });
-    const { subOrderId } = failed;
+    const { subOrderId, subOrder } = failed;
+    if (subOrderId === null || subOrder === null) {
+      return this.retryOrderLevelInTx(tx, adminId, order.id, failed);
+    }
     if (failed.status !== 'FAILED') throw notRefundable(subOrderId, 'refund-not-failed');
-    const lateRefund = order.status === 'CANCELLED' && failed.subOrder.status === 'CANCELLED';
-    if (failed.subOrder.status !== 'REFUNDED' && !lateRefund) {
+    const lateRefund = order.status === 'CANCELLED' && subOrder.status === 'CANCELLED';
+    if (subOrder.status !== 'REFUNDED' && !lateRefund) {
       throw notRefundable(subOrderId, 'status');
     }
 
@@ -370,6 +388,64 @@ export class RefundsService {
     return toRefund(row);
   }
 
+  /**
+   * Retry of a FAILED order-level refund (duplicate payment, T8.4), under the order + refund
+   * locks of `retryInTx`. Retryable iff the refund is FAILED, its payment is still CONFIRMED and
+   * has no PENDING/SUCCEEDED order-level refund. As for a sub-order: a NEW PENDING row +
+   * `refund.requested`; the ledger already moved the money to `CUSTOMER` and is not touched.
+   */
+  private async retryOrderLevelInTx(
+    tx: Tx,
+    adminId: string,
+    orderId: string,
+    failed: RefundRow,
+  ): Promise<Refund> {
+    const { paymentId } = failed;
+    if (failed.status !== 'FAILED') throw paymentNotRefundable(paymentId, 'refund-not-failed');
+
+    const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    if (payment.status !== 'CONFIRMED') {
+      throw paymentNotRefundable(paymentId, 'payment-not-confirmed');
+    }
+    // The refund is the whole payment, so any other non-FAILED refund of it would over-refund.
+    const active = await tx.refund.findFirst({
+      where: { paymentId, status: { in: ['PENDING', 'SUCCEEDED'] } },
+      select: { id: true },
+    });
+    if (active) throw paymentNotRefundable(paymentId, 'duplicate-refund-exists');
+    if (failed.amount > payment.amount) {
+      throw new DomainError('common.error.internal', { reason: 'refunds exceed payment' });
+    }
+
+    const row = await tx.refund.create({
+      data: {
+        id: ulid(),
+        orderId,
+        paymentId,
+        amount: failed.amount,
+        currency: failed.currency,
+        status: 'PENDING',
+        reason: `retry of refund ${failed.id}`,
+        requestedById: adminId,
+      },
+    });
+    const payload: RefundRequestedEvent = RefundRequestedEventSchema.parse({
+      refundId: row.id,
+      orderId,
+      subOrderId: null,
+    });
+    await tx.outboxEvent.create({
+      data: {
+        id: ulid(),
+        aggregateType: ORDER_AGGREGATE_TYPE,
+        aggregateId: orderId,
+        eventType: 'refund.requested',
+        payload,
+      },
+    });
+    return toRefund(row);
+  }
+
   async list(query: RefundListQuery): Promise<RefundPage> {
     const args = cursorPageArgs(query);
     const rows = await this.prisma.client.refund.findMany({
@@ -383,8 +459,9 @@ export class RefundsService {
         (r): RefundListItem =>
           RefundListItemSchema.parse({
             ...toRefund(r),
-            orderId: r.subOrder.orderId,
-            vendorId: r.subOrder.vendorId,
+            // Exactly one of the two is set (CHECK `refunds_target_check`).
+            orderId: r.subOrder?.orderId ?? r.orderId,
+            vendorId: r.subOrder?.vendorId ?? null,
           }),
       ),
       nextCursor: page.nextCursor,

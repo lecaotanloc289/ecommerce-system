@@ -245,6 +245,50 @@ describe('Stripe refund webhook → Refund settlement (Testcontainers)', () => {
     expect((await paymentRow(order.payment.id)).status).toBe('CONFIRMED');
   });
 
+  it('an order-level refund of a duplicate payment: that payment becomes REFUNDED although a sub-order is still open; the sale payment stays CONFIRMED', async () => {
+    const order = await refundedOrder({ subOrders: 2, refunded: 1 });
+    const duplicate = await t.db.payment.create({
+      data: {
+        id: ulid(),
+        orderId: order.orderId,
+        provider: 'STRIPE',
+        status: 'CONFIRMED',
+        attemptNo: 2,
+        amount: BigInt(PAID * 2),
+        currency: 'VND',
+        providerTxnId: 'pi_duplicate',
+      },
+    });
+    const refund = await t.db.refund.create({
+      data: {
+        id: ulid(),
+        orderId: order.orderId,
+        paymentId: duplicate.id,
+        amount: duplicate.amount,
+        currency: 'VND',
+        status: 'PENDING',
+        reason: 'duplicate payment',
+        requestedById: order.customer.id,
+      },
+    });
+    const payload = refundEvent('refund.updated', 'pi_duplicate', {
+      refundId: refund.id,
+      amount: PAID * 2,
+      providerRefundId: 're_duplicate',
+    });
+
+    expect((await stripe(payload)).statusCode).toBe(200);
+
+    expect(await refundRow(refund.id)).toMatchObject({
+      status: 'SUCCEEDED',
+      providerRefundId: 're_duplicate',
+    });
+    // It pays for no sub-order, so the open sub-order does not hold it back …
+    expect((await paymentRow(duplicate.id)).status).toBe('REFUNDED');
+    // … while the sale payment keeps the sub-order rule.
+    expect((await paymentRow(order.payment.id)).status).toBe('CONFIRMED');
+  });
+
   it('refund.failed → Refund FAILED (ledger + payment untouched); a later success report changes nothing; an admin can retry', async () => {
     const order = await refundedOrder();
     const ledgerBefore = await ledger(order.orderId);

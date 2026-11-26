@@ -143,16 +143,24 @@ export class RefundSettlementService {
    * Payment → REFUNDED only when nothing of it is left: every sub-order of the order is REFUNDED
    * (admin refund) or CANCELLED (late-payment refund), and Σ SUCCEEDED refunds of this payment ≥
    * its amount. Otherwise it stays CONFIRMED (the admin refund endpoint requires a CONFIRMED
-   * one). Mirror of the worker's rule (`workers/jobs/src/handlers/refund-requested.ts`).
+   * one). A duplicate payment (it has a SUCCEEDED order-level refund — no sub-order) pays for no
+   * sub-order, so only the amount rule applies to it. Mirror of the worker's rule
+   * (`workers/jobs/src/handlers/refund-requested.ts`).
    */
   private async markPaymentRefundedIfComplete(
     tx: Tx,
     payment: { id: string; amount: bigint },
     orderId: string,
   ): Promise<void> {
-    const open = await tx.subOrder.count({
-      where: { orderId, status: { notIn: ['REFUNDED', 'CANCELLED'] } },
+    const orderLevel = await tx.refund.count({
+      where: { paymentId: payment.id, subOrderId: null, status: 'SUCCEEDED' },
     });
+    const open =
+      orderLevel > 0
+        ? 0
+        : await tx.subOrder.count({
+            where: { orderId, status: { notIn: ['REFUNDED', 'CANCELLED'] } },
+          });
     if (open > 0) return;
     const refunded = await tx.refund.aggregate({
       where: { paymentId: payment.id, status: 'SUCCEEDED' },

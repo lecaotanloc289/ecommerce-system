@@ -275,6 +275,50 @@ describe('reconcile-pending-refunds', () => {
     expect((await paymentRow(paymentId)).status).toBe('CONFIRMED');
   });
 
+  it('settles an order-level refund of a duplicate payment: only that payment becomes REFUNDED', async () => {
+    const vnpay = fakeProvider();
+    const { order, customer, payment } = await makeMarketOrder({
+      status: 'PAID',
+      subOrders: [{ status: 'PROCESSING' }],
+      payment: { status: 'CONFIRMED', providerTxnId: 'vnp-sale', providerRef: '20261123101500' },
+    });
+    const duplicate = await prisma.payment.create({
+      data: {
+        id: ulid(),
+        orderId: order.id,
+        provider: 'VNPAY',
+        status: 'CONFIRMED',
+        attemptNo: 2,
+        amount: order.grandTotalAmount,
+        currency: 'VND',
+        providerTxnId: 'vnp-duplicate',
+        providerRef: '20261123103000',
+      },
+    });
+    const refund = await prisma.refund.create({
+      data: {
+        id: ulid(),
+        orderId: order.id,
+        paymentId: duplicate.id,
+        amount: duplicate.amount,
+        currency: 'VND',
+        status: 'PENDING',
+        reason: 'duplicate payment',
+        requestedById: customer.id,
+        createdAt: new Date(Date.now() - HOUR_MS),
+      },
+    });
+
+    expect(await run({ VNPAY: vnpay })).toEqual({ candidates: 1, done: 1, skipped: 0, failed: 0 });
+
+    expect(vnpay.lookups).toMatchObject([{ refundId: refund.id, providerTxnId: 'vnp-duplicate' }]);
+    expect((await refundRow(refund.id)).status).toBe('SUCCEEDED');
+    // It pays for no sub-order, so the open sub-order does not hold it back …
+    expect((await paymentRow(duplicate.id)).status).toBe('REFUNDED');
+    // … while the sale payment is untouched.
+    expect((await paymentRow(payment?.id ?? '')).status).toBe('CONFIRMED');
+  });
+
   it('two runs in parallel settle each sibling refund once and mark the payment REFUNDED', async () => {
     const vnpay = fakeProvider();
     const { refunds, paymentId } = await pendingRefunds({ subOrders: [{}, {}, {}] });

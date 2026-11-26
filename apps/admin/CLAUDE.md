@@ -193,10 +193,20 @@ Reusable widgets in `src/components/`: `status-badge` (enum → translated colou
 (core `Money` via `formatMoney`), `confirm-reason-dialog` (required trimmed 1..500 reason: suspend, block,
 reject, refund), `cursor-table`, `filter-bar` (`FilterSelect`, `SearchForm`, `FilterBar`).
 `errorMessage` (lib/api-error.ts) also turns `refund.error.not-refundable` `params.reason` (incl. the retry's
-`refund-not-failed`) into an extra sentence.
+`refund-not-failed` and the duplicate-payment reasons `payment-not-confirmed` / `duplicate-refund-exists` /
+`not-duplicate`) into an extra sentence.
+
+**Duplicate payments** (`/platform/refunds`, plan 2026-11-26 T8.4): above the refunds list,
+`DuplicatePaymentsSection` (`pages/platform/duplicate-payments.tsx`) shows
+`GET /v1/platform/payments/duplicates` — CONFIRMED payments for an order that was already paid, whose
+money the platform holds (order link, provider + attempt, amount, provider transaction, confirmed at).
+**ADMIN only:** "Refund payment" opens the reason dialog and calls
+`POST /v1/platform/payments/:id/refund-duplicate` (order-level refund of the whole payment); the row
+then leaves the section and appears in the refunds list tagged "Duplicate payment" (`subOrderId` null),
+where a FAILED one is retried like any other refund. STAFF see the section without the action column.
 
 Tests: `test/platform-lib.test.ts` (bps, slug, settings validation, reason mapping) and
-`test/platform-pages.test.tsx` (approve / reject dialogs, role gating, refund, refund retry, settings, users, dashboard;
+`test/platform-pages.test.tsx` (approve / reject dialogs, role gating, refund, refund retry, duplicate payments, settings, users, dashboard;
 global `fetch` faked). Signed-in flows need the OAuth round-trip, so they are covered by these tests, not
 exercised in a real browser.
 

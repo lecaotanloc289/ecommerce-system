@@ -72,6 +72,10 @@ const REFUND_REASON_KEYS: Readonly<Record<string, MessageKey>> = {
   'no-confirmed-payment': 'admin.platform.refundReason.noConfirmedPayment',
   'refund-exists': 'admin.platform.refundReason.refundExists',
   'refund-not-failed': 'admin.platform.refundReason.refundNotFailed',
+  // Order-level refund of a duplicate payment.
+  'payment-not-confirmed': 'admin.platform.refundReason.paymentNotConfirmed',
+  'duplicate-refund-exists': 'admin.platform.refundReason.duplicateRefundExists',
+  'not-duplicate': 'admin.platform.refundReason.notDuplicate',
 };
 
 /** `params.reason` of the platform role endpoints → replaces the generic forbidden / conflict text. */

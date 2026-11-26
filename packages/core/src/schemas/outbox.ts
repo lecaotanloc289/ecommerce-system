@@ -62,15 +62,16 @@ export const OrderPaidEventSchema = z.object({
 export type OrderPaidEvent = z.infer<typeof OrderPaidEventSchema>;
 
 /**
- * `refund.requested` — a Refund row is PENDING (admin refund of a whole sub-order, T3.5, or a
- * payment that arrived for a cancelled order, T3.1); the worker calls `PaymentProvider.refund`
+ * `refund.requested` — a Refund row is PENDING (admin refund of a whole sub-order, T3.5, a
+ * payment that arrived for a cancelled order, T3.1, or — `subOrderId` null — an order-level refund
+ * of a duplicate payment, T8.4); the worker calls `PaymentProvider.refund`
  * and moves the Refund to SUCCEEDED / FAILED. Skip it when the refund is no longer PENDING.
  * The ledger (escrow → customer) is already written by the API transaction.
  */
 export const RefundRequestedEventSchema = z.object({
   refundId: RefundIdSchema,
   orderId: OrderIdSchema,
-  subOrderId: SubOrderIdSchema,
+  subOrderId: SubOrderIdSchema.nullable(),
 });
 export type RefundRequestedEvent = z.infer<typeof RefundRequestedEventSchema>;
 

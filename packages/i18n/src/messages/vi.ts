@@ -1073,6 +1073,12 @@ export const vi: Messages = {
         refundExists: 'Đơn con này đã có yêu cầu hoàn tiền.',
         refundNotFailed:
           'Chỉ có thể thử lại yêu cầu hoàn tiền đã bị cổng thanh toán từ chối (thất bại).',
+        paymentNotConfirmed:
+          'Khoản thanh toán không ở trạng thái đã xác nhận (có thể đã được hoàn tiền).',
+        duplicateRefundExists:
+          'Khoản thanh toán này đã có yêu cầu hoàn tiền. Nếu yêu cầu thất bại, hãy thử lại trong danh sách hoàn tiền.',
+        notDuplicate:
+          'Đây không phải thanh toán trùng: khoản này đã dùng để thanh toán đơn hàng, hoặc tiền không do nền tảng đang giữ.',
       },
       refunds: {
         refund: 'Hoàn tiền',
@@ -1084,6 +1090,18 @@ export const vi: Messages = {
         retryDescription:
           'Cổng thanh toán đã từ chối khoản hoàn {amount}. Một yêu cầu hoàn tiền mới sẽ được gửi lại; sổ cái không bị ghi thêm.',
         retried: 'Đã gửi lại yêu cầu hoàn tiền.',
+        listTitle: 'Tất cả hoàn tiền',
+        duplicateTag: 'Thanh toán trùng',
+        duplicatesTitle: 'Thanh toán trùng',
+        duplicatesDescription:
+          'Các khoản thanh toán được xác nhận cho đơn hàng đã thanh toán trước đó. Nền tảng giữ số tiền này cho đến khi hoàn lại cho khách.',
+        noDuplicates: 'Không có thanh toán trùng nào đang chờ hoàn tiền.',
+        confirmedAt: 'Xác nhận lúc',
+        refundDuplicate: 'Hoàn khoản thanh toán',
+        refundDuplicateTitle: 'Hoàn tiền thanh toán trùng',
+        refundDuplicateDescription:
+          'Toàn bộ khoản thanh toán {amount} sẽ được hoàn lại cho khách qua cổng thanh toán. Đơn hàng và các đơn con không thay đổi. Không thể hoàn tác.',
+        duplicateRefunded: 'Đã gửi yêu cầu hoàn tiền.',
       },
       settings: {
         description:

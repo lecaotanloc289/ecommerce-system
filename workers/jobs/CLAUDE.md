@@ -162,6 +162,15 @@ Refund.amount, paymentAmount = Payment.amount, reason, initiatedBy = requestedBy
   4), or, if the provider can never do it (no `providerTxnId`), refund outside the platform and set
   the Refund FAILED/SUCCEEDED by hand. (The reconcile job also looks a dead-lettered refund up: if
   the provider did receive it, it is settled; if not, it logs "provider has no record".)
+- **Order-level refunds** (plan 2026-11-26 T8.4; server CLAUDE.md "Refunds → Order-level refund of
+  a duplicate payment"): `refund.requested` with `subOrderId: null` is the refund of a whole
+  duplicate payment — a `Refund` row with `orderId` and no sub-order. The same handler serves it:
+  the event must match the refund's own `orderId` and null `subOrderId` (else dead-letter), the
+  provider call and the SUCCEEDED / FAILED / PENDING outcomes are identical. A payment that has a
+  SUCCEEDED order-level refund pays for no sub-order, so it becomes REFUNDED on the amount rule
+  alone (Σ SUCCEEDED refunds ≥ its amount) even while the order's sub-orders are still open; the
+  sale payment keeps the sub-order rule. `release-payouts` only looks at refunds of the sub-order
+  (`refunds.sub_order_id`), so an order-level refund never blocks a payout.
 - **Email:** recipient = `User.email` re-read from the DB, locale = `User.primaryLocale`. A user
   without email (Facebook-only sign-in) → skipped, event processed, logged at info with the user id.
   Templates: subject + text + simple HTML (all interpolated text HTML-escaped), money via
@@ -463,7 +472,10 @@ dead-lettered, FAILED, still PENDING (+ provider id stored from an exact answer 
 never guessed, partial keeps
 the payment CONFIRMED, two runs in parallel, inexact (VNPay) answers refused on an equal-amount
 sibling / retry and applied on a unique amount, a settlement during the lookup is not overwritten,
-provider outage = `failed`, unaskable rows skipped; `test/scheduler.test.ts` starts a Redis 7
+provider outage = `failed`, unaskable rows skipped; `test/refund-requested-order-level.test.ts`
+(order-level refund of a duplicate payment: provider call + only that payment REFUNDED, FAILED,
+idempotent redelivery, the sale payment still waits for every sub-order, mismatching event
+dead-letters, payout not blocked + order escrow 0); `test/scheduler.test.ts` starts a Redis 7
 container: one fixed schedule per job even with two schedulers, every job runs. Live shopping
 (each file starts its own Redis 7 container, `support/live.ts`; `FakeStreamProvider` +
 `inspectLiveInput`): `test/live-session.test.ts` drives the handlers through the dispatcher —
