@@ -134,11 +134,18 @@ fly launch --no-deploy --name elma-worker-dev  --region sin --copy-config worker
 fly launch --no-deploy --name elma-worker-prod --region sin --copy-config workers/jobs/fly.toml
 fly secrets set --app elma-worker-dev DATABASE_URL=... REDIS_URL=... SMTP_HOST=... SMTP_PORT=... SMTP_USER=... SMTP_PASS=... SMTP_FROM=... \
   WEB_ORIGIN=... ADMIN_ORIGIN=... API_PUBLIC_URL=https://elma-api-dev.fly.dev VNPAY_TMN_CODE=... VNPAY_HASH_SECRET=... \
-  VNPAY_PAY_URL=... VNPAY_API_URL=... STRIPE_SECRET_KEY=... CRM_UNSUBSCRIBE_SECRET=<same value as elma-api-dev>
+  VNPAY_PAY_URL=... VNPAY_API_URL=... STRIPE_SECRET_KEY=... CRM_UNSUBSCRIBE_SECRET=<same value as elma-api-dev> \
+  LIVE_STREAM_PROVIDER=cloudflare CLOUDFLARE_STREAM_ACCOUNT_ID=... CLOUDFLARE_STREAM_API_TOKEN=... CLOUDFLARE_STREAM_CUSTOMER_CODE=...
 ```
 
 `CRM_UNSUBSCRIBE_SECRET` is required by the worker (it fails to boot without it) and must equal the API's
 value of the same environment: the worker derives the unsubscribe token for CRM emails, the API verifies it.
+
+The worker also runs the live-shopping outbox handlers and grace queue, so it needs the same
+`LIVE_STREAM_PROVIDER=cloudflare` + `CLOUDFLARE_STREAM_ACCOUNT_ID` / `_API_TOKEN` / `_CUSTOMER_CODE` as the API
+of that environment (not the webhook secrets). Like the API it **refuses to boot** in production with the
+default `fake` provider or a missing key — set these secrets before deploying a worker image that has the live
+handlers. Its Redis must be durable (`maxmemory-policy noeviction`, AOF): delayed grace jobs live only there.
 
 Run exactly one machine per worker app for now (`fly scale count 1`); more are safe (claims use `FOR UPDATE SKIP LOCKED`) but not needed.
 

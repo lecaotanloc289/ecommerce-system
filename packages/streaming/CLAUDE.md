@@ -2,7 +2,7 @@
 
 Live video provider abstraction for live shopping: Cloudflare Stream adapter, in-memory fake, and
 verification/parsing for both Cloudflare webhook types. Node-only (`node:crypto`), `zod` is the
-only dependency. No DB, no Nest, no `@repo/*` imports — used by `server` and `workers/outbox`.
+only dependency. No DB, no Nest, no `@repo/*` imports — used by `server` and `workers/jobs`.
 
 ## Layout
 
@@ -18,7 +18,7 @@ only dependency. No DB, no Nest, no `@repo/*` imports — used by `server` and `
 ## Rules specific to this package
 
 - **API is a shared contract** (plan `docs/superpowers/plans/2026-11-23-live-shopping.md` §1.6).
-  `server` and `workers/outbox` code against it — change names/signatures only together with them.
+  `server` and `workers/jobs` code against it — change names/signatures only together with them.
 - **Errors:** network failure, timeout (default 10 s), 5xx, 408, 429 → `retryable: true`; other
   4xx, malformed response, invalid argument → `retryable: false`. `retireLiveInput` treats 404 as
   success. Error messages carry operation + HTTP status + up to 3 Cloudflare `code message` pairs —

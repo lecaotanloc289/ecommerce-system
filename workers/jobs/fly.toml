@@ -1,7 +1,8 @@
 # Fly app config for the background worker — a separate app per env: elma-worker-{dev|prod}.
 # The deploy workflow always passes --app explicitly; the name here is the dev placeholder.
 # No [http_service]: the worker serves no traffic. Secrets (DATABASE_URL, REDIS_URL, SMTP_*,
-# VNPAY_*, STRIPE_*) are set with `fly secrets set --app elma-worker-<env> …`.
+# VNPAY_*, STRIPE_*, CRM_UNSUBSCRIBE_SECRET, LIVE_STREAM_PROVIDER, CLOUDFLARE_STREAM_*) are set
+# with `fly secrets set --app elma-worker-<env> …`.
 app = "elma-worker-dev"
 primary_region = "sin"
 # Let the in-flight batch finish on deploys (SIGTERM → stop claiming → exit).

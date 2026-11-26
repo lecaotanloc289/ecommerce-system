@@ -2,16 +2,19 @@
 
 Runs every side effect outside the request thread (Golden Rule #9, roadmap D2/D10): the outbox
 dispatcher and its handlers (provider payment sessions, zero-amount confirmation, provider refunds,
-transactional email, vendor CRM scheduling) and the scheduled jobs (payment expiry, auto-complete,
-payouts, outbox retention, CRM campaigns + message sending). No HTTP server.
+transactional email, vendor CRM scheduling, live-shopping `live_session.*`), the scheduled jobs
+(payment expiry, auto-complete, payouts, outbox retention, CRM campaigns + message sending) and the
+live disconnect-grace queue. It is the platform's **only** outbox worker (decision H2,
+`docs/superpowers/plans/2026-11-26-completion-and-hardening.md`). No HTTP server.
 Read the root `CLAUDE.md` first. Depends only on `@repo/db`, `@repo/core`, `@repo/payments`,
-`@repo/i18n` — never on `server/` or `apps/*`; it talks to the API only through the DB.
+`@repo/i18n`, `@repo/streaming` — never on `server/` or `apps/*`; it talks to the API only through
+the DB (and, for live shopping, the `live:*` Redis keys).
 
 ## Layout
 
 | Path                                | What                                                                                                                                                                                                                                                                 |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/main.ts`                       | Entry: env → logger → Redis ping → mailer + providers → job scheduler + dispatcher loop; SIGTERM/SIGINT stop                                                                                                                                                         |
+| `src/main.ts`                       | Entry: env → logger → Redis ping → live shopping + mailer + providers → job scheduler + live grace worker + dispatcher loop; SIGTERM/SIGINT stop                                                                                                                     |
 | `src/run-job.ts`                    | One-off job run without Redis: `node dist/run-job.js <job-name>` (E2E, operators)                                                                                                                                                                                    |
 | `src/env.ts`                        | Zod env (`parseEnv`); invalid → one error listing every key, exit 1                                                                                                                                                                                                  |
 | `src/logger.ts`                     | pino JSON logger + `describeError` (one line, emails replaced by `[email]`, ≤ 1000 chars)                                                                                                                                                                            |
@@ -24,6 +27,9 @@ Read the root `CLAUDE.md` first. Depends only on `@repo/db`, `@repo/core`, `@rep
 | `src/handlers/refund-requested.ts`  | `refund.requested` → `PaymentProvider.refund`, Refund / Payment outcome                                                                                                                                                                                              |
 | `src/handlers/notifications.ts`     | email handlers                                                                                                                                                                                                                                                       |
 | `src/handlers/crm.ts`               | CRM handlers (`sub-order.completed`, `crm.campaign.scheduled`), the CRM part of `sub-order.delivered`, `fanOut`                                                                                                                                                      |
+| `src/handlers/live-session.ts`      | `live_session.*` handlers (provision / retire the live input, schedule the grace job) — see "Live shopping"                                                                                                                                                          |
+| `src/live/`                         | Live shopping: `index.ts` `createLiveShopping` (wiring), `events.ts` (Redis keys, `publishLiveEvent`), `grace.ts` (grace job), `grace-queue.ts` (queue name + retry policy), `grace-worker.ts` (`LiveGraceWorker`), `stream-provider.ts` (env → provider config)     |
+| `src/retry-grace.ts`                | Ops: `node dist/retry-grace.js [jobId…]` re-runs failed `live-disconnect-grace` jobs                                                                                                                                                                                 |
 | `src/crm/`                          | Vendor CRM domain: `scheduleAutomationMessages`, `startCampaign` / `finishSentCampaigns`, `dispatchMessage`, consent mirror                                                                                                                                          |
 | `src/domain/`                       | Mirrors of the API's order writers (no `server/` import): `lockOrder`, `commitStock`, ledger groups, `confirmZeroAmountPayment` (also queues Zalo ORDER_PAID). Every `SubOrder.status` write here calls `@repo/db` `queueZaloStatusMessages` in the same transaction |
 | `src/jobs/`                         | Scheduled jobs (`index.ts` `JOB_NAMES` / `createJobs`), `run.ts` keyset walker, `scheduler.ts` BullMQ `JobScheduler`                                                                                                                                                 |
@@ -40,7 +46,7 @@ not "poll → enqueue BullMQ job → mark processed". Reason: the outbox row alr
 `last_error` and `next_attempt_at`, so retry state lives next to the event; a handler's DB writes
 commit atomically with the "processed" mark (exactly-once for DB effects); and there is no second
 queue whose state can diverge from the table. BullMQ is used only for the repeatable jobs
-("Scheduled jobs" below).
+("Scheduled jobs" below) and the delayed live disconnect-grace jobs ("Live shopping" below).
 
 1. **Claim** (single autocommit `UPDATE … FROM (SELECT … FOR UPDATE SKIP LOCKED) RETURNING`):
    `processed_at IS NULL AND next_attempt_at <= now AND event_type = ANY(<registered types>)`,
@@ -65,11 +71,10 @@ SET attempts = 0, next_attempt_at = now() AT TIME ZONE 'UTC' WHERE id = '…'`.
    is recorded (best effort), the claim's lease delays the retry by 5 min and the attempt still
    counts — so a poison event that kills the process is dead-lettered too (a claimed `attempts`
    above the max is dead-lettered without running).
-6. **Event types without a handler are never touched.** This is the platform's main outbox
-   worker; other modules fold their handlers in here (vendor CRM did — see "CRM" below). Exception:
-   live-shopping `live_session.*` is owned by `workers/outbox` (`@workers/outbox`), which likewise claims
-   only its own types — never register a `live_session.*` handler here. Every event type has exactly
-   one owning worker, or both dispatchers would claim the same rows. One handler per type: several consumers of a type are combined with
+6. **Event types without a handler are never touched.** This is the platform's only outbox
+   worker; every module folds its handlers in here (vendor CRM and live shopping did — see "CRM"
+   and "Live shopping" below). Never run a second dispatcher on `outbox_events` for a type
+   registered here: both would claim the same rows. One handler per type: several consumers of a type are combined with
    `fanOut` (`src/handlers/crm.ts`), DB-only consumers first, email last. Until a
    type is registered, its rows keep `attempts = 0`, `processed_at` NULL and their
    `next_attempt_at`, and they cannot starve a batch (the claim filters by type). The handler
@@ -89,14 +94,20 @@ Stripe calls). Keep `OUTBOX_CONCURRENCY` (default 2) below Prisma's pool (`conne
 slow handlers lower `OUTBOX_BATCH_SIZE`; overrun is safe (re-claimed events are skipped here) but
 burns attempts. External calls must finish well inside the 60 s transaction: the Stripe client is
 built with a 15 s timeout and 1 network retry (`src/payments/providers.ts`); VNPay
-`createSession` is local signing; SMTP has 10/10/20 s connection/greeting/socket timeouts.
+`createSession` is local signing; SMTP has 10/10/20 s connection/greeting/socket timeouts;
+Cloudflare Stream calls time out after 10 s each. Live shopping needs more connections: a
+`live_session.provision_requested` handler commits its session write on a second connection while
+its event transaction is open, and each running grace job (up to `OUTBOX_CONCURRENCY`) takes one —
+worst case `3 × OUTBOX_CONCURRENCY + 1` with the scheduled job, so set `connection_limit`
+accordingly (7 for the default) where live shopping is used. A starved pool is not a deadlock: the
+query fails after Prisma's pool timeout (10 s) and the event / job is retried — but it burns attempts.
 
 **Time:** the columns are `timestamp(3)` without time zone holding UTC (what Prisma writes), so
 every SQL "now" in the dispatcher is `now() AT TIME ZONE 'UTC'` — correct whatever the session
 `TimeZone` is. Due-ness uses the DB clock while the API's Prisma client fills
 `next_attempt_at @default(now())` from its own clock; app/DB skew only delays events by that skew.
 
-## Handlers (`OUTBOX_EVENT_SCHEMAS` in `@repo/core/schemas/outbox`)
+## Handlers (`OUTBOX_EVENT_SCHEMAS` in `@repo/core/schemas/outbox`; `live_session.*` → "Live shopping")
 
 | Event                                                                                                 | Action                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -159,7 +170,7 @@ Refund.amount, paymentAmount = Payment.amount, reason, initiatedBy = requestedBy
 1. Payload schema (ids only, unless a secret is unavoidable) in `@repo/core/schemas/outbox` and its
    entry in `OUTBOX_EVENT_SCHEMAS`. The emitter (API) writes the row in its business transaction.
    Until step 3 ships, those rows simply wait — this worker never claims a type it cannot handle.
-   Check first that no other worker owns the type (`workers/outbox` owns `live_session.*`).
+   (Live shopping keeps its payloads in core's `LiveOutboxEventSchema`, `schemas/live.ts`.)
 2. A module under `src/handlers/` (one file per domain, e.g. `crm.ts`, `notifications.ts`) exporting
    `xxxHandlers(deps)` that returns `{ 'event.type': defineHandler(OUTBOX_EVENT_SCHEMAS['event.type'],
 async (payload, ctx) => { … }) }`. Rules: re-read state through `ctx.tx` and write through it
@@ -171,6 +182,86 @@ async (payload, ctx) => { … }) }`. Rules: re-read state through `ctx.tx` and w
    event types — and extend `HandlerDeps` / `main.ts` wiring and `src/env.ts` for new config.
 4. Tests in `test/` with `insertEvent(type, payload)` + `dispatcher.pollOnce()` (see the existing
    files), then update the Handlers table above.
+
+## Live shopping (`src/handlers/live-session.ts`, `src/live/`)
+
+Contracts: `docs/superpowers/plans/2026-11-23-live-shopping.md` §1 (outbox payloads §1.4, Redis keys
+§1.5, state machine §1.8) — that plan still describes a separate live outbox worker; its handlers
+and grace job were folded in here (H2). The API (`server/src/live`) writes the `live_session.*` rows;
+`createLiveShopping` (`src/live/index.ts`) builds the stream provider (`@repo/streaming`), the
+`LiveGraceWorker` and two Redis connections of its own — never the BullMQ connection, whose
+commands wait for Redis for ever during an outage: one for PUBLISH / key commands (default retry
+limits) and one that adds the grace jobs (`enableOfflineQueue: false`). Handlers run inside the
+event's DB transaction and hold a dispatcher lane, so a Redis outage must fail them (retried with
+backoff) — on the BullMQ connection a single `live_session.encoder_disconnected` event would stall
+every other outbox event until Redis is back.
+
+| Event                               | Action                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `live_session.provision_requested`  | Skip if session missing / `CANCELLED` / `ENDED`. If no input yet: adopt an id from `live:provision-pending:{id}` (left by a failed attempt) or `createLiveInput` and `SADD` it there **before** the DB write → `updateMany where { id, liveInputId: null, status in (SCHEDULED, LIVE) }`. Every pending id that did not end up stored is retired, then `SREM`ed (a failed retire rethrows → the retry retires that same id). Publish `session.provisioned` (also on replay). |
+| `live_session.started`              | Log only (placeholder for follower notifications).                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `live_session.encoder_disconnected` | Add a delayed `live-disconnect-grace` job (jobId `grace-{sessionId}-{ms}`, duplicates dedupe); delay = `disconnectedAt + PlatformSettings.liveDisconnectGraceSeconds − now` (≥ 0).                                                                                                                                                                                                                                                                                           |
+| `live_session.ended` / `cancelled`  | `retireLiveInput(liveInputId)` when non-null.                                                                                                                                                                                                                                                                                                                                                                                                                                |
+
+- **Own commits, publish after commit.** Unlike the other handlers, the provisioning write does
+  **not** go through `ctx.tx`: it commits at once on the `prisma` singleton, because the realtime
+  event must be published after the commit (subscribers re-read the session) and a pending input id
+  may only be forgotten once its id is durably stored. So these handlers are at-least-once end to
+  end and replay from stored state (a failure after the write — e.g. the publish — retries the
+  event, which creates nothing new and publishes again).
+- **Errors:** a `StreamProviderError` with `retryable === false` (4xx, invalid id) or a payload
+  failing `LiveOutboxEventSchema` → `PermanentError` → dead-letter at once (`last_error`
+  `PermanentError: stream provider refused: …`). Everything else — retryable provider errors,
+  Redis / DB failures, `LiveEventValidationError` (a realtime event failing core's
+  `LiveEventSchema`) — is retried by the dispatcher (10 attempts, 5 s … backoff, ~43 min).
+- **Grace queue** (`live-disconnect-grace`; BullMQ worker on the `connectRedis()` connection,
+  concurrency = `OUTBOX_CONCURRENCY`; jobs are added on the fail-fast connection above): job data
+  `{ liveSessionId, disconnectedAt }`; BullMQ forbids `:` in custom job ids, so the plan's
+  `grace:{id}:{ms}` is written with `-`. Retry policy
+  (`GRACE_JOB_OPTIONS` + `WORKER_SETTINGS`): 15 attempts, `capped-exponential` backoff 2 s, 4 s, …
+  512 s, then 10 min each (~67 min); completed jobs kept 24 h, failed 7 days (by age only).
+  Malformed job data → `UnrecoverableError` (no retry). Failures are logged with a `stage`
+  (`job-data` | `transition` | `publish` | `reschedule`).
+- **Grace job** (§1.8, same guard as the server): one transaction — guarded `updateMany(status =
+LIVE, encoderConnectedAt IS NULL, encoderDisconnectedAt <= now − grace)` → `ENDED`, `endReason =
+DISCONNECT_TIMEOUT`, `peakViewers = max(db, Redis live:{id}:peak)` + outbox `live_session.ended`
+  (handled by this worker's dispatcher → retire); after commit publish `session.ended` and `EXPIRE
+86400` on `chat` / `viewers` / `peak` / `muted`. Reconnected or no longer LIVE → no-op. Still
+  disconnected but the latest disconnect is younger than grace (disconnect → reconnect → disconnect,
+  clock skew, raised grace) → re-schedule for that disconnect (same jobId its own event uses, so they
+  dedupe; a unique suffix if that is the running job itself). Already ended by DISCONNECT_TIMEOUT →
+  re-publish only.
+- **Shutdown:** `live.close()` runs after the dispatcher drain (an in-flight handler may still add a
+  grace job): waits for running grace jobs, closes the queue and its two connections (`QUIT` when
+  connected, else the socket is dropped — it never waits for an unreachable Redis).
+
+**Known limits**
+
+- **Orphaned live input — crash window.** If the process dies after `createLiveInput` returns but
+  before the id is `SADD`ed to `live:provision-pending:{id}` (one Redis round-trip), the retry
+  creates a second input and the first is never retired. A lost create _response_ (timeout, retried
+  as retryable) has the same effect. We send `Idempotency-Key: <liveSessionId>` on create; whether
+  Cloudflare honours it is unconfirmed (`packages/streaming/CLAUDE.md` uncertainty 3). If it does
+  not, the planned mitigation is a reaper that lists live inputs and retires those whose
+  `meta.name` (= session id) does not match a stored `liveInputId` — needs a list method on
+  `StreamProvider`.
+- **Pending ids after a permanent failure.** A non-retryable retire error dead-letters the event
+  and leaves the id in `live:provision-pending:{id}` (TTL 7 days); delete that input by hand
+  (Cloudflare dashboard or `DELETE …/stream/live_inputs/{uid}`), then `DEL` the key.
+- **Redis must be durable:** `maxmemory-policy noeviction` (BullMQ requirement — evicted job keys
+  lose jobs silently) and AOF persistence (`appendonly yes`) in every non-local environment;
+  delayed grace jobs and pending ids live only in Redis.
+
+**Ops**
+
+- A failed / dead-lettered `live_session.*` event: dispatcher rule 4 (find + requeue in SQL).
+- A grace job that exhausted its retries stays in the failed set for 7 days and its session stays
+  LIVE. Re-run with a fresh retry budget (needs only `REDIS_URL` and a build):
+  ```bash
+  pnpm --filter @workers/jobs retry-grace                 # every failed grace job
+  pnpm --filter @workers/jobs retry-grace <jobId> …       # specific jobs (grace-{sessionId}-{ms})
+  ```
+  Older than that: platform staff end the session with `POST /v1/platform/live-sessions/:id/terminate`.
 
 ## Scheduled jobs (`src/jobs/`, T3.2)
 
@@ -281,7 +372,12 @@ VNPay enabled); `STRIPE_SECRET_KEY` (→ Stripe enabled; `STRIPE_WEBHOOK_SECRET`
 `JOB_CRM_DISPATCH_MESSAGES_EVERY_MS` (60000), all ≥ 1000; `JOB_BATCH_SIZE` (100),
 `OUTBOX_RETENTION_DAYS` (30); `CRM_UNSUBSCRIBE_SECRET` (required, ≥ 32 chars, `change-me…` refused in
 production — the SAME value as the API's, or every emailed unsubscribe link 404s); `CRM_EMAIL_ENABLED`
-(`false`: CRM messages in-app only — see "CRM"). A disabled provider does not stop the worker: its
+(`false`: CRM messages in-app only — see "CRM"); live shopping: `LIVE_STREAM_PROVIDER` (`fake`
+default — in-memory, **refused when `NODE_ENV=production`** — or `cloudflare`, which requires
+`CLOUDFLARE_STREAM_ACCOUNT_ID`, `CLOUDFLARE_STREAM_API_TOKEN` (Stream: Edit) and
+`CLOUDFLARE_STREAM_CUSTOMER_CODE`; same values as the API's — the image sets
+`NODE_ENV=production`, so a deployed worker **does not boot** without them). Blank values count as
+unset. A disabled payment provider does not stop the worker: its
 `payment.requested` / `refund.requested` events dead-letter with `payment provider X is not
 configured`. The worker does not read `.env`: use Doppler or export.
 
@@ -291,16 +387,20 @@ Separate Fly app `elma-worker-{dev,prod}` (`fly.toml`: no `[http_service]`, `kil
 image from `Dockerfile` (Node 24, build context = repo root, `Dockerfile.dockerignore` beside it;
 keeps the pnpm layout so workspace symlinks + the generated Prisma client resolve).
 `.github/workflows/deploy-worker.yml` deploys on push to `dev` / `prod`. One machine is enough;
-more are safe (claims skip locked rows). Migrations are not run by the worker.
+more are safe (claims skip locked rows). Migrations are not run by the worker. Redis must be
+durable (see "Live shopping → Known limits"). If a process of the former standalone live outbox
+worker is still running anywhere, stop it once its BullMQ `outbox` queue is empty and before this
+version starts — two dispatchers must never claim `live_session.*` together.
 
 ## Commands
 
 ```bash
 pnpm --filter @workers/jobs dev        # tsup --watch + restart (needs DATABASE_URL, REDIS_URL; Mailhog for SMTP)
-pnpm --filter @workers/jobs build      # tsup → dist/main.js + dist/run-job.js (ESM)
+pnpm --filter @workers/jobs build      # tsup → dist/main.js + dist/run-job.js + dist/retry-grace.js (ESM)
 pnpm --filter @workers/jobs start      # node dist/main.js
 pnpm --filter @workers/jobs run-job release-payouts   # one job once, no Redis (needs DATABASE_URL, REDIS_URL set)
-pnpm --filter @workers/jobs test       # Vitest + Testcontainers Postgres (Docker required)
+pnpm --filter @workers/jobs retry-grace               # re-run failed live grace jobs (needs REDIS_URL)
+pnpm --filter @workers/jobs test       # Vitest + Testcontainers Postgres / Redis (Docker required)
 pnpm --filter @workers/jobs lint       # ESLint (shared type-checked config), 0 warnings
 pnpm --filter @workers/jobs typecheck  # tsc for src + test
 ```
@@ -320,6 +420,17 @@ null-email skip, invitation token scrub; jobs (`test/jobs.test.ts`): expiry = ca
 (−1 s not due, +1 ms due; timestamp(3) rounding), aborted run stops, payout ledger/wallet/outbox, hold boundary ±1 s, concurrent + repeated runs pay once,
 refund blocks payout, wallet currency mismatch skipped, books balance (groups sum to 0, wallet =
 Σ VENDOR_WALLET), retention keeps dead letters; `test/scheduler.test.ts` starts a Redis 7
-container: one fixed schedule per job even with two schedulers, every job runs. Boundaries use
+container: one fixed schedule per job even with two schedulers, every job runs. Live shopping
+(each file starts its own Redis 7 container, `support/live.ts`; `FakeStreamProvider` +
+`inspectLiveInput`): `test/live-session.test.ts` drives the handlers through the dispatcher —
+provision happy / replay / skip / three races, failed race-loss retire retried, pending-input
+adoption, input id committed although the event failed afterwards, retire, grace scheduling +
+dedupe, bad payload and non-retryable provider error dead-lettered at once, retryable error
+retried until the attempts run out; `test/live-grace.test.ts` — grace job (end, outbox row, publish
+and TTLs, idempotent replay, reconnect, disconnect → reconnect → disconnect, skew re-schedule,
+vendor-ended no-op), retry policy, malformed job data on real BullMQ, end to end through
+`createLiveShopping` (disconnect event → delayed job → ENDED → input retired → clean close), and a
+Redis outage (its container is stopped: the grace enqueue fails at once, the event is retried, the
+poll returns, `close()` does not hang); `test/env.test.ts` — the live env rules. Boundaries use
 one transaction (where `now()` is fixed) instead of sleeps: `support/market.ts` `setSubOrderTime`
 sets timestamps relative to the DB clock.

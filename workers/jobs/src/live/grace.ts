@@ -5,13 +5,14 @@ import {
   LiveSessionIdSchema,
   LiveSessionStatus,
 } from '@repo/core';
+import { prisma } from '@repo/db';
 import { UnrecoverableError, type Job, type Processor, type Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
+import { ulid } from 'ulid';
 import { z } from 'zod';
-import type { Db } from './dispatcher.js';
-import { expireEndedSessionKeys, publishLiveEvent, readPeakViewers } from './live-events.js';
-import type { Logger } from './logger.js';
-import { ulid } from './ulid.js';
+import { describeError, type Logger } from '../logger';
+import type { Tx } from '../outbox/handler';
+import { expireEndedSessionKeys, publishLiveEvent, readPeakViewers } from './events';
 
 export const GraceJobDataSchema = z.object({
   liveSessionId: LiveSessionIdSchema,
@@ -20,10 +21,10 @@ export const GraceJobDataSchema = z.object({
 export type GraceJobData = z.input<typeof GraceJobDataSchema>;
 
 export interface GraceDeps {
-  db: Db;
+  /** PUBLISH / key commands (not the BullMQ connection). */
   redis: Redis;
   graceQueue: Queue<GraceJobData>;
-  logger: Logger;
+  log: Logger;
 }
 
 /** BullMQ forbids `:` in custom job ids, so the plan's `grace:{id}:{ms}` uses `-` instead. */
@@ -31,12 +32,13 @@ export function graceJobId(liveSessionId: string, disconnectedAt: Date): string 
   return `grace-${liveSessionId}-${disconnectedAt.getTime()}`;
 }
 
-/** `PlatformSettings.liveDisconnectGraceSeconds` (tunable, never hardcoded). */
-export async function readGraceSeconds(db: Db): Promise<number> {
+/** `PlatformSettings.liveDisconnectGraceSeconds` (tunable, never hardcoded; oldest row). */
+export async function readGraceSeconds(db: Tx): Promise<number> {
   const settings = await db.platformSettings.findFirst({
+    orderBy: { createdAt: 'asc' },
     select: { liveDisconnectGraceSeconds: true },
   });
-  if (!settings) throw new Error('PlatformSettings row is missing');
+  if (!settings) throw new Error('platform settings row missing');
   return settings.liveDisconnectGraceSeconds;
 }
 
@@ -46,25 +48,26 @@ export async function readGraceSeconds(db: Db): Promise<number> {
  * instant): duplicates dedupe on `jobId`.
  */
 export async function scheduleGraceJob(
-  deps: Pick<GraceDeps, 'db' | 'graceQueue' | 'logger'>,
+  deps: Pick<GraceDeps, 'graceQueue' | 'log'>,
+  db: Tx,
   liveSessionId: string,
   disconnectedAt: Date,
   jobId: string = graceJobId(liveSessionId, disconnectedAt),
 ): Promise<void> {
-  const graceSeconds = await readGraceSeconds(deps.db);
+  const graceSeconds = await readGraceSeconds(db);
   const delay = Math.max(0, disconnectedAt.getTime() + graceSeconds * 1_000 - Date.now());
   await deps.graceQueue.add(
     'disconnect-grace',
     { liveSessionId, disconnectedAt: disconnectedAt.toISOString() },
     { jobId, delay },
   );
-  deps.logger.info({ liveSessionId, jobId, delayMs: delay }, 'disconnect grace check scheduled');
+  deps.log.info({ liveSessionId, jobId, delayMs: delay }, 'disconnect grace check scheduled');
 }
 
 export type GraceOutcome = 'ended' | 'replayed' | 'rescheduled' | 'noop';
 
 /**
- * Plan §1.8 `LIVE → ENDED (DISCONNECT_TIMEOUT)`: one transaction with the guarded
+ * Live-shopping plan §1.8 `LIVE → ENDED (DISCONNECT_TIMEOUT)`: one transaction with the guarded
  * `updateMany(status = LIVE, encoderConnectedAt IS NULL, encoderDisconnectedAt <= now − grace)`
  * plus the `live_session.ended` outbox row; Redis publish + 24 h TTLs after commit.
  * - reconnected / no longer LIVE → no-op;
@@ -79,11 +82,11 @@ export async function endIfStillDisconnected(
   data: GraceJobData,
   currentJobId?: string,
 ): Promise<GraceOutcome> {
-  const { redis, logger } = deps;
+  const { redis } = deps;
   const { liveSessionId } = GraceJobDataSchema.parse(data);
-  const log = logger.child({ liveSessionId });
+  const log = deps.log.child({ liveSessionId });
 
-  const result = await inStage(log, 'transition', () => transition(deps, liveSessionId));
+  const result = await inStage(log, 'transition', () => transition(redis, liveSessionId));
 
   if (result.kind === 'missing') {
     log.warn('grace check for unknown live session — ignoring');
@@ -118,7 +121,8 @@ export async function endIfStillDisconnected(
       (currentJobId === successorId || currentJobId.startsWith(`${successorId}-`));
     await inStage(log, 'reschedule', () =>
       scheduleGraceJob(
-        deps,
+        { graceQueue: deps.graceQueue, log },
+        prisma,
         liveSessionId,
         disconnectedAt,
         isSelf ? `${successorId}-${Date.now()}` : successorId,
@@ -136,21 +140,20 @@ type GraceStage = 'transition' | 'publish' | 'reschedule';
 async function inStage<T>(log: Logger, stage: GraceStage, fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
-  } catch (err) {
-    log.warn({ stage, err }, 'grace job stage failed');
-    throw err;
+  } catch (error) {
+    log.warn({ stage, err: describeError(error) }, 'grace job stage failed');
+    throw error;
   }
 }
 
 /** The guarded §1.8 transition + outbox row, in one transaction. */
-async function transition(deps: GraceDeps, liveSessionId: string) {
-  const { db, redis } = deps;
-  const graceSeconds = await readGraceSeconds(db);
+async function transition(redis: Redis, liveSessionId: string) {
+  const graceSeconds = await readGraceSeconds(prisma);
   const redisPeak = await readPeakViewers(redis, liveSessionId);
   const now = new Date();
   const cutoff = new Date(now.getTime() - graceSeconds * 1_000);
 
-  return db.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     const session = await tx.liveSession.findUnique({
       where: { id: liveSessionId },
       select: { vendorId: true, liveInputId: true, peakViewers: true },
@@ -185,6 +188,7 @@ async function transition(deps: GraceDeps, liveSessionId: string) {
       return { kind: 'unchanged', current } as const;
     }
 
+    // Handled by this worker's own dispatcher (`live_session.ended` → retire the live input).
     const outbox = LiveOutboxEventSchema.parse({
       eventType: 'live_session.ended',
       payload: {
@@ -217,14 +221,12 @@ async function announceEnded(redis: Redis, liveSessionId: string, endedAt: Date)
   await expireEndedSessionKeys(redis, liveSessionId);
 }
 
+/** BullMQ processor of the `live-disconnect-grace` queue; malformed job data is never retried. */
 export function createGraceProcessor(deps: GraceDeps): Processor<GraceJobData> {
   return async (job: Job<GraceJobData>) => {
     const parsed = GraceJobDataSchema.safeParse(job.data);
     if (!parsed.success) {
-      deps.logger.error(
-        { jobId: job.id, stage: 'job-data', err: parsed.error },
-        'malformed grace job data — not retrying',
-      );
+      deps.log.error({ jobId: job.id, stage: 'job-data' }, 'malformed grace job data; not retried');
       throw new UnrecoverableError('Malformed grace job data');
     }
     await endIfStillDisconnected(deps, parsed.data, job.id);

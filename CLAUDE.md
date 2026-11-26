@@ -29,7 +29,7 @@ This file is the **constitution**. Every PR must respect the Golden Rules and NE
 - `e2e` (`@repo/e2e`) — Playwright smoke flows (`00`–`05`) over the whole stack on a throwaway database: guest cart → two-vendor checkout (fake gateway, signed VNPay IPN) → fulfilment → auto-complete + payout → vendor application approval; run by `pnpm e2e` and CI `e2e.yml` (see `e2e/CLAUDE.md`).
 - `packages/payments` — `PaymentProvider` interface + VNPay (v2.1.0 HMAC-SHA512 pay URL, IPN/return verify, merchant-webapi refund) and Stripe (Checkout Session, `constructEvent` webhook verify, refunds) adapters; config via factory params, injectable `fetch` / Stripe client; ESLint + Vitest (see `packages/payments/CLAUDE.md`).
 - `packages/streaming` (`@repo/streaming`) — Cloudflare Stream live-input adapter + in-memory fake, timing-safe webhook verification (see `packages/streaming/CLAUDE.md`).
-- `workers/outbox` (`@workers/outbox`) — live-shopping outbox worker: claims only the `live_session.*` event types (everything else belongs to `@workers/jobs`), BullMQ queue + handlers (provision / retire Cloudflare live inputs, disconnect-grace auto-end) (see `workers/outbox/CLAUDE.md`).
+- Live-shopping side effects run in `@workers/jobs` too (one outbox worker for the whole platform): `live_session.*` handlers (provision / retire Cloudflare live inputs) and the BullMQ `live-disconnect-grace` queue (disconnect-grace auto-end) (see `workers/jobs/CLAUDE.md` "Live shopping").
 - Vendor CRM (wave 7) — backend done: customer 360 / segments / tags / notes, post-purchase automations config, segment campaigns with coupons, customer notifications + per-shop consent + unsubscribe (see `docs/superpowers/plans/2026-11-23-vendor-crm.md`). Delivery (K5) runs in `@workers/jobs`: automation scheduling on `sub-order.delivered` / `.completed`, campaign start, per-message send with send-time re-checks (in-app; email behind `CRM_EMAIL_ENABLED`, off until the unsubscribe page exists; RFC 8058 one-click unsubscribe); the storefront unsubscribe page / notification UI and admin CRM screens are not built yet.
 
 Known gap: on the current deploy targets the admin and API are cross-site, so the SameSite=Lax refresh cookie is not sent and admin sign-in does not persist until a shared domain or same-origin `/v1` proxy exists (see `apps/admin/CLAUDE.md`).
@@ -84,12 +84,11 @@ ecommerce-system/
 │                                   Versioned /v1, OpenAPI exposed. Code in `server/src/`.
 │                                   Async work lives OUTSIDE this workspace, in `workers/`.
 ├── workers/                       Background processes (no HTTP); never import from server/ or apps/.
-│   └── jobs/                      `@workers/jobs`: outbox dispatcher → payment sessions, refunds,
-│                                  emails; scheduled jobs (payment expiry, auto-complete, payouts).
+│   └── jobs/                      `@workers/jobs`: the only outbox dispatcher → payment sessions, refunds,
+│                                  emails, CRM, live-shopping `live_session.*` (live inputs, grace
+│                                  auto-end); scheduled jobs (payment expiry, auto-complete, payouts).
 │   └── zalo/                      `@workers/zalo`: holds shops' Zalo sessions (zca-js) + sends automated
 │                                  order messages from `zalo_messages` (roadmap D16).
-│   └── outbox/                    `@workers/outbox`: live-shopping outbox handlers (claims only
-│                                  `live_session.*` events; provision/retire live inputs, grace auto-end).
 ├── e2e/                           `@repo/e2e`: Playwright smoke flows over the whole stack (boots API,
 │                                  worker, storefront, admin on a throwaway DB; see e2e/CLAUDE.md).
 ├── packages/                      Shared libraries
@@ -390,7 +389,7 @@ Never rename or drop in a single migration:
 | `VENDOR_OWNER`, `VENDOR_STAFF`     | `apps/admin` → `/vendor/*` routes   |
 | `PLATFORM_STAFF`, `PLATFORM_ADMIN` | `apps/admin` → `/platform/*` routes |
 
-`server/` (HTTP, package `@server/api`) serves all roles via REST; webhooks (payment, OAuth callback, Cloudflare Stream) terminate here. Async work (outbox dispatch, emails, payment sessions, provider refunds; scheduled payment expiry, auto-complete and payouts) runs in `workers/jobs` (`@workers/jobs`); live-session side effects run in `workers/outbox` (`@workers/outbox`) — neither is nested inside `server/`.
+`server/` (HTTP, package `@server/api`) serves all roles via REST; webhooks (payment, OAuth callback, Cloudflare Stream) terminate here. Async work (outbox dispatch, emails, payment sessions, provider refunds; scheduled payment expiry, auto-complete and payouts) and live-session side effects run in `workers/jobs` (`@workers/jobs`) — not nested inside `server/`.
 
 ### Customer journey (features in scope for MVP)
 
@@ -500,7 +499,6 @@ pnpm --filter @server/api dev       # API only              → http://localhost
 pnpm --filter @workers/jobs dev     # outbox worker + scheduled jobs (no HTTP; needs DATABASE_URL + REDIS_URL, SMTP → Mailhog)
 pnpm --filter @workers/jobs run-job release-payouts   # one scheduled job, once, no Redis (job names: workers/jobs/CLAUDE.md)
 pnpm --filter @workers/zalo dev     # Zalo session keeper + message sender (no HTTP; needs ZALO_CREDENTIALS_KEY, DATABASE_URL, REDIS_URL)
-pnpm --filter @workers/outbox dev   # live-shopping outbox worker (no HTTP; needs DATABASE_URL + REDIS_URL)
 ```
 
 ### Build / lint / typecheck / test
@@ -551,7 +549,7 @@ pnpm services:logs
 | `@apps/web`   | 3000        | Next.js storefront                                                                                         |
 | `@server/api` | 3001        | NestJS + Fastify, prefix `/v1`                                                                             |
 | `@apps/admin` | 5173        | Vite dev server                                                                                            |
-| `workers/*`   | —           | No HTTP port: `@workers/jobs`, `@workers/zalo` and `@workers/outbox` talk to Postgres + Redis only         |
+| `workers/*`   | —           | No HTTP port: `@workers/jobs` and `@workers/zalo` talk to Postgres + Redis only                            |
 | `e2e`         | 4100–4104   | Test-only ports (web / API / admin / fake gateway / SMTP sink); see `e2e/CLAUDE.md`                        |
 | Postgres      | 5432        | DBs: `ecommerce`, `ecommerce_shadow` (created by `docker/postgres-init.sql`)                               |
 | Redis         | 6379        | Cache + BullMQ                                                                                             |

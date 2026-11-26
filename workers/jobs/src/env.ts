@@ -38,6 +38,15 @@ const EnvSchema = z.object({
   STRIPE_WEBHOOK_SECRET: optional,
 
   /**
+   * Live shopping (`live_session.*` handlers): `fake` = in-memory provider, refused in production;
+   * `cloudflare` needs the three CLOUDFLARE_STREAM_* keys. Same values as the API's.
+   */
+  LIVE_STREAM_PROVIDER: optional.pipe(z.enum(['fake', 'cloudflare']).default('fake')),
+  CLOUDFLARE_STREAM_ACCOUNT_ID: optional,
+  CLOUDFLARE_STREAM_API_TOKEN: optional,
+  CLOUDFLARE_STREAM_CUSTOMER_CODE: optional,
+
+  /**
    * HMAC key of the per-(customer, shop) CRM unsubscribe tokens — must equal the API's value
    * (server `CRM_UNSUBSCRIBE_SECRET`): the worker derives the same token for the email links.
    */
@@ -71,6 +80,24 @@ const EnvSchema = z.object({
 
 export type Env = z.infer<typeof EnvSchema>;
 
+/** Live-shopping rules that span several keys (mirrors the API's env checks). */
+function liveEnvIssues(env: Env): string[] {
+  if (env.LIVE_STREAM_PROVIDER === 'fake') {
+    return env.NODE_ENV === 'production'
+      ? ['  - LIVE_STREAM_PROVIDER: the fake stream provider is not allowed in production']
+      : [];
+  }
+  return (
+    [
+      'CLOUDFLARE_STREAM_ACCOUNT_ID',
+      'CLOUDFLARE_STREAM_API_TOKEN',
+      'CLOUDFLARE_STREAM_CUSTOMER_CODE',
+    ] as const
+  )
+    .filter((key) => env[key] === undefined)
+    .map((key) => `  - ${key}: required when LIVE_STREAM_PROVIDER=cloudflare`);
+}
+
 /** Parses the environment; throws one error listing every missing/invalid key. */
 export function parseEnv(source: NodeJS.ProcessEnv): Env {
   const result = EnvSchema.safeParse(source);
@@ -85,6 +112,10 @@ export function parseEnv(source: NodeJS.ProcessEnv): Env {
     throw new Error(
       'Invalid worker environment:\n  - CRM_UNSUBSCRIBE_SECRET: placeholder not allowed in production',
     );
+  }
+  const liveIssues = liveEnvIssues(result.data);
+  if (liveIssues.length > 0) {
+    throw new Error(`Invalid worker environment:\n${liveIssues.join('\n')}`);
   }
   if (result.data.SMTP_USER !== undefined && result.data.SMTP_PASS === undefined) {
     throw new Error('Invalid worker environment:\n  - SMTP_PASS: required when SMTP_USER is set');

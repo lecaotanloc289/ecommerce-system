@@ -1,6 +1,6 @@
 /**
- * Redis keys and channels shared by the server and `workers/outbox` (plan §1.5). Keep in sync
- * with the worker — the names are a cross-process contract.
+ * Redis keys and channels shared by the server and `workers/jobs` (`src/live/events.ts`; plan
+ * §1.5). Keep in sync with the worker — the names are a cross-process contract.
  */
 export const liveKeys = {
   /** pub/sub channel — JSON `LiveEvent`, validated before publish. */

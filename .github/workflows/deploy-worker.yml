@@ -8,6 +8,7 @@ on:
       - 'packages/core/**'
       - 'packages/db/**'
       - 'packages/payments/**'
+      - 'packages/streaming/**'
       - 'packages/i18n/**'
       - 'pnpm-lock.yaml'
       - 'turbo.json'
