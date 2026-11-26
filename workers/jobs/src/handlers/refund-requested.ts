@@ -11,8 +11,9 @@ export interface RefundRequestedDeps {
 }
 
 /**
- * `refund.requested {refundId, orderId, subOrderId}` (T3.5 admin refund, or the API's late-payment
- * refund) — server CLAUDE.md "Refunds → Contract for the worker". The ledger, sub-order status and
+ * `refund.requested {refundId, orderId, subOrderId}` (T3.5 admin refund, the API's late-payment
+ * refund, or — `subOrderId` null — the order-level refund of a duplicate payment, T8.4) — server
+ * CLAUDE.md "Refunds → Contract for the worker". The ledger, sub-order status and
  * stock were already written by the API; this handler only moves the money at the provider and
  * records the outcome on the `Refund` row:
  *
@@ -40,6 +41,7 @@ export function refundRequestedHandler(deps: RefundRequestedDeps) {
       select: {
         id: true,
         subOrderId: true,
+        orderId: true,
         status: true,
         amount: true,
         currency: true,
@@ -60,13 +62,16 @@ export function refundRequestedHandler(deps: RefundRequestedDeps) {
         },
       },
     });
+    // The refund's order: its sub-order's, or — order-level (duplicate payment) — its own.
     if (
       !refund ||
       refund.subOrderId !== event.subOrderId ||
-      refund.subOrder.orderId !== event.orderId
+      (refund.subOrder?.orderId ?? refund.orderId) !== event.orderId
     ) {
       throw new PermanentError(
-        `refund ${event.refundId} of sub-order ${event.subOrderId} not found`,
+        event.subOrderId === null
+          ? `order-level refund ${event.refundId} of order ${event.orderId} not found`
+          : `refund ${event.refundId} of sub-order ${event.subOrderId} not found`,
       );
     }
     const log = ctx.log.child({
@@ -171,15 +176,23 @@ export function refundRequestedHandler(deps: RefundRequestedDeps) {
  * Payment → REFUNDED only when nothing of it is left: every sub-order of the order is REFUNDED
  * (admin refund) or CANCELLED (late-payment refund), and Σ SUCCEEDED refunds of this payment ≥
  * its amount. Otherwise it stays CONFIRMED (the admin refund endpoint requires a CONFIRMED one).
+ * A duplicate payment (it has a SUCCEEDED order-level refund — no sub-order) pays for no
+ * sub-order, so only the amount rule applies to it.
  */
 async function markPaymentRefundedIfComplete(
   tx: Tx,
   payment: { id: string; amount: bigint },
   orderId: string,
 ): Promise<boolean> {
-  const open = await tx.subOrder.count({
-    where: { orderId, status: { notIn: ['REFUNDED', 'CANCELLED'] } },
+  const orderLevel = await tx.refund.count({
+    where: { paymentId: payment.id, subOrderId: null, status: 'SUCCEEDED' },
   });
+  const open =
+    orderLevel > 0
+      ? 0
+      : await tx.subOrder.count({
+          where: { orderId, status: { notIn: ['REFUNDED', 'CANCELLED'] } },
+        });
   if (open > 0) return false;
   const refunded = await tx.refund.aggregate({
     where: { paymentId: payment.id, status: 'SUCCEEDED' },

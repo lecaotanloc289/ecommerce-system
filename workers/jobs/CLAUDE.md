@@ -146,6 +146,15 @@ Refund.amount, paymentAmount = Payment.amount, reason, initiatedBy = requestedBy
   payout: fix the cause (e.g. configure the provider) and requeue the outbox row (dispatcher rule
   4), or, if the provider can never do it (no `providerTxnId`), refund outside the platform and set
   the Refund FAILED/SUCCEEDED by hand.
+- **Order-level refunds** (plan 2026-11-26 T8.4; server CLAUDE.md "Refunds → Order-level refund of
+  a duplicate payment"): `refund.requested` with `subOrderId: null` is the refund of a whole
+  duplicate payment — a `Refund` row with `orderId` and no sub-order. The same handler serves it:
+  the event must match the refund's own `orderId` and null `subOrderId` (else dead-letter), the
+  provider call and the SUCCEEDED / FAILED / PENDING outcomes are identical. A payment that has a
+  SUCCEEDED order-level refund pays for no sub-order, so it becomes REFUNDED on the amount rule
+  alone (Σ SUCCEEDED refunds ≥ its amount) even while the order's sub-orders are still open; the
+  sale payment keeps the sub-order rule. `release-payouts` only looks at refunds of the sub-order
+  (`refunds.sub_order_id`), so an order-level refund never blocks a payout.
 - **Email:** recipient = `User.email` re-read from the DB, locale = `User.primaryLocale`. A user
   without email (Facebook-only sign-in) → skipped, event processed, logged at info with the user id.
   Templates: subject + text + simple HTML (all interpolated text HTML-escaped), money via
@@ -319,7 +328,10 @@ null-email skip, invitation token scrub; jobs (`test/jobs.test.ts`): expiry = ca
 (stock, redemptions, payments, outbox) + concurrent runs cancel once, auto-complete + boundary
 (−1 s not due, +1 ms due; timestamp(3) rounding), aborted run stops, payout ledger/wallet/outbox, hold boundary ±1 s, concurrent + repeated runs pay once,
 refund blocks payout, wallet currency mismatch skipped, books balance (groups sum to 0, wallet =
-Σ VENDOR_WALLET), retention keeps dead letters; `test/scheduler.test.ts` starts a Redis 7
+Σ VENDOR_WALLET), retention keeps dead letters; `test/refund-requested-order-level.test.ts`
+(order-level refund of a duplicate payment: provider call + only that payment REFUNDED, FAILED,
+idempotent redelivery, the sale payment still waits for every sub-order, mismatching event
+dead-letters, payout not blocked + order escrow 0); `test/scheduler.test.ts` starts a Redis 7
 container: one fixed schedule per job even with two schedulers, every job runs. Boundaries use
 one transaction (where `now()` is fixed) instead of sleeps: `support/market.ts` `setSubOrderTime`
 sets timestamps relative to the DB clock.
