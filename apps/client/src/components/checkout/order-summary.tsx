@@ -13,6 +13,7 @@ import { ProductImage } from '../product/product-image';
  * Order Summary card (Parts/Additional/Order Summary/001–004). Pure display of
  * `computeTotals` output — callers pass lines + totals (usually from
  * `useOrderTotals()`). `footer`/`children` slot in a CTA or extra content per screen.
+ * `totals` is null when nothing is payable (no currency to show): the amount rows are left out.
  */
 export function OrderSummary({
   lines = [],
@@ -24,7 +25,7 @@ export function OrderSummary({
   className,
 }: {
   lines?: readonly CartLineView[];
-  totals: OrderTotals;
+  totals: OrderTotals | null;
   footer?: ReactNode;
   children?: ReactNode;
   showItems?: boolean;
@@ -33,7 +34,6 @@ export function OrderSummary({
   className?: string;
 }) {
   const { locale, t } = useLocale();
-  const { itemCount, subtotal, shipping, discount, total } = totals;
 
   return (
     <Card className={cn('flex flex-col gap-4 p-5', className)}>
@@ -68,6 +68,18 @@ export function OrderSummary({
 
       {children}
 
+      {totals ? <Amounts totals={totals} estimate={estimate} /> : null}
+
+      {footer}
+    </Card>
+  );
+}
+
+function Amounts({ totals, estimate }: { totals: OrderTotals; estimate: boolean }) {
+  const { locale, t } = useLocale();
+  const { itemCount, subtotal, shipping, discount, total } = totals;
+  return (
+    <>
       <dl className="flex flex-col gap-2.5 text-body-m">
         <Row
           label={`${t('summary.subtotal')} (${itemCount} ${t('summary.items')})`}
@@ -99,9 +111,7 @@ export function OrderSummary({
       {estimate ? (
         <p className="text-body-s text-text-muted">{t('checkout.estimateNote')}</p>
       ) : null}
-
-      {footer}
-    </Card>
+    </>
   );
 }
 

@@ -11,7 +11,6 @@ import {
   type CheckoutChoices,
 } from '../lib/checkout';
 import { computeTotals, type CartLineView, type OrderTotals } from '../lib/cart';
-import { platformSettings } from '../mocks/platform-settings';
 import { useCart } from './cart-store';
 import { readStored, writeStored } from './persisted';
 
@@ -141,13 +140,13 @@ export function useCheckout(): CheckoutContextValue {
 /**
  * Cart lines + checkout choices → an ESTIMATE of the totals (subtotal of available lines + the
  * chosen shipping fees; coupons and rounding are the server's). Every summary reads this until
- * the order is placed.
+ * the order is placed. `totals` is null while no line is payable (empty cart).
  */
 export function useOrderTotals(shippingOptions: CartShippingOptions | null = null): {
   hydrated: boolean;
   lines: CartLineView[];
   hasMixedCurrency: boolean;
-  totals: OrderTotals;
+  totals: OrderTotals | null;
 } {
   const { hydrated, lines, hasMixedCurrency } = useCart();
   const { choices } = useCheckout();
@@ -158,7 +157,7 @@ export function useOrderTotals(shippingOptions: CartShippingOptions | null = nul
       hydrated,
       lines,
       hasMixedCurrency,
-      totals: computeTotals(lines, fees, platformSettings.defaultCurrency),
+      totals: computeTotals(lines, fees),
     };
   }, [hydrated, lines, hasMixedCurrency, choices, shippingOptions]);
 }

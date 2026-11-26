@@ -48,14 +48,16 @@ export const en = {
     github: 'Elma on GitHub',
   },
   benefit: {
-    freeShipping: 'Free Shipping',
-    freeShippingDesc: 'On all orders over {amount}',
+    // No figures here (plan H9): shipping is priced per shop and every window / rate is a
+    // PlatformSettings tunable, so a number in this copy would be made up.
+    shipping: 'Shipping by Shop',
+    shippingDesc: 'Rates set by each shop',
     moneyGuarantee: 'Money Guarantee',
-    moneyGuaranteeDesc: '30 days money back',
-    support: '24/7 Support',
+    moneyGuaranteeDesc: 'Held until your order is complete',
+    support: 'Customer Support',
     supportDesc: 'Anytime, anywhere',
     payment: 'Secure Payment',
-    paymentDesc: '100% protected',
+    paymentDesc: 'Protected checkout',
   },
   home: {
     heroEyebrow: 'Best in Hi-Res',

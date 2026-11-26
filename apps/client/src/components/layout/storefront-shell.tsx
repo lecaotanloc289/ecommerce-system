@@ -21,8 +21,10 @@ const noFlashScript = `(function(){try{var s=localStorage,r=document.documentEle
 
 /**
  * The storefront document: `<html lang>`, fonts, client providers, navbar + footer.
- * Used by `app/[locale]/layout.tsx` and by `app/not-found.tsx` (Next renders a 404 thrown
- * during SSR through the root not-found, outside the locale layout).
+ * Used by `app/[locale]/layout.tsx` and by `app/not-found.tsx` (the 404 for a first segment
+ * that is not a locale, rendered outside the locale layout). That second caller is a client
+ * component, so nothing in here may read the request (`headers()`, `cookies()`, `getLocale()`):
+ * it would also turn every prerendered page dynamic.
  */
 export function StorefrontShell({ locale, children }: { locale: AppLocale; children: ReactNode }) {
   return (
