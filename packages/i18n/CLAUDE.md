@@ -40,6 +40,9 @@ Root export only (`@repo/i18n`), built by tsup to `dist/`.
 - **`crm.*` namespace:** platform default CRM templates (each must pass core `assertCrmTemplate`, and none may
   contain `{couponCode}`; tested in `test/crm-templates.test.ts`), notification titles, and the email /
   unsubscribe / preferences strings.
+- **`customerCrm.*` namespace:** the storefront CRM screens (T9.3) — navbar bell, `/account/notifications`,
+  `/account/preferences` (per-shop switches) and the public `/unsubscribe` page. (`crm.unsubscribe.*` /
+  `crm.preferences.*` predate them and are unused: the unsubscribe API returns no shop name.)
 - Transactional email text lives under `email.*` (+ `paymentSession.description`, sent to payment
   providers); `@workers/jobs` renders it in the recipient's `User.primaryLocale` (`fromCoreLocale`).
 
