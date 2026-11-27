@@ -10,6 +10,7 @@ import { ENV } from '../../src/config/config.module';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { REDIS } from '../../src/redis/redis.module';
 import { StorageModule } from '../../src/storage/storage.module';
+import { UploadQuotaService } from '../../src/storage/upload-quota.service';
 import { testEnv } from '../helpers';
 
 const USER = '01J9ZQ4V6N5X8Y7W3T2R1P0M9K';
@@ -54,6 +55,9 @@ describe('POST /v1/uploads/presign', () => {
     })
       .overrideGuard(JwtAuthGuard)
       .useClass(HeaderAuthGuard)
+      // The Redis-backed quota is covered by test/integration/upload-quota.spec.ts.
+      .overrideProvider(UploadQuotaService)
+      .useValue({ consume: () => Promise.resolve() })
       .compile();
     app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
     app.setGlobalPrefix('v1');
