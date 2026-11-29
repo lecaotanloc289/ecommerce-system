@@ -8,8 +8,8 @@
  * still get generated when @apps/web is built. */
 @source '../../../../packages/ui/src';
 
-/* Self-hosted fonts (components/layout/fonts.ts, next/font): its classes on <html> define
- * --font-rubik / --font-roboto / --font-inter (hashed family + size-adjusted fallback).
+/* Self-hosted fonts (src/fonts/fonts.css, imported by StorefrontShell) define
+ * --font-rubik / --font-roboto / --font-inter (family + size-adjusted local fallback).
  * They replace the tokens' plain 'Rubik' / 'Roboto' family names. */
 :root {
   --font-heading:

@@ -156,7 +156,7 @@ document.documentElement.classList.toggle('dark', dark);
 
 ## 4. Typography
 
-Import font (the admin SPA links this stylesheet; the storefront self-hosts the same families with `next/font` — `apps/client/src/components/layout/fonts.ts` — and maps the tokens to its `--font-rubik` / `--font-roboto` / `--font-inter` variables in `globals.css`):
+Import font (the admin SPA links this stylesheet; the storefront self-hosts the same families from `apps/client/src/fonts/` — woff2 files + `fonts.css`, Google’s own `@font-face` rules — and maps the tokens to its `--font-rubik` / `--font-roboto` / `--font-inter` variables in `globals.css`):
 
 ```css
 @import url('https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Roboto:wght@400;500;700&display=swap');

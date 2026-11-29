@@ -2,13 +2,13 @@ import type { ReactNode } from 'react';
 import { NextIntlClientProvider } from 'next-intl';
 import type { AppLocale } from '@repo/i18n';
 import '@/app/globals.css';
+import '@/fonts/fonts.css';
 import { AuthProvider } from '@/store/auth-provider';
 import { CartProvider } from '@/store/cart-store';
 import { CheckoutProvider } from '@/store/checkout-store';
 import { AppearanceProvider } from '@/store/appearance-store';
 import { SeasonalRibbon } from '@/components/seasonal/seasonal-ribbon';
 import { Toaster } from '@repo/ui';
-import { fontVariables } from './fonts';
 import { Navbar } from './navbar';
 import { Footer } from './footer';
 
@@ -29,7 +29,7 @@ const noFlashScript = `(function(){try{var s=localStorage,r=document.documentEle
  */
 export function StorefrontShell({ locale, children }: { locale: AppLocale; children: ReactNode }) {
   return (
-    <html lang={locale} className={fontVariables} suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: noFlashScript }} />
       </head>
