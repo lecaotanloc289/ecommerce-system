@@ -119,9 +119,11 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
               key={post.seed}
               className="overflow-hidden rounded-lg border border-border-subtle bg-bg-elevated"
             >
+              {/* Last section of the page: fetched when scrolled near, not alongside the hero. */}
               <img
                 src={`https://picsum.photos/seed/${post.seed}/480/300`}
                 alt=""
+                loading="lazy"
                 className="aspect-[16/10] w-full object-cover"
               />
               <div className="flex flex-col gap-2 p-4">
