@@ -1,6 +1,6 @@
 import { Suspense, useState } from 'react';
 import { ArrowLeftRight, Loader2, Menu } from 'lucide-react';
-import { Link, Outlet } from 'react-router';
+import { Link, Outlet, useMatches } from 'react-router';
 import {
   Button,
   buttonVariants,
@@ -41,6 +41,7 @@ export function PortalLayout({ config }: { config: PortalConfig }) {
   const user = useCurrentUser();
   const [menuOpen, setMenuOpen] = useState(false);
   const canSwitch = portalsFor(user.roles).length > 1;
+  const routeId = useMatches().at(-1)?.id;
 
   const brand = (
     <div className="flex flex-col">
@@ -97,8 +98,11 @@ export function PortalLayout({ config }: { config: PortalConfig }) {
           </div>
         </header>
         <main className="flex-1 p-4 sm:p-6">
-          {/* Portal pages are lazy chunks (router/portals.tsx); the sidebar stays while one loads. */}
-          <Suspense fallback={<PageLoading />}>
+          {/* Portal pages are lazy chunks (router/portals.tsx); the sidebar stays while one loads.
+              Keyed by route: the router navigates inside a transition, where React keeps the old
+              page instead of showing an already-mounted boundary's fallback — a new boundary per
+              route shows it. Same route, other params (orders/1 → orders/2) keeps the page. */}
+          <Suspense key={routeId} fallback={<PageLoading />}>
             <Outlet />
           </Suspense>
         </main>

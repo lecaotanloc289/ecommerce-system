@@ -46,7 +46,7 @@ src/
   lib/                     api-error (ApiError, unwrap, errorMessage), idempotency, use-api-mutation, query-client,
                            money-input, use-cursor-list, upload, row-id, compact, bps, slug, settings-form
   i18n/use-locale.ts       useLocale() / useT() + locale store
-test/                      Vitest: guards.test.tsx, auth-store.test.ts, idempotency.test.tsx, lib.test.ts, v1-proxy.test.ts
+test/                      Vitest: guards.test.tsx, auth-store.test.ts, idempotency.test.tsx, lib.test.ts, v1-proxy.test.ts, portal-layout.test.tsx
 functions/v1/[[path]].ts   Cloudflare Pages Function: same-origin `/v1/*` → API (see "Same-origin `/v1` proxy")
 wrangler.jsonc             Pages project config: `dist` output + `API_ORIGIN` per environment
 ```
@@ -63,7 +63,7 @@ wrangler.jsonc             Pages project config: `dist` output + `API_ORIGIN` pe
 | `/platform`, `/platform/*` | `PLATFORM_STAFF`, `PLATFORM_ADMIN` | applications, vendors, products, orders, refunds, live; settings, users + seasonal events **admin only**     |
 | `*`                        | —                                  | 404 (inside the portal layout under `/vendor/*`, `/platform/*`)                                              |
 
-**Code splitting (T10.3):** every portal page is a `React.lazy` chunk declared in `router/portals.tsx`; `PortalLayout` wraps the outlet in `Suspense` (`admin.splash.loadingPage` under the header, sidebar kept). The entry chunk holds the shell, auth, sign-in / callback / invite / home pages and the shared libraries: 1,008 → 839 kB (294 → 257 kB gzip), and a vendor never downloads the platform console or the other way round. A chunk that fails to load (tab left open across a deploy) hits the route error page, whose button reloads. **Caching:** `public/_headers` (copied into `dist/`) marks `/assets/*` (content-hashed) `public, max-age=31536000, immutable`; Pages would otherwise send `max-age=0, must-revalidate`. Never list `/` or `index.html` there.
+**Code splitting (T10.3):** every portal page is a `React.lazy` chunk declared in `router/portals.tsx`; `PortalLayout` wraps the outlet in `Suspense` (`admin.splash.loadingPage` under the header, sidebar kept), keyed by the leaf route id: the router navigates inside a React transition, where an already-shown boundary keeps the old page on screen with no sign of progress, so each route gets a fresh boundary that shows its fallback (same route with other params keeps the page; `test/portal-layout.test.tsx`). The entry chunk holds the shell, auth, sign-in / callback / invite / home pages and the shared libraries: 1,008 → 839 kB (294 → 257 kB gzip), and a vendor never downloads the platform console or the other way round. A chunk that fails to load (tab left open across a deploy) hits the route error page, whose button reloads. **Caching:** `public/_headers` (copied into `dist/`) marks `/assets/*` (content-hashed) `public, max-age=31536000, immutable`; Pages would otherwise send `max-age=0, must-revalidate`. Never list `/` or `index.html` there.
 
 A user without the portal role is redirected to `/` (which re-routes them); a user lacking a page's
 narrower role is redirected to the portal dashboard, and the sidebar hides that link. Guards are UX
