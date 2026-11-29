@@ -94,6 +94,12 @@ export class TokenService {
    * if the user no longer exists.
    */
   async issueAccessToken(userId: string, app: AuthApp): Promise<TokenResponse | null> {
+    const claims = await this.currentClaims(userId);
+    return claims && this.signAccessToken(scopeClaimsToApp(claims, app));
+  }
+
+  /** The user's unscoped claims from their current UserRole rows; null if the user is gone. */
+  private async currentClaims(userId: string): Promise<AccessTokenClaimsInput | null> {
     const user = await this.prisma.client.user.findUnique({
       where: { id: userId },
       select: {
@@ -104,11 +110,11 @@ export class TokenService {
         },
       },
     });
-    if (!user) return null;
+    return user && buildClaims(user.id, user.roles);
+  }
 
-    const claims = AccessTokenClaimsSchema.parse(
-      scopeClaimsToApp(buildClaims(user.id, user.roles), app),
-    );
+  private async signAccessToken(input: AccessTokenClaimsInput): Promise<TokenResponse> {
+    const claims = AccessTokenClaimsSchema.parse(input);
     const accessToken = await this.jwt.signAsync(claims, {
       secret: this.env.JWT_ACCESS_SECRET,
       expiresIn: this.env.JWT_ACCESS_TTL,
@@ -158,16 +164,22 @@ export class TokenService {
    */
   async rotate(presented: string): Promise<RotatedSession> {
     const claims = await this.verifyRefreshToken(presented);
-    // Pre-`app` tokens: scoped as the storefront (an admin signs in again once).
-    const app = claims.app ?? 'web';
 
     // Everything that can fail transiently (DB) happens BEFORE the Redis swap: once the swap
     // commits, the client must receive the new cookie or its next retry would look like reuse.
-    const access = await this.issueAccessToken(claims.sub, app);
-    if (!access) {
+    const current = await this.currentClaims(claims.sub);
+    // A refresh token from before sessions carried `app` cannot say which app holds it, so it is
+    // scoped as the storefront. That is lossless for a customer; anyone holding another role is
+    // signed out instead (both apps then show their sign-in), because a CUSTOMER-only session
+    // would leave the admin console showing the portals `/auth/me` reports while every call 403s.
+    const isLegacyPrivileged =
+      claims.app === undefined && current?.roles.some((role) => role !== Role.CUSTOMER);
+    if (!current || isLegacyPrivileged) {
       await this.store.revokeFamily(claims.fid);
       throw new DomainError('auth.error.refresh-revoked');
     }
+    const app = claims.app ?? 'web';
+    const access = await this.signAccessToken(scopeClaimsToApp(current, app));
     const next = await this.signRefreshToken({
       sub: claims.sub,
       fid: claims.fid,

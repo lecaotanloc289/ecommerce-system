@@ -241,8 +241,8 @@ describe('TokenService', () => {
         expect((await accessClaims(again)).roles).toContain('PLATFORM_ADMIN');
       });
 
-      it('a refresh token from before the app claim is scoped as web', async () => {
-        findUnique.mockResolvedValue(elevated);
+      /** A refresh token signed before the `app` claim existed, with its live family. */
+      const legacySession = async () => {
         const legacy = await jwt.signAsync(
           { sub: USER_ID, fid: '01J9ZQ4V6N5X8Y7W3T2R1P0FAM', jti: '01J9ZQ4V6N5X8Y7W3T2R1P0JTA' },
           { secret: env.JWT_REFRESH_SECRET, expiresIn: 60 },
@@ -252,8 +252,25 @@ describe('TokenService', () => {
           current: hashToken(legacy),
           ttl: 60,
         });
-        const rotated = await service.rotate(legacy);
+        return legacy;
+      };
+
+      it("a customer's refresh token from before the app claim is scoped as web", async () => {
+        const rotated = await service.rotate(await legacySession());
         expect(await accessClaims(rotated)).toEqual({ sub: USER_ID, roles: ['CUSTOMER'] });
+        // and the next token of the family carries the scope
+        findUnique.mockResolvedValue(elevated);
+        const again = await service.rotate(rotatedToken(rotated));
+        expect(await accessClaims(again)).toEqual({ sub: USER_ID, roles: ['CUSTOMER'] });
+      });
+
+      it("a privileged user's refresh token from before the app claim signs them out", async () => {
+        findUnique.mockResolvedValue(elevated);
+        await expectDomainError(
+          service.rotate(await legacySession()),
+          'auth.error.refresh-revoked',
+        );
+        expect(store.families.size).toBe(0);
       });
     });
 

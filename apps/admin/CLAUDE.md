@@ -92,6 +92,10 @@ automation".
   `true` (2xx, or 401 = no live session). Offline / 5xx resolves `false` and **keeps** the session — the
   cookie was not revoked and would sign the user back in on reload; `SignOutButton` shows a toast.
 - Roles come from `/v1/auth/me` at boot; vendor roles count only while the vendor is ACTIVE (server).
+  The API scopes each session to the app that started the login (`server/CLAUDE.md` "Sessions are
+  scoped"): `?app=admin` sessions carry every role, a storefront session only `CUSTOMER`. Locally both
+  apps share the `localhost` refresh cookie, so after signing in on the storefront this console shows the
+  portals (from `/auth/me`) but the API answers 403 — sign out here and sign in again.
 
 ## Data layer
 
