@@ -46,7 +46,7 @@ const isDev = process.env.NODE_ENV !== 'production';
           `req.headers["${API_PROXY_SECRET_HEADER}"]`,
         ],
         // Query-string credentials (CRM one-click unsubscribe `?token=`, OAuth callback `?code=` /
-        // `?state=`) never reach the log.
+        // `?state=`) never reach the log, neither in `req.url` nor in `req.query`.
         serializers: { req: redactRequestUrl },
         ...(isDev && {
           transport: { target: 'pino-pretty', options: { singleLine: true } },

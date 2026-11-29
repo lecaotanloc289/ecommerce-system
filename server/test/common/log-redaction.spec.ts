@@ -31,4 +31,17 @@ describe('redactUrlSecrets', () => {
     const req = { method: 'POST', url: '/v1/crm/unsubscribe/one-click?token=secret&scope=ALL' };
     expect(redactRequestUrl(req).url).not.toContain('secret');
   });
+
+  it('redactRequestUrl redacts a copy of the parsed query, leaving the live object untouched', () => {
+    const query = { state: 'web.abc', code: '4/0Axyz', scope: 'email' };
+    const req = { url: '/v1/auth/google/callback?state=web.abc&code=4/0Axyz&scope=email', query };
+    expect(redactRequestUrl(req).query).toEqual({
+      state: '[redacted]',
+      code: '[redacted]',
+      scope: 'email',
+    });
+    expect(query).toEqual({ state: 'web.abc', code: '4/0Axyz', scope: 'email' });
+    const plain = { cursor: '01ABC' };
+    expect(redactRequestUrl({ url: '/v1/products?cursor=01ABC', query: plain }).query).toBe(plain);
+  });
 });
