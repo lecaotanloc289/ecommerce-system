@@ -264,7 +264,9 @@ categories; "Edit" opens a dialog — switch + category checkboxes from `GET /v1
 `SEASONAL_EVENT_MAX_CATEGORIES`, saved in the order they were ticked, shown as "Order: A → B") →
 `PUT /v1/platform/seasonal-events/:eventId` (the whole setting). Event names come from the shared
 `events.<id>.name` catalog; dates and artwork are code. No categories = the storefront shows top-rated
-products. Like settings and users it is hidden from staff (sidebar + route guard).
+products. Like settings and users it is hidden from staff (sidebar + route guard). The page description
+tells admins that shoppers see a change within 5 minutes: browsers may reuse the public list that long
+(`Cache-Control: public, max-age=300`, server `CLAUDE.md` "Seasonal events").
 
 Reusable widgets in `src/components/`: `status-badge` (enum → translated coloured badge), `money-text`
 (core `Money` via `formatMoney`), `confirm-reason-dialog` (required trimmed `minLength`..500 reason, default 1: suspend, block,

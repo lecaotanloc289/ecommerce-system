@@ -624,7 +624,7 @@ export const adminEn = {
     },
     seasonalEvents: {
       description:
-        'Switch the events of the yearly calendar on or off and choose the categories their storefront picks come from. Dates, texts and artwork are fixed.',
+        'Switch the events of the yearly calendar on or off and choose the categories their storefront picks come from. Dates, texts and artwork are fixed. Shoppers see a change within 5 minutes.',
       event: 'Event',
       status: 'Status',
       enabled: 'On',

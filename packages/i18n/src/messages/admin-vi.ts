@@ -622,7 +622,7 @@ export const adminVi: AdminMessages = {
     },
     seasonalEvents: {
       description:
-        'Bật hoặc tắt từng sự kiện trong lịch năm và chọn danh mục để gợi ý sản phẩm trên cửa hàng. Ngày diễn ra, nội dung và hình ảnh là cố định.',
+        'Bật hoặc tắt từng sự kiện trong lịch năm và chọn danh mục để gợi ý sản phẩm trên cửa hàng. Ngày diễn ra, nội dung và hình ảnh là cố định. Người mua sẽ thấy thay đổi trong vòng 5 phút.',
       event: 'Sự kiện',
       status: 'Trạng thái',
       enabled: 'Bật',
