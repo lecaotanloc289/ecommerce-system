@@ -11,9 +11,12 @@ const MAX_COUPON_CODES = 20;
 /**
  * Abuse bound, not a business tunable: how many unpaid orders (AWAITING_PAYMENT, payment deadline
  * not passed) one customer may hold at once. Every unpaid order reserves stock and counts coupon
- * uses until it is paid, cancelled or expires, so without a cap one account could tie up a
- * product's whole stock or a coupon's limited uses. Checkout refuses past it with 409
- * `checkout.error.too-many-unpaid-orders {limit}` (checked under the buyer's row lock).
+ * uses until it is paid, cancelled or expires; the cap bounds how many orders (so coupon uses and
+ * repeated reservations) one account holds. It does NOT bound the quantity of one order: a single
+ * unpaid order can still reserve a variant's whole stock (up to `MAX_CART_LINE_QUANTITY` per line)
+ * and be renewed by cancel + checkout — only a per-product / per-customer quantity limit closes
+ * that (not built). Checkout refuses past it with 409 `checkout.error.too-many-unpaid-orders
+ * {limit}` (checked under the buyer's row lock).
  */
 export const MAX_OPEN_UNPAID_ORDERS = 3;
 
