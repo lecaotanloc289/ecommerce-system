@@ -2,5 +2,7 @@
 # Pages sends `Cache-Control: public, max-age=0, must-revalidate`, so every visit revalidates
 # each chunk. Vite names everything under /assets with a content hash, so it is immutable.
 # Never add `/` or `/index.html` here: the SPA shell must stay revalidated to pick up a deploy.
+# A missing /assets file must not get the SPA's index.html under this rule: public/assets/404.html
+# makes Pages answer 404 + no-store there (the rule is matched on the request path, not the file).
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
