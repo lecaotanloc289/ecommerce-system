@@ -254,6 +254,7 @@ const ERROR_KEYS: Readonly<
   amount: 'admin.content.coupons.errors.amount',
   minSpend: 'admin.content.coupons.errors.minSpend',
   limit: 'admin.content.coupons.errors.limit',
+  belowUsed: 'admin.content.coupons.errors.belowUsed',
   date: 'admin.content.coupons.errors.date',
   window: 'admin.content.coupons.errors.window',
 };

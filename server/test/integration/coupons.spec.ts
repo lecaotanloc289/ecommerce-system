@@ -138,14 +138,59 @@ describe('coupon management (Testcontainers, T11.3)', () => {
       const window = await call(a, 'POST', '/platform/coupons', percent('Y', { endsAt: iso(-2) }));
       expect(window.status).toBe(422);
 
-      const { vendor } = await makeVendor(t.db);
-      await makeCoupon(t.db, { scope: 'VENDOR', vendorId: vendor.id, code: 'SHOPCODE' });
-      const clash = await call(a, 'POST', '/platform/coupons', percent('shopcode'));
+      await makeCoupon(t.db, { scope: 'PLATFORM', code: 'TAKEN' });
+      const clash = await call(a, 'POST', '/platform/coupons', percent('taken'));
       expect(clash.status).toBe(409);
       expect(asError(clash.body)).toEqual({
         errorCode: 'common.error.conflict',
         params: { field: 'code' },
       });
+      const other = asCoupon((await call(a, 'POST', '/platform/coupons', percent('OTHER'))).body);
+      const rename = await call(a, 'PUT', `/platform/coupons/${other.id}`, percent('Taken'));
+      expect(rename.status).toBe(409);
+    });
+
+    it('lets a platform code exist next to shop coupons with that code (shops cannot squat it)', async () => {
+      const a = await admin();
+      const { vendor } = await makeVendor(t.db);
+      await makeCoupon(t.db, { scope: 'VENDOR', vendorId: vendor.id, code: 'TET2027' });
+      const created = await call(a, 'POST', '/platform/coupons', percent('tet2027'));
+      expect(created.status).toBe(201);
+      expect(asCoupon(created.body)).toMatchObject({ scope: 'PLATFORM', code: 'TET2027' });
+    });
+
+    it('refuses a cap below the uses already counted once redeemed', async () => {
+      const a = await admin();
+      const coupon = asCoupon((await call(a, 'POST', '/platform/coupons', percent('CAPPED'))).body);
+      const url = `/platform/coupons/${coupon.id}`;
+      await redeem(coupon.id);
+      await redeem(coupon.id);
+      const below = await call(a, 'PUT', url, percent('CAPPED', { maxRedemptions: 1 }));
+      expect(below.status).toBe(422);
+      expect(asError(below.body)).toEqual({
+        errorCode: 'common.error.validation-failed',
+        params: { field: 'maxRedemptions', min: 2 },
+      });
+      // Capping exactly at the uses counted stops the coupon without rewriting history.
+      const exact = await call(a, 'PUT', url, percent('CAPPED', { maxRedemptions: 2 }));
+      expect(exact.status).toBe(200);
+      expect(asCoupon(exact.body)).toMatchObject({ maxRedemptions: 2, redemptionCount: 2 });
+    });
+
+    it('treats a coupon whose only orders were cancelled unpaid as unused again', async () => {
+      const a = await admin();
+      const coupon = asCoupon((await call(a, 'POST', '/platform/coupons', percent('RETRY'))).body);
+      await redeem(coupon.id);
+      // The cancellation contract deletes the order's redemptions.
+      await t.db.couponRedemption.deleteMany({ where: { couponId: coupon.id } });
+      const edited = await call(
+        a,
+        'PUT',
+        `/platform/coupons/${coupon.id}`,
+        percent('RETRY', { discountBps: 2000 }),
+      );
+      expect(edited.status).toBe(200);
+      expect(asCoupon(edited.body)).toMatchObject({ discountBps: 2000, redemptionCount: 0 });
     });
 
     it('freezes the value of a used coupon but lets its end date, limits and switch change', async () => {
@@ -259,10 +304,9 @@ describe('coupon management (Testcontainers, T11.3)', () => {
   });
 
   describe('vendor coupons', () => {
-    it('owner creates in the wallet currency; codes are per shop but never a platform code', async () => {
+    it('owner creates in the wallet currency; codes are unique per shop only', async () => {
       const { vendor, owner } = await makeVendor(t.db);
       const { owner: otherOwner } = await makeVendor(t.db);
-      await makeCoupon(t.db, { scope: 'PLATFORM', code: 'WELCOME' });
       const fixed = {
         code: 'SHOP20K',
         discountType: 'FIXED',
@@ -277,11 +321,11 @@ describe('coupon management (Testcontainers, T11.3)', () => {
         vendorId: vendor.id,
         discount: { amount: 20_000, currency: 'VND' },
       });
-      // Same code in another shop is fine; in the same shop or as a platform code it is not.
+      // Same code in another shop is fine; in the same shop (any case) it is not.
       expect((await call(otherOwner, 'POST', '/vendor/coupons', fixed)).status).toBe(201);
       expect((await call(owner, 'POST', '/vendor/coupons', fixed)).status).toBe(409);
       expect(
-        (await call(owner, 'POST', '/vendor/coupons', { ...fixed, code: 'welcome' })).status,
+        (await call(owner, 'POST', '/vendor/coupons', { ...fixed, code: 'shop20k' })).status,
       ).toBe(409);
 
       const usd = await call(owner, 'POST', '/vendor/coupons', {
@@ -291,6 +335,28 @@ describe('coupon management (Testcontainers, T11.3)', () => {
       });
       expect(usd.status).toBe(422);
       expect(asError(usd.body).params).toMatchObject({ field: 'currency', expected: 'VND' });
+    });
+
+    it('never reveals a platform code: creating or renaming to one behaves like a free code', async () => {
+      const { owner } = await makeVendor(t.db);
+      // Unannounced campaigns: switched off, and scheduled for later.
+      await makeCoupon(t.db, { scope: 'PLATFORM', code: 'SECRET', isActive: false });
+      await makeCoupon(t.db, {
+        scope: 'PLATFORM',
+        code: 'NEXTWEEK',
+        startsAt: new Date(Date.now() + 7 * DAY),
+        endsAt: new Date(Date.now() + 14 * DAY),
+      });
+      await makeCoupon(t.db, { scope: 'PLATFORM', code: 'LIVE' });
+      await makeCoupon(t.db, { scope: 'PLATFORM', code: 'HIDDEN', isActive: false });
+      for (const code of ['secret', 'NEXTWEEK', 'Live']) {
+        const res = await call(owner, 'POST', '/vendor/coupons', percent(code));
+        expect(res.status).toBe(201);
+      }
+      const mine = asCoupon((await call(owner, 'POST', '/vendor/coupons', percent('FREE'))).body);
+      const renamed = await call(owner, 'PUT', `/vendor/coupons/${mine.id}`, percent('hidden'));
+      expect(renamed.status).toBe(200);
+      expect(asCoupon(renamed.body).code).toBe('HIDDEN');
     });
 
     it('staff read only; another shop’s coupon is 404; a suspended shop cannot write', async () => {

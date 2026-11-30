@@ -380,13 +380,15 @@ commission override (under "Platform admin"). Text under `admin.content.*` (`nav
   → core `CouponInput` or per-field error keys): percent via `lib/bps.ts`, amounts via `lib/money-input.ts`, limits empty =
   unlimited, `datetime-local` in the browser time zone. **An untouched start / end sends the exact stored ISO back** (a
   minute-precision round trip would otherwise change `startsAt`, which the server freezes). A redeemed coupon disables its
-  frozen fields (code, type, value, currency, minimum spend, start) with the server's rule as the description.
+  frozen fields (code, type, value, currency, minimum spend, start) with the server's rule as the description, and a
+  maximum-uses cap below the uses counted when the form opened is refused before sending (`belowUsed`, the server's 422
+  mirrored).
 - **Archived categories on a product:** the product form's picker comes from the public tree, which drops archived
   categories, but the product keeps such a link (and its commission) on save. `product-form.tsx` therefore lists every
   linked category the picker does not offer as a ticked "Category no longer offered (…id)" checkbox; unticking removes it.
 - Tests: `test/content-admin.test.tsx` (tree helpers; categories: tree + add subcategory body + move down, slug clash
   inline, move dialog excludes the subtree + cycle error, staff read-only; commission dialog validation + PUT body, staff
-  without action; coupon form model; platform create body + key; used coupon locked fields + safe edit body; vendor staff
+  without action; coupon form model (incl. cap below uses); platform create body + key; used coupon locked fields + safe edit body; vendor staff
   read-only; shop profile PUT body (kept logo, removed banner) and staff redirect; CRM voucher picker: running vouchers only + chosen id), `test/vendor/product-form.test.tsx` (an archived linked category is shown and can be dropped).
 
 ## Adding a portal page (T5.3 / T5.4)

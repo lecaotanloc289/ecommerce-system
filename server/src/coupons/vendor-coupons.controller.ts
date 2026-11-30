@@ -71,8 +71,9 @@ export class VendorCouponsController {
   @ApiOperation({
     summary: 'Create a coupon (owner)',
     description:
-      'Currency = the shop wallet currency (else 422); a code the shop or the platform already ' +
-      'uses → 409 `common.error.conflict {field: code}`.',
+      'Currency = the shop wallet currency (else 422); a code the shop already uses → 409 ' +
+      '`common.error.conflict {field: code}`. Platform codes are never revealed here; an ' +
+      'active platform coupon with the same code takes precedence at checkout.',
   })
   @ApiHeader(IDEMPOTENCY_HEADER)
   @ApiBody({ type: CouponInputDto })
@@ -91,7 +92,7 @@ export class VendorCouponsController {
     summary: 'Replace an own coupon (owner)',
     description:
       'Once redeemed, only endsAt / maxRedemptions / perUserLimit / isActive may change → ' +
-      'otherwise 409 `coupon.error.in-use {field}`.',
+      'otherwise 409 `coupon.error.in-use {field}`; maxRedemptions below the uses counted → 422.',
   })
   @ApiHeader(IDEMPOTENCY_HEADER)
   @ZodResponse({ status: 200, description: 'The coupon', type: CouponAdminDto })

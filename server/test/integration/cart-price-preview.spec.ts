@@ -182,6 +182,36 @@ describe('POST /v1/cart/price-preview (Testcontainers, T11.3)', () => {
     expect((used.body as ErrorBody).errorCode).toBe('coupon.error.usage-limit-reached');
   });
 
+  it('resolves a code shared by a shop and the platform to the platform coupon only while it is on', async () => {
+    const { customer, a, pricing } = await setup();
+    // A shop may hold a code the platform also uses (codes are per namespace, T11.3 review).
+    await makeCoupon(t.db, {
+      scope: 'VENDOR',
+      vendorId: a.vendor.id,
+      code: 'SHARED',
+      discountValue: 500,
+    });
+    const platform = await makeCoupon(t.db, {
+      code: 'SHARED',
+      discountValue: 300,
+      isActive: false,
+    });
+    const body = { ...pricing, couponCodes: ['shared'] };
+
+    const off = await preview(customer, body);
+    expect(off.status).toBe(200);
+    expect((off.body as Preview).coupons.map((c) => [c.code, c.scope])).toEqual([
+      ['SHARED', 'VENDOR'],
+    ]);
+
+    await t.db.coupon.update({ where: { id: platform.id }, data: { isActive: true } });
+    const on = await preview(customer, body);
+    expect(on.status).toBe(200);
+    expect((on.body as Preview).coupons.map((c) => [c.code, c.scope])).toEqual([
+      ['SHARED', 'PLATFORM'],
+    ]);
+  });
+
   it('reports out-of-stock and unsellable lines like checkout, still writing nothing', async () => {
     const { customer, a, va, pricing } = await setup();
     const over = await preview(customer, {

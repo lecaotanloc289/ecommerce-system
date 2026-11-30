@@ -19,6 +19,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Idempotent } from '../common/idempotency/idempotent.decorator';
+import { RateLimit } from '../common/rate-limit';
 import { BEARER_AUTH } from '../openapi/openapi';
 import {
   CartDto,
@@ -116,7 +117,10 @@ export class CartController {
 
   /**
    * No `@Idempotent()`: the preview writes nothing (no stock reservation, no coupon redemption),
-   * so a repeat is harmless — the Golden Rule #3 header is for mutations. Default rate-limit bucket.
+   * so a repeat is harmless — the Golden Rule #3 header is for mutations. Strict rate limit like
+   * the checkout it mirrors: each call is a 15 s transaction over variants, shipping methods and
+   * coupons, and its distinct `coupon.error.*` answers would otherwise let a client probe coupon
+   * codes 5× faster than checkout allows. The review page calls it once per change of choices.
    */
   @ApiOperation({
     summary: 'Exact price of a checkout before placing it (no stock held, no coupon used)',
@@ -129,6 +133,7 @@ export class CartController {
   @ZodResponse({ status: 200, description: 'The priced order', type: PricePreviewDto })
   @Post('price-preview')
   @HttpCode(200)
+  @RateLimit('strict')
   previewPrice(
     @CurrentUser() user: AuthUser,
     @Body() body: PricePreviewRequestDto,

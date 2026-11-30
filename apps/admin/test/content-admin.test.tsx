@@ -327,6 +327,16 @@ describe('coupons', () => {
     });
   });
 
+  it('coupon form model: a cap below the uses already counted is refused before sending', () => {
+    const used = couponToForm(CouponAdminSchema.parse({ ...coupon(), redemptionCount: 5 }), 'VND');
+    expect(couponFormToInput({ ...used, maxRedemptions: '4' })).toEqual({
+      ok: false,
+      errors: { maxRedemptions: 'belowUsed' },
+    });
+    expect(couponFormToInput({ ...used, maxRedemptions: '5' }).ok).toBe(true);
+    expect(couponFormToInput({ ...used, maxRedemptions: '' }).ok).toBe(true);
+  });
+
   it('a platform admin creates a voucher with an Idempotency-Key', async () => {
     const fake = stubApi({
       'GET /v1/platform-settings/public': () => json(SETTINGS),

@@ -62,8 +62,9 @@ export class PlatformCouponsController {
   @ApiOperation({
     summary: 'Create a platform coupon (admin)',
     description:
-      'Code used by any coupon (case-insensitive) → 409 `common.error.conflict {field: code}`; ' +
-      'currency not supported → 422.',
+      'Code used by another platform coupon (case-insensitive) → 409 ' +
+      '`common.error.conflict {field: code}`; shop coupons with the same code are allowed (an ' +
+      'active platform coupon takes precedence at checkout); currency not supported → 422.',
   })
   @ApiHeader(IDEMPOTENCY_HEADER)
   @ApiBody({ type: CouponInputDto })
@@ -82,7 +83,7 @@ export class PlatformCouponsController {
     summary: 'Replace a platform coupon (admin)',
     description:
       'Once redeemed, only endsAt / maxRedemptions / perUserLimit / isActive may change → ' +
-      'otherwise 409 `coupon.error.in-use {field}`.',
+      'otherwise 409 `coupon.error.in-use {field}`; maxRedemptions below the uses counted → 422.',
   })
   @ApiHeader(IDEMPOTENCY_HEADER)
   @ZodResponse({ status: 200, description: 'The coupon', type: CouponAdminDto })

@@ -274,6 +274,54 @@ describe('platform categories + vendor commission (Testcontainers, T11.3)', () =
     expect((await call(a, 'DELETE', `/platform/categories/${empty.id}`)).status).toBe(404);
   });
 
+  it('a product linked while the delete runs keeps its link (no silent cascade)', async () => {
+    const a = await admin();
+    const category = await create(a, 'racy');
+    const { vendor } = await makeVendor(t.db);
+    const product = await makeProduct(t.db, { vendorId: vendor.id });
+
+    // A vendor save that has linked the category but not committed yet.
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let linked: () => void = () => undefined;
+    const isLinked = new Promise<void>((resolve) => {
+      linked = resolve;
+    });
+    const save = t.db.$transaction(
+      async (tx) => {
+        await tx.productCategory.create({
+          data: { productId: product.id, categoryId: category.id },
+        });
+        linked();
+        await gate;
+      },
+      { timeout: 15_000 },
+    );
+    await isLinked;
+
+    const removal = call(a, 'DELETE', `/platform/categories/${category.id}`);
+    // Wait until the delete is blocked on the save's row lock, then let the save commit.
+    for (let i = 0; i < 100; i += 1) {
+      const [row] = await t.db.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      if ((row?.n ?? 0) > 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    release();
+    await save;
+
+    const res = await removal;
+    expect(res.status).toBe(409);
+    expect(asError(res.body)).toMatchObject({
+      errorCode: 'category.error.in-use',
+      params: { products: 1, children: 0 },
+    });
+    expect(await t.db.productCategory.count({ where: { categoryId: category.id } })).toBe(1);
+  });
+
   it('lets staff read but not write; a demoted admin is refused at once; customers 403', async () => {
     const staff = await makeUser(t.db, { roles: ['PLATFORM_STAFF'] });
     const customer = await makeUser(t.db);

@@ -845,7 +845,7 @@ export interface paths {
         put?: never;
         /**
          * Create a platform coupon (admin)
-         * @description Code used by any coupon (case-insensitive) → 409 `common.error.conflict {field: code}`; currency not supported → 422.
+         * @description Code used by another platform coupon (case-insensitive) → 409 `common.error.conflict {field: code}`; shop coupons with the same code are allowed (an active platform coupon takes precedence at checkout); currency not supported → 422.
          */
         post: operations["PlatformCouponsController_create"];
         delete?: never;
@@ -865,7 +865,7 @@ export interface paths {
         get: operations["PlatformCouponsController_detail"];
         /**
          * Replace a platform coupon (admin)
-         * @description Once redeemed, only endsAt / maxRedemptions / perUserLimit / isActive may change → otherwise 409 `coupon.error.in-use {field}`.
+         * @description Once redeemed, only endsAt / maxRedemptions / perUserLimit / isActive may change → otherwise 409 `coupon.error.in-use {field}`; maxRedemptions below the uses counted → 422.
          */
         put: operations["PlatformCouponsController_update"];
         post?: never;
@@ -1616,7 +1616,7 @@ export interface paths {
         put?: never;
         /**
          * Create a coupon (owner)
-         * @description Currency = the shop wallet currency (else 422); a code the shop or the platform already uses → 409 `common.error.conflict {field: code}`.
+         * @description Currency = the shop wallet currency (else 422); a code the shop already uses → 409 `common.error.conflict {field: code}`. Platform codes are never revealed here; an active platform coupon with the same code takes precedence at checkout.
          */
         post: operations["VendorCouponsController_create"];
         delete?: never;
@@ -1636,7 +1636,7 @@ export interface paths {
         get: operations["VendorCouponsController_detail"];
         /**
          * Replace an own coupon (owner)
-         * @description Once redeemed, only endsAt / maxRedemptions / perUserLimit / isActive may change → otherwise 409 `coupon.error.in-use {field}`.
+         * @description Once redeemed, only endsAt / maxRedemptions / perUserLimit / isActive may change → otherwise 409 `coupon.error.in-use {field}`; maxRedemptions below the uses counted → 422.
          */
         put: operations["VendorCouponsController_update"];
         post?: never;

@@ -239,9 +239,17 @@ export class PlatformCategoriesService {
     return toPlatformCategory(row);
   }
 
-  /** Deletes an empty category (no products, no subcategories); otherwise 409 — archive it. */
+  /**
+   * Deletes an empty category (no products, no subcategories); otherwise 409 — archive it.
+   * The row is locked `FOR UPDATE` before counting links: a vendor product save links categories
+   * under `FOR SHARE` on their rows (and every link insert takes the FK's key-share lock), so it
+   * either commits first — and the count below sees its link — or waits and then finds the
+   * category gone. Without the lock a link committed between the count and the delete would be
+   * dropped silently by the `ON DELETE CASCADE`.
+   */
   async remove(actorId: string, id: string): Promise<void> {
     await this.write(actorId, async (tx) => {
+      await tx.$queryRaw`SELECT id FROM categories WHERE id = ${id} FOR UPDATE`;
       await findOrThrow(tx, id);
       const [products, children] = await Promise.all([
         tx.productCategory.count({ where: { categoryId: id } }),

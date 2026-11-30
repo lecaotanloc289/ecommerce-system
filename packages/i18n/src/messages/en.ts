@@ -2050,6 +2050,7 @@ export const en = {
           amount: 'Enter an amount above 0 in the chosen currency.',
           minSpend: 'Enter a valid amount in the chosen currency, or leave it empty.',
           limit: 'Enter a whole number of at least 1, or leave it empty.',
+          belowUsed: 'The limit cannot be lower than the uses already counted.',
           date: 'Pick a date and time.',
           window: 'The end must be after the start.',
         },

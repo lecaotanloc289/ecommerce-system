@@ -2041,6 +2041,7 @@ export const vi: Messages = {
           amount: 'Nhập số tiền lớn hơn 0 theo loại tiền đã chọn.',
           minSpend: 'Nhập số tiền hợp lệ theo loại tiền đã chọn, hoặc để trống.',
           limit: 'Nhập số nguyên từ 1 trở lên, hoặc để trống.',
+          belowUsed: 'Giới hạn không được thấp hơn số lượt đã dùng.',
           date: 'Chọn ngày và giờ.',
           window: 'Thời điểm kết thúc phải sau thời điểm bắt đầu.',
         },

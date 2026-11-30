@@ -27,8 +27,17 @@ export interface CouponFormState {
   startsAt: string;
   endsAt: string;
   isActive: boolean;
-  /** The stored instants and their local rendering: an untouched field sends the exact stored ISO back. */
-  original: { startsAt: string; endsAt: string; startsLocal: string; endsLocal: string } | null;
+  /**
+   * The stored instants and their local rendering: an untouched field sends the exact stored ISO
+   * back. `redemptionCount` = uses counted when the form opened (the server refuses a cap below it).
+   */
+  original: {
+    startsAt: string;
+    endsAt: string;
+    startsLocal: string;
+    endsLocal: string;
+    redemptionCount: number;
+  } | null;
 }
 
 export type CouponFormField =
@@ -48,6 +57,7 @@ export type CouponFormErrorKey =
   | 'amount'
   | 'minSpend'
   | 'limit'
+  | 'belowUsed'
   | 'date'
   | 'window';
 
@@ -113,7 +123,13 @@ export function couponToForm(coupon: CouponAdmin, fallbackCurrency: Currency): C
     startsAt: startsLocal,
     endsAt: endsLocal,
     isActive: coupon.isActive,
-    original: { startsAt: coupon.startsAt, endsAt: coupon.endsAt, startsLocal, endsLocal },
+    original: {
+      startsAt: coupon.startsAt,
+      endsAt: coupon.endsAt,
+      startsLocal,
+      endsLocal,
+      redemptionCount: coupon.redemptionCount,
+    },
   };
 }
 
@@ -149,6 +165,13 @@ export function couponFormToInput(
   if (perUserLimit === undefined) errors.perUserLimit = 'limit';
 
   const original = form.original;
+  if (
+    typeof maxRedemptions === 'number' &&
+    original !== null &&
+    maxRedemptions < original.redemptionCount
+  ) {
+    errors.maxRedemptions = 'belowUsed';
+  }
   const startsAt =
     original && form.startsAt === original.startsLocal
       ? original.startsAt

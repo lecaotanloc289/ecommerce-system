@@ -34,9 +34,14 @@ type CouponRow = Prisma.CouponGetPayload<object>;
 export type CouponOwner = { scope: 'PLATFORM' } | { scope: 'VENDOR'; vendorId: string };
 
 /**
- * Fields that decide what a redemption was worth. Once a coupon has been redeemed they are frozen
- * (409 `coupon.error.in-use {field}`): changing them would rewrite what past orders got.
- * Still editable: `endsAt`, `maxRedemptions`, `perUserLimit`, `isActive`.
+ * Fields that decide what a redemption was worth. While a coupon has redemptions they are frozen
+ * (409 `coupon.error.in-use {field}`): changing them would rewrite what placed orders got.
+ * Still editable: `endsAt`, `maxRedemptions` (not below the uses counted), `perUserLimit`,
+ * `isActive`. "Redemptions" are the live rows: an order cancelled or expired before payment
+ * deletes its rows (cancellation contract), so a coupon used only by such orders is editable
+ * again — no paid order got its value, and the order keeps its own discount snapshot. Paid orders
+ * never lose their rows (refunds keep them), and checkout locks the coupon row like this update,
+ * so an order cannot be placed against a value that is being changed.
  */
 const FROZEN_WHEN_USED = [
   'code',
@@ -103,10 +108,12 @@ function toData(body: CouponInput): CouponData {
  * checkout; the owner always comes from the endpoint + `req.user`, never the body.
  *
  * - Codes are stored uppercase (`CouponCodeSchema`) and compared case-insensitively, like checkout.
- *   A platform code must not exist on any coupon; a vendor code must not exist on the vendor's own
- *   coupons nor on a platform coupon (checkout resolves platform codes first, so a vendor copy
- *   would never apply) → 409 `common.error.conflict {field: 'code'}`. An advisory lock per code
- *   serialises concurrent creates / renames of the same code.
+ *   Two namespaces: a platform code must not exist on another platform coupon, a vendor code not
+ *   on the vendor's own coupons → 409 `common.error.conflict {field: 'code'}`. A vendor is never
+ *   told whether a platform coupon uses the code (that 409 would let any shop owner enumerate
+ *   unannounced platform codes, and squat them); checkout gives an **active** platform coupon
+ *   precedence over vendor coupons with the same code. An advisory lock per code serialises
+ *   concurrent creates / renames of the same code.
  * - Currency: must be supported; a vendor coupon's must be the vendor's wallet currency.
  * - Writes: platform → `PLATFORM_ADMIN` re-read; vendor → ACTIVE vendor + `VENDOR_OWNER` re-read.
  */
@@ -194,7 +201,8 @@ export class CouponsService {
 
   /**
    * Full replace. Once redeemed, only `endsAt` / limits / `isActive` may differ from the stored
-   * values (409 `coupon.error.in-use {field}` for the first frozen field that changed).
+   * values (409 `coupon.error.in-use {field}` for the first frozen field that changed), and
+   * `maxRedemptions` may not drop below the uses counted (422 `{field: 'maxRedemptions', min}`).
    */
   async update(
     owner: CouponOwner,
@@ -214,6 +222,13 @@ export class CouponsService {
             : !sameValue(current[field], data[field]),
         );
         if (changed) throw new DomainError('coupon.error.in-use', { id, field: changed });
+        // A cap below the uses already counted would describe a coupon that was over-redeemed.
+        if (data.maxRedemptions !== null && data.maxRedemptions < used) {
+          throw new DomainError('common.error.validation-failed', {
+            field: 'maxRedemptions',
+            min: used,
+          });
+        }
         // Same effective currency: keep the stored column (a legacy NULL, or the currency of a
         // bare PERCENT coupon, is not rewritten by an edit of the end date / limits).
         data.currency = current.currency;
@@ -351,8 +366,9 @@ async function assertCodeFree(
   code: string,
   exceptId: string | null,
 ): Promise<void> {
+  // Own namespace only: matching platform coupons for a vendor would leak their codes.
   const scopeFilter: Prisma.CouponWhereInput =
-    owner.scope === 'PLATFORM' ? {} : { OR: [{ vendorId: owner.vendorId }, { vendorId: null }] };
+    owner.scope === 'PLATFORM' ? { vendorId: null } : { vendorId: owner.vendorId };
   const clash = await tx.coupon.findFirst({
     where: {
       code: { equals: code, mode: 'insensitive' },
