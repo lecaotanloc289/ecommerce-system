@@ -115,6 +115,13 @@ export const errorsEn: ErrorMessages = {
   'live.error.webhook-signature-invalid': 'We couldn’t verify this request from the video service.',
   'live.error.stream-provider-unavailable':
     'The video service is temporarily unavailable. Please try again later.',
+  'auth.error.mfa-required': 'Enter your two-step verification code to continue.',
+  'auth.error.mfa-code-invalid': 'That code is incorrect or has already been used.',
+  'auth.error.mfa-locked': 'Too many wrong codes. Please wait 15 minutes and try again.',
+  'auth.error.mfa-not-enrolled': 'Two-step verification is not set up for this account.',
+  'auth.error.mfa-already-enabled': 'Two-step verification is already turned on.',
+  'auth.error.mfa-unavailable': 'Two-step verification is temporarily unavailable.',
+  'auth.error.session-not-found': 'This session no longer exists.',
 };
 
 export const errorsVi: ErrorMessages = {
@@ -227,4 +234,11 @@ export const errorsVi: ErrorMessages = {
   'live.error.webhook-signature-invalid': 'Không thể xác thực yêu cầu từ dịch vụ video.',
   'live.error.stream-provider-unavailable':
     'Dịch vụ video tạm thời gián đoạn. Vui lòng thử lại sau.',
+  'auth.error.mfa-required': 'Nhập mã xác minh hai bước để tiếp tục.',
+  'auth.error.mfa-code-invalid': 'Mã không đúng hoặc đã được dùng.',
+  'auth.error.mfa-locked': 'Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.',
+  'auth.error.mfa-not-enrolled': 'Tài khoản chưa bật xác minh hai bước.',
+  'auth.error.mfa-already-enabled': 'Xác minh hai bước đã được bật.',
+  'auth.error.mfa-unavailable': 'Xác minh hai bước tạm thời không khả dụng.',
+  'auth.error.session-not-found': 'Phiên đăng nhập này không còn tồn tại.',
 };
