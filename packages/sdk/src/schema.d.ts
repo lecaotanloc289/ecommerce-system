@@ -711,6 +711,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/platform/analytics/queues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exact counts of the staff work queues (applications, refunds pending / failed) */
+        get: operations["PlatformAnalyticsController_queues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/analytics/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * GMV, orders, AOV, refunds, commission + ledger revenue, shops, new customers
+         * @description `from` / `to` = Vietnam calendar days (YYYY-MM-DD, inclusive; default the last 30 days, at most 366); `currency` defaults to the platform default. One currency per response — VND and USD are never added together.
+         */
+        get: operations["PlatformAnalyticsController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/analytics/timeseries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daily GMV, orders, refunds and ledger revenue
+         * @description `from` / `to` = Vietnam calendar days (YYYY-MM-DD, inclusive; default the last 30 days, at most 366); `currency` defaults to the platform default. One currency per response — VND and USD are never added together.
+         */
+        get: operations["PlatformAnalyticsController_timeseries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/analytics/top-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Categories ranked by item sales
+         * @description `from` / `to` = Vietnam calendar days (YYYY-MM-DD, inclusive; default the last 30 days, at most 366); `currency` defaults to the platform default. One currency per response — VND and USD are never added together.
+         */
+        get: operations["PlatformAnalyticsController_topCategories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/analytics/top-vendors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shops ranked by GMV
+         * @description `from` / `to` = Vietnam calendar days (YYYY-MM-DD, inclusive; default the last 30 days, at most 366); `currency` defaults to the platform default. One currency per response — VND and USD are never added together.
+         */
+        get: operations["PlatformAnalyticsController_topVendors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/platform/crm/campaigns": {
         parameters: {
             query?: never;
@@ -1380,6 +1477,66 @@ export interface paths {
         put?: never;
         /** Accept an invitation (verified email must match); then refresh the token */
         post: operations["VendorInvitationAcceptController_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendor/analytics/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sales, orders, AOV, units, customers, refunds; earnings (owner only, null for staff)
+         * @description `from` / `to` = Vietnam calendar days (YYYY-MM-DD, inclusive; default the last 30 days, at most 366); `currency` defaults to the shop currency (its wallet currency).
+         */
+        get: operations["VendorAnalyticsController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendor/analytics/timeseries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daily sales, orders and refunds
+         * @description `from` / `to` = Vietnam calendar days (YYYY-MM-DD, inclusive; default the last 30 days, at most 366); `currency` defaults to the shop currency (its wallet currency).
+         */
+        get: operations["VendorAnalyticsController_timeseries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendor/analytics/top-products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Own products ranked by item sales
+         * @description `from` / `to` = Vietnam calendar days (YYYY-MM-DD, inclusive; default the last 30 days, at most 366); `currency` defaults to the shop currency (its wallet currency).
+         */
+        get: operations["VendorAnalyticsController_topProducts"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2070,6 +2227,23 @@ export interface paths {
          * @description Unpaid (AWAITING_PAYMENT) and cancelled-unpaid sub-orders are never listed.
          */
         get: operations["VendorSubOrdersController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendor/sub-orders/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exact number of own paid sub-orders per status */
+        get: operations["VendorAnalyticsController_subOrderCounts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3058,6 +3232,86 @@ export interface components {
             /** @enum {string} */
             status: "PENDING" | "CONFIRMED" | "FAILED" | "REFUNDED";
         };
+        PlatformAnalyticsSummaryDto_Output: {
+            activeVendors: number;
+            averageOrderValue: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            commission: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            /** @enum {string} */
+            currency: "VND" | "USD";
+            /** Format: date */
+            from: string;
+            gmv: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            netGmv: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            newCustomers: number;
+            orders: number;
+            platformDiscount: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            platformRevenue: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            refundedSubOrders: number;
+            refunds: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            sellingVendors: number;
+            /** @constant */
+            timeZone: "Asia/Ho_Chi_Minh";
+            /** Format: date */
+            to: string;
+        };
+        PlatformAnalyticsTimeseriesDto_Output: {
+            /** @enum {string} */
+            currency: "VND" | "USD";
+            /** Format: date */
+            from: string;
+            points: {
+                /** Format: date */
+                date: string;
+                gmv: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                orders: number;
+                platformRevenue: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                refunds: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+            }[];
+            /** @constant */
+            timeZone: "Asia/Ho_Chi_Minh";
+            /** Format: date */
+            to: string;
+        };
         PlatformOrderDetailDto_Output: {
             /** Format: date-time */
             createdAt: string;
@@ -3280,6 +3534,11 @@ export interface components {
             }[];
             nextCursor: string | null;
         };
+        PlatformQueueCountsDto_Output: {
+            failedRefunds: number;
+            pendingApplications: number;
+            pendingRefunds: number;
+        };
         PlatformRoleGrantDto: {
             /** @enum {string} */
             role: "PLATFORM_STAFF" | "PLATFORM_ADMIN";
@@ -3322,6 +3581,49 @@ export interface components {
             paymentTimeoutMinutes?: number;
             refundWindowDays?: number;
             supportedCurrencies?: ("VND" | "USD")[];
+        };
+        PlatformTopCategoriesDto_Output: {
+            /** @enum {string} */
+            currency: "VND" | "USD";
+            /** Format: date */
+            from: string;
+            items: {
+                categoryId: string;
+                itemSales: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                name: string | null;
+                orders: number;
+                slug: string | null;
+                units: number;
+            }[];
+            /** @constant */
+            timeZone: "Asia/Ho_Chi_Minh";
+            /** Format: date */
+            to: string;
+        };
+        PlatformTopVendorsDto_Output: {
+            /** @enum {string} */
+            currency: "VND" | "USD";
+            /** Format: date */
+            from: string;
+            items: {
+                displayName: string;
+                gmv: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                orders: number;
+                slug: string;
+                vendorId: string;
+            }[];
+            /** @constant */
+            timeZone: "Asia/Ho_Chi_Minh";
+            /** Format: date */
+            to: string;
         };
         PlatformUserDto_Output: {
             /** Format: date-time */
@@ -3820,6 +4122,82 @@ export interface components {
         VariantStockUpdateDto: {
             stockOnHand: number;
         };
+        VendorAnalyticsSummaryDto_Output: {
+            averageOrderValue: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            /** @enum {string} */
+            currency: "VND" | "USD";
+            customers: number;
+            earnings: {
+                commission: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                net: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                paidOut: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+            } | null;
+            /** Format: date */
+            from: string;
+            netSales: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            orders: number;
+            refundedOrders: number;
+            refunds: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            sales: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            /** @constant */
+            timeZone: "Asia/Ho_Chi_Minh";
+            /** Format: date */
+            to: string;
+            unitsSold: number;
+        };
+        VendorAnalyticsTimeseriesDto_Output: {
+            /** @enum {string} */
+            currency: "VND" | "USD";
+            /** Format: date */
+            from: string;
+            points: {
+                /** Format: date */
+                date: string;
+                orders: number;
+                refunds: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                sales: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+            }[];
+            /** @constant */
+            timeZone: "Asia/Ho_Chi_Minh";
+            /** Format: date */
+            to: string;
+        };
         VendorApplicationCreateDto: {
             accountHolder: string;
             bankAccountNumber: string;
@@ -4141,6 +4519,14 @@ export interface components {
         VendorRejectDto: {
             reason: string;
         };
+        VendorSubOrderCountsDto_Output: {
+            COMPLETED: number;
+            DELIVERED: number;
+            PAID: number;
+            PROCESSING: number;
+            REFUNDED: number;
+            SHIPPED: number;
+        };
         VendorSubOrderDto_Output: {
             cancelledAt: string | null;
             carrier: string | null;
@@ -4309,6 +4695,28 @@ export interface components {
                 vendorName: string;
             }[];
             nextCursor: string | null;
+        };
+        VendorTopProductsDto_Output: {
+            /** @enum {string} */
+            currency: "VND" | "USD";
+            /** Format: date */
+            from: string;
+            items: {
+                name: string | null;
+                orders: number;
+                productId: string;
+                sales: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                slug: string | null;
+                units: number;
+            }[];
+            /** @constant */
+            timeZone: "Asia/Ho_Chi_Minh";
+            /** Format: date */
+            to: string;
         };
         VendorWalletDto_Output: {
             balance: {
@@ -5432,6 +5840,126 @@ export interface operations {
             };
         };
     };
+    PlatformAnalyticsController_queues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformQueueCountsDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformAnalyticsController_summary: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                currency?: "VND" | "USD";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAnalyticsSummaryDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformAnalyticsController_timeseries: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                currency?: "VND" | "USD";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One point per day */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAnalyticsTimeseriesDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformAnalyticsController_topCategories: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                currency?: "VND" | "USD";
+                limit?: number;
+                locale?: "vi" | "en";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ranking */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformTopCategoriesDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformAnalyticsController_topVendors: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                currency?: "VND" | "USD";
+                limit?: number;
+                locale?: "vi" | "en";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ranking */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformTopVendorsDto_Output"];
+                };
+            };
+        };
+    };
     PlatformCrmCampaignsController_list: {
         parameters: {
             query?: {
@@ -6415,6 +6943,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvitationAcceptResultDto_Output"];
+                };
+            };
+        };
+    };
+    VendorAnalyticsController_summary: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                currency?: "VND" | "USD";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorAnalyticsSummaryDto_Output"];
+                };
+            };
+        };
+    };
+    VendorAnalyticsController_timeseries: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                currency?: "VND" | "USD";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One point per day */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorAnalyticsTimeseriesDto_Output"];
+                };
+            };
+        };
+    };
+    VendorAnalyticsController_topProducts: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                currency?: "VND" | "USD";
+                limit?: number;
+                locale?: "vi" | "en";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ranking */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorTopProductsDto_Output"];
                 };
             };
         };
@@ -7528,6 +8130,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VendorSubOrderPageDto_Output"];
+                };
+            };
+        };
+    };
+    VendorAnalyticsController_subOrderCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One count per status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSubOrderCountsDto_Output"];
                 };
             };
         };

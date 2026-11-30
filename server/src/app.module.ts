@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { LoggerModule } from 'nestjs-pino';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
+import { AnalyticsModule } from './analytics/analytics.module';
 import { AuthModule } from './auth/auth.module';
 import { CartModule } from './cart/cart.module';
 import { CatalogModule } from './catalog/catalog.module';
@@ -78,6 +79,7 @@ const isDev = process.env.NODE_ENV !== 'production';
     ZaloModule,
     SeasonalEventsModule,
     LiveModule.register({ devRoutes: devLiveRoutesEnabled(process.env) }),
+    AnalyticsModule,
   ],
   providers: [
     { provide: APP_PIPE, useClass: ZodValidationPipe },
