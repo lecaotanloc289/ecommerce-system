@@ -764,6 +764,10 @@ export const en = {
       intro: '{vendor} marked your items as delivered.',
       confirm:
         'Received everything in good condition? Confirm receipt on the order page. If something is wrong, contact us before the order is completed automatically.',
+      autoIntro:
+        'Your items from {vendor} shipped a while ago, so they are now marked as delivered automatically.',
+      autoConfirm:
+        'Not received them yet, or something is wrong? Contact us before the order is completed automatically. If everything arrived in good condition, confirm receipt on the order page.',
     },
     vendorApplicationApproved: {
       subject: 'Your seller application was approved',
@@ -2003,15 +2007,20 @@ export const en = {
       deliveredTitle: 'Order delivered',
       deliveredBody:
         'Your items from {vendor} (order {orderCode}) were delivered. Confirm receipt on the order page.',
+      autoDeliveredBody:
+        'Your items from {vendor} (order {orderCode}) shipped a while ago and are now marked delivered automatically. Not received them yet? Contact us before the order is completed; otherwise confirm receipt on the order page.',
       completedTitle: 'Order completed',
       completedBody:
         'Your items from {vendor} (order {orderCode}) are completed. Thanks for shopping!',
       refundedTitle: 'Order cancelled',
       refundedBody:
         'Your items from {vendor} (order {orderCode}) were cancelled; {amount} is refunded.',
+      refundedBodyFree:
+        'Your items from {vendor} (order {orderCode}) were cancelled. Nothing was charged for them.',
       reason: 'Reason: {reason}',
       vendorNewOrderTitle: 'New order {orderCode}',
       vendorNewOrderBody: 'A paid order of {amount} is waiting. Accept it before {deadline}.',
+      vendorNewOrderBodyNoDeadline: 'A paid order of {amount} was placed.',
       vendorDeadlineSoonTitle: 'Accept order {orderCode} soon',
       vendorDeadlineSoonBody:
         'Order {orderCode} is refunded to the customer automatically if it is not accepted before {deadline}.',

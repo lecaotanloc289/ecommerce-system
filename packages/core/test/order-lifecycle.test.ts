@@ -15,6 +15,7 @@ import {
   OUTBOX_EVENT_SCHEMAS,
   RefundSucceededEventSchema,
   SubOrderAcceptedEventSchema,
+  SubOrderDeliveredEventSchema,
   SubOrderRefundedEventSchema,
 } from '../src/schemas/outbox';
 import { ulid } from './fixtures';
@@ -37,6 +38,21 @@ describe('sub-order SLA deadlines (G5)', () => {
       kind: 'AUTO_DELIVER',
       dueAt: new Date('2026-12-14T00:00:00.000Z'),
     });
+  });
+
+  it('starts the auto-deliver window at acceptedAt when it is later (rows SHIPPED before the SLA migration)', () => {
+    // The migration backfills acceptedAt = deploy time on SHIPPED rows: a parcel shipped 30 days
+    // before deploy gets a full window from deploy, not an instant auto-delivery.
+    const shippedAt = new Date('2026-10-31T00:00:00.000Z');
+    expect(
+      subOrderSlaDeadline({ ...facts, status: 'SHIPPED', shippedAt, acceptedAt: t0 }, settings),
+    ).toEqual({ kind: 'AUTO_DELIVER', dueAt: new Date('2026-12-14T00:00:00.000Z') });
+    // Normal flow (accepted before shipping) and a missing acceptedAt keep shippedAt.
+    for (const acceptedAt of [new Date('2026-10-30T00:00:00.000Z'), null]) {
+      expect(
+        subOrderSlaDeadline({ ...facts, status: 'SHIPPED', shippedAt, acceptedAt }, settings),
+      ).toEqual({ kind: 'AUTO_DELIVER', dueAt: new Date('2026-11-14T00:00:00.000Z') });
+    }
   });
 
   it('has no deadline for other statuses or a missing fact timestamp', () => {
@@ -143,5 +159,14 @@ describe('order lifecycle outbox payloads', () => {
     expect(OUTBOX_EVENT_SCHEMAS['sub-order.accepted']).toBe(SubOrderAcceptedEventSchema);
     expect(OUTBOX_EVENT_SCHEMAS['sub-order.refunded']).toBe(SubOrderRefundedEventSchema);
     expect(OUTBOX_EVENT_SCHEMAS['refund.succeeded']).toBe(RefundSucceededEventSchema);
+  });
+
+  it('sub-order.delivered names who delivered it; rows without source parse as VENDOR', () => {
+    const ids = { orderId: ulid(1), subOrderId: ulid(2), customerId: ulid(3) };
+    expect(SubOrderDeliveredEventSchema.parse(ids).source).toBe('VENDOR');
+    expect(SubOrderDeliveredEventSchema.parse({ ...ids, source: 'SYSTEM' }).source).toBe('SYSTEM');
+    expect(SubOrderDeliveredEventSchema.safeParse({ ...ids, source: 'CARRIER' }).success).toBe(
+      false,
+    );
   });
 });

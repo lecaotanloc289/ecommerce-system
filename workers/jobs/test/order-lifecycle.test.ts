@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { ulid } from 'ulid';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -18,6 +19,10 @@ import {
   setSubOrderTime,
 } from './support/market';
 
+const SHIPPED_BACKFILL_MIGRATION = new URL(
+  '../../../packages/db/prisma/migrations/20261130120000_backfill_shipped_sub_orders_sla_clock/migration.sql',
+  import.meta.url,
+);
 const HOUR = 3_600;
 const DAY = 86_400;
 const ctx = { log: silentLog, batchSize: 2 };
@@ -177,9 +182,31 @@ describe('enforce-sub-order-sla (G5)', () => {
     expect(delivered.deliveredAt).not.toBeNull();
     expect((await subOrderRow(early.subOrder.id)).status).toBe('SHIPPED');
     expect((await outboxOf('sub-order.delivered')).map((e) => e.payload)).toEqual([
-      { orderId: order.id, subOrderId: late.subOrder.id, customerId: customer.id },
+      {
+        orderId: order.id,
+        subOrderId: late.subOrder.id,
+        customerId: customer.id,
+        source: 'SYSTEM',
+      },
     ]);
     expect(await prisma.refund.count()).toBe(0);
+  });
+
+  it('gives a sub-order already SHIPPED at the SLA migration a full window from deploy', async () => {
+    const { subOrders } = await paidOrder(['SHIPPED']);
+    const [so] = subOrders;
+    if (!so) throw new Error('no sub-order');
+    // Shipped 30 days before the column existed: accepted_at NULL. The backfill migration runs.
+    await setSubOrderTime(so.subOrder.id, 'shipped_at', -30 * DAY);
+    await prisma.$executeRawUnsafe(readFileSync(SHIPPED_BACKFILL_MIGRATION, 'utf8'));
+    expect((await subOrderRow(so.subOrder.id)).acceptedAt).not.toBeNull();
+    expect(await enforceSubOrderSla(ctx)).toMatchObject({ candidates: 0 });
+    expect((await subOrderRow(so.subOrder.id)).status).toBe('SHIPPED');
+
+    // autoDeliverDays after deploy (the backfilled accepted_at) it is delivered as usual.
+    await setSubOrderTime(so.subOrder.id, 'accepted_at', -14 * DAY);
+    expect(await enforceSubOrderSla(ctx)).toMatchObject({ done: 1 });
+    expect((await subOrderRow(so.subOrder.id)).status).toBe('DELIVERED');
   });
 
   it('is idempotent: a second run and two parallel runs act once', async () => {
@@ -272,6 +299,84 @@ describe('order lifecycle notifications + emails (G6)', () => {
     ]);
     expect(mailer.sent[1]?.text).toContain(`http://admin.test/vendor/orders/${so.subOrder.id}`);
     expect(mailer.sent[1]?.text).toContain('Hãy nhận đơn trước');
+  });
+
+  it('order.paid still tells the shop about a sub-order that left PAID before the event ran (no deadline)', async () => {
+    const { order, subOrders, customer } = await paidOrder(['PAID', 'PAID']);
+    const [accepted, refunded] = subOrders;
+    if (!accepted || !refunded) throw new Error('no sub-orders');
+    await setSubOrderTime(accepted.subOrder.id, 'paid_at', -HOUR);
+    await setSubOrderTime(refunded.subOrder.id, 'paid_at', -49 * HOUR);
+    await prisma.subOrder.update({
+      where: { id: accepted.subOrder.id },
+      data: { status: 'PROCESSING', acceptedAt: new Date() },
+    });
+    await prisma.subOrder.update({
+      where: { id: refunded.subOrder.id },
+      data: { status: 'REFUNDED', refundReason: 'SLA_ACCEPT_EXPIRED' },
+    });
+    await insertEvent('order.paid', { orderId: order.id, customerId: customer.id });
+
+    await dispatcher.pollOnce();
+
+    for (const so of [accepted, refunded]) {
+      const [shop] = await prisma.notification.findMany({ where: { userId: so.vendor.ownerId } });
+      expect(shop).toMatchObject({ data: { event: 'NEW_ORDER', subOrderId: so.subOrder.id } });
+      expect(plain(shop?.body ?? '')).toBe('Có đơn đã thanh toán trị giá 125.000 ₫.');
+    }
+    const shopMails = mailer.sent.filter((m) => m.subject.startsWith('Đơn hàng mới'));
+    expect(shopMails).toHaveLength(2);
+    for (const mail of shopMails) expect(mail.text).not.toContain('Hãy nhận đơn trước');
+  });
+
+  it('sub-order.refunded of a free sub-order says nothing was charged (no ₫0 refund)', async () => {
+    const { order, subOrders, customer } = await paidOrder(['PAID']);
+    const [so] = subOrders;
+    if (!so) throw new Error('no sub-order');
+    await prisma.subOrder.update({
+      where: { id: so.subOrder.id },
+      data: {
+        status: 'REFUNDED',
+        refundReason: 'CUSTOMER_CHANGED_MIND',
+        subtotalAmount: 0n,
+        shippingAmount: 0n,
+        discountAmount: 0n,
+        platformDiscountAmount: 0n,
+      },
+    });
+    await insertEvent('sub-order.refunded', {
+      orderId: order.id,
+      subOrderId: so.subOrder.id,
+      customerId: customer.id,
+      vendorId: so.vendor.id,
+    });
+
+    await dispatcher.pollOnce();
+
+    const [buyer] = await prisma.notification.findMany({ where: { userId: customer.id } });
+    expect(buyer?.body).toContain('Bạn không bị tính tiền cho các sản phẩm này.');
+    expect(buyer?.body).not.toContain('được hoàn lại');
+    expect(mailer.sent[0]?.text).toContain('không có khoản nào cần hoàn');
+  });
+
+  it('an SLA auto-delivery tells the buyer it was automatic (notification + email), not the shop', async () => {
+    const { order, subOrders, customer } = await paidOrder(['SHIPPED']);
+    const [so] = subOrders;
+    if (!so) throw new Error('no sub-order');
+    await setSubOrderTime(so.subOrder.id, 'shipped_at', -15 * DAY);
+    expect(await enforceSubOrderSla(ctx)).toMatchObject({ done: 1 });
+
+    await dispatcher.pollOnce();
+
+    const [buyer] = await prisma.notification.findMany({ where: { userId: customer.id } });
+    expect(buyer).toMatchObject({ data: { status: 'DELIVERED', subOrderId: so.subOrder.id } });
+    expect(buyer?.body).toContain('tự động đánh dấu là đã giao');
+    expect(buyer?.body).toContain('Bạn chưa nhận được hàng?');
+    const mail = mailer.sent.find(
+      (m) => m.subject === `Một phần đơn hàng ${order.id} đã được giao`,
+    );
+    expect(mail?.text).toContain('tự động đánh dấu là đã giao');
+    expect(mail?.text).not.toContain('đã xác nhận giao hàng');
   });
 
   it('sub-order.refunded → buyer + shop notifications with the reason, buyer email', async () => {

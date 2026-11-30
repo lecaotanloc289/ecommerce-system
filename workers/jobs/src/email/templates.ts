@@ -1,4 +1,9 @@
-import type { Money, OrderCancelReason, SubOrderRefundReason } from '@repo/core';
+import type {
+  Money,
+  OrderCancelReason,
+  SubOrderDeliverySource,
+  SubOrderRefundReason,
+} from '@repo/core';
 import {
   createTranslator,
   REFUND_REASON_KEYS,
@@ -166,17 +171,29 @@ export function renderSubOrderShipped(
   });
 }
 
+/**
+ * Buyer: a sub-order was marked DELIVERED — by the shop (`VENDOR`) or by the SLA job after
+ * `autoDeliverDays` with no carrier confirmation (`SYSTEM`: "not received yet? contact us", G5).
+ */
 export function renderSubOrderDelivered(
-  input: Recipient & { orderId: string; vendorName: string; url: string },
+  input: Recipient & {
+    orderId: string;
+    vendorName: string;
+    source: SubOrderDeliverySource;
+    url: string;
+  },
 ): EmailContent {
   const t = createTranslator(input.locale);
+  const isAuto = input.source === 'SYSTEM';
   return layout({
     t,
     name: input.name,
     subject: t('email.subOrderDelivered.subject', { orderId: input.orderId }),
     paragraphs: [
-      t('email.subOrderDelivered.intro', { vendor: input.vendorName }),
-      t('email.subOrderDelivered.confirm'),
+      t(isAuto ? 'email.subOrderDelivered.autoIntro' : 'email.subOrderDelivered.intro', {
+        vendor: input.vendorName,
+      }),
+      t(isAuto ? 'email.subOrderDelivered.autoConfirm' : 'email.subOrderDelivered.confirm'),
     ],
     action: { label: t('email.viewOrder'), url: input.url },
   });

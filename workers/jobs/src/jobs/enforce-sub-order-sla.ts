@@ -53,8 +53,10 @@ async function loadSlaSettings(): Promise<SubOrderSlaSettings> {
  * - PAID within `acceptReminderLeadHours` of that deadline, not reminded yet → one "accept soon"
  *   notification to every member of the shop; `acceptReminderSentAt` makes it once-only.
  * - PROCESSING past `acceptedAt + vendorShipHours` → SYSTEM refund (`SLA_SHIP_EXPIRED`).
- * - SHIPPED past `shippedAt + autoDeliverDays` → DELIVERED (SYSTEM; mirror of the API's
- *   `transitionSubOrder`), then `auto-complete-sub-orders` completes it after the refund window.
+ * - SHIPPED past `GREATEST(shippedAt, acceptedAt) + autoDeliverDays` → DELIVERED (SYSTEM; mirror of
+ *   the API's `transitionSubOrder`), then `auto-complete-sub-orders` completes it after the refund
+ *   window. `acceptedAt` is later than `shippedAt` only for rows already SHIPPED at the SLA migration
+ *   (backfilled to the deploy time), so that backlog gets a full window instead of a mass delivery.
  *
  * Suspended shops are not exempt: their buyers are refunded (the shop cannot act) and their
  * parcels auto-delivered (still refundable by an admin while DELIVERED).
@@ -77,7 +79,8 @@ export async function enforceSubOrderSla(ctx: JobContext) {
                   <= (now() AT TIME ZONE 'UTC'))))
           OR (so.status = 'PROCESSING' AND so.accepted_at
               + make_interval(hours => ${sla.vendorShipHours}::int) <= (now() AT TIME ZONE 'UTC'))
-          OR (so.status = 'SHIPPED' AND so.shipped_at
+          OR (so.status = 'SHIPPED' AND so.shipped_at IS NOT NULL
+              AND GREATEST(so.shipped_at, so.accepted_at)
               + make_interval(days => ${sla.autoDeliverDays}::int) <= (now() AT TIME ZONE 'UTC'))
         )
       ORDER BY so.id
@@ -106,8 +109,9 @@ export async function enforceOne(
              IS TRUE AS "reminderDue",
            (so.accepted_at + make_interval(hours => ${sla.vendorShipHours}::int)
              <= (now() AT TIME ZONE 'UTC')) IS TRUE AS "shipDue",
-           (so.shipped_at + make_interval(days => ${sla.autoDeliverDays}::int)
-             <= (now() AT TIME ZONE 'UTC')) IS TRUE AS "deliverDue"
+           (so.shipped_at IS NOT NULL AND GREATEST(so.shipped_at, so.accepted_at)
+             + make_interval(days => ${sla.autoDeliverDays}::int) <= (now() AT TIME ZONE 'UTC'))
+             IS TRUE AS "deliverDue"
     FROM sub_orders so JOIN orders o ON o.id = so.order_id
     WHERE so.id = ${ref.id} AND so.order_id = ${ref.orderId}`;
   if (!due) return 'skipped';
@@ -171,6 +175,7 @@ async function autoDeliver(tx: Tx, ref: Candidate, due: DueState, now: Date): Pr
         orderId: ref.orderId,
         subOrderId: ref.id,
         customerId: due.customerId,
+        source: 'SYSTEM',
       }),
     },
   });

@@ -757,6 +757,9 @@ export const vi: Messages = {
       intro: '{vendor} đã xác nhận giao hàng cho bạn.',
       confirm:
         'Bạn đã nhận đủ hàng và hàng còn nguyên vẹn? Hãy xác nhận đã nhận hàng trên trang đơn hàng. Nếu có vấn đề, vui lòng liên hệ chúng tôi trước khi đơn hàng tự động hoàn tất.',
+      autoIntro: 'Hàng của {vendor} đã được gửi khá lâu nên được tự động đánh dấu là đã giao.',
+      autoConfirm:
+        'Bạn chưa nhận được hàng hoặc hàng có vấn đề? Vui lòng liên hệ chúng tôi trước khi đơn hàng tự động hoàn tất. Nếu đã nhận đủ hàng còn nguyên vẹn, hãy xác nhận đã nhận hàng trên trang đơn hàng.',
     },
     vendorApplicationApproved: {
       subject: 'Đơn đăng ký bán hàng của bạn đã được duyệt',
@@ -1991,13 +1994,18 @@ export const vi: Messages = {
       deliveredTitle: 'Đơn hàng đã giao',
       deliveredBody:
         'Hàng của {vendor} (đơn {orderCode}) đã được giao. Hãy xác nhận đã nhận trên trang đơn hàng.',
+      autoDeliveredBody:
+        'Hàng của {vendor} (đơn {orderCode}) đã được gửi khá lâu nên được tự động đánh dấu là đã giao. Bạn chưa nhận được hàng? Hãy liên hệ chúng tôi trước khi đơn hoàn tất; nếu đã nhận, hãy xác nhận trên trang đơn hàng.',
       completedTitle: 'Đơn hàng hoàn tất',
       completedBody: 'Hàng của {vendor} (đơn {orderCode}) đã hoàn tất. Cảm ơn bạn đã mua sắm!',
       refundedTitle: 'Đơn hàng đã bị huỷ',
       refundedBody: 'Hàng của {vendor} (đơn {orderCode}) đã bị huỷ; {amount} được hoàn lại.',
+      refundedBodyFree:
+        'Hàng của {vendor} (đơn {orderCode}) đã bị huỷ. Bạn không bị tính tiền cho các sản phẩm này.',
       reason: 'Lý do: {reason}',
       vendorNewOrderTitle: 'Đơn hàng mới {orderCode}',
       vendorNewOrderBody: 'Có đơn đã thanh toán trị giá {amount}. Hãy nhận đơn trước {deadline}.',
+      vendorNewOrderBodyNoDeadline: 'Có đơn đã thanh toán trị giá {amount}.',
       vendorDeadlineSoonTitle: 'Sắp hết hạn nhận đơn {orderCode}',
       vendorDeadlineSoonBody:
         'Đơn {orderCode} sẽ tự động được hoàn tiền cho khách nếu không được nhận trước {deadline}.',

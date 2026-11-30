@@ -262,7 +262,12 @@ describe('vendor fulfilment + wallet (Testcontainers)', () => {
     ]);
     expect(nth(events, 0).payload).toEqual({ orderId, subOrderId: id, customerId: customer.id });
     expect(nth(events, 1).payload).toEqual({ orderId, subOrderId: id, customerId: customer.id });
-    expect(nth(events, 2).payload).toEqual({ orderId, subOrderId: id, customerId: customer.id });
+    expect(nth(events, 2).payload).toEqual({
+      orderId,
+      subOrderId: id,
+      customerId: customer.id,
+      source: 'VENDOR',
+    });
     expect(nth(events, 3).payload).toEqual({ orderId, subOrderId: id, vendorId });
   });
 

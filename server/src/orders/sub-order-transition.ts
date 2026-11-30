@@ -139,7 +139,11 @@ function outboxEvent(
     case 'DELIVERED':
       return {
         type: 'sub-order.delivered',
-        payload: SubOrderDeliveredEventSchema.parse({ ...ids, customerId: ref.customerId }),
+        payload: SubOrderDeliveredEventSchema.parse({
+          ...ids,
+          customerId: ref.customerId,
+          source: 'VENDOR',
+        }),
       };
     case 'COMPLETED':
       return {

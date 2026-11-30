@@ -1,5 +1,6 @@
 import {
   formatOrderCode,
+  Money,
   OUTBOX_EVENT_SCHEMAS,
   subOrderPaid,
   subOrderSlaDeadline,
@@ -59,6 +60,12 @@ const STATUS_COPY = {
   ],
 } as const;
 
+/** DELIVERED set by the SLA job (no carrier confirmation): "not received yet? contact us". */
+const AUTO_DELIVERED_COPY = [
+  'orderLifecycle.notification.deliveredTitle',
+  'orderLifecycle.notification.autoDeliveredBody',
+] as const;
+
 const SUB_ORDER_SELECT = {
   id: true,
   orderId: true,
@@ -105,16 +112,29 @@ function slaSettings(tx: Tx) {
   });
 }
 
+type TitleKey = (typeof STATUS_COPY)[NotifiedStatus][0];
+type BodyKey = (typeof STATUS_COPY)[NotifiedStatus][1] | (typeof AUTO_DELIVERED_COPY)[1];
+
+/** The accept deadline of a sub-order still waiting for the shop; null once it left PAID. */
+function acceptDeadline(
+  so: SubOrderRow,
+  sla: Awaited<ReturnType<typeof slaSettings>>,
+): Date | null {
+  const deadline = sla ? subOrderSlaDeadline(so, sla) : null;
+  return deadline?.kind === 'ACCEPT' ? deadline.dueAt : null;
+}
+
 /** Buyer notification: one sub-order moved to `status`. */
 async function notifyStatus(
   ctx: HandlerContext,
   event: { orderId: string; subOrderId: string },
   status: NotifiedStatus,
+  copy: readonly [TitleKey, BodyKey] = STATUS_COPY[status],
 ): Promise<void> {
   const so = await loadSubOrder(ctx.tx, event.subOrderId, event.orderId);
   const buyer = await userRecipient(ctx.tx, so.order.customerId);
   if (!buyer) throw new PermanentError(`customer of order ${event.orderId} not found`);
-  const [titleKey, bodyKey] = STATUS_COPY[status];
+  const [titleKey, bodyKey] = copy;
   const params = { vendor: so.vendor.displayName, orderCode: formatOrderCode(so.orderId) };
   await notifyUsers(ctx.tx, [buyer], {
     audience: 'CUSTOMER',
@@ -134,7 +154,12 @@ export const orderLifecycleNotifications = {
     notifyStatus(ctx, event, 'SHIPPED'),
   ),
   'sub-order.delivered': defineHandler(OUTBOX_EVENT_SCHEMAS['sub-order.delivered'], (event, ctx) =>
-    notifyStatus(ctx, event, 'DELIVERED'),
+    notifyStatus(
+      ctx,
+      event,
+      'DELIVERED',
+      event.source === 'SYSTEM' ? AUTO_DELIVERED_COPY : STATUS_COPY.DELIVERED,
+    ),
   ),
   'sub-order.completed': defineHandler(OUTBOX_EVENT_SCHEMAS['sub-order.completed'], (event, ctx) =>
     notifyStatus(ctx, event, 'COMPLETED'),
@@ -142,7 +167,9 @@ export const orderLifecycleNotifications = {
 
   /**
    * `order.paid`: the buyer gets one ORDER_PAID notification; every member (owner + staff) of each
-   * shop in the order gets NEW_ORDER for its sub-order, with the accept deadline (G5).
+   * shop in the order gets NEW_ORDER for its sub-order, with the accept deadline (G5) while it is
+   * still PAID. Every paid sub-order is notified, even one that already moved on (accepted, rejected,
+   * SLA-refunded) before a delayed event ran, so a shop never sees a refund without the order.
    */
   'order.paid': defineHandler(OUTBOX_EVENT_SCHEMAS['order.paid'], async (event, ctx) => {
     const order = await ctx.tx.order.findUnique({
@@ -168,12 +195,12 @@ export const orderLifecycleNotifications = {
     }
     const sla = await slaSettings(ctx.tx);
     const subOrders = await ctx.tx.subOrder.findMany({
-      where: { orderId: order.id, status: 'PAID' },
+      where: { orderId: order.id, paidAt: { not: null } },
       orderBy: { id: 'asc' },
       select: SUB_ORDER_SELECT,
     });
     for (const so of subOrders) {
-      const deadline = sla ? subOrderSlaDeadline(so, sla) : null;
+      const deadline = acceptDeadline(so, sla);
       const amount = paidOf(so);
       await notifyUsers(ctx.tx, await vendorMembers(ctx.tx, so.vendorId), {
         audience: 'VENDOR',
@@ -182,10 +209,14 @@ export const orderLifecycleNotifications = {
         data: { event: 'NEW_ORDER', orderId: order.id, subOrderId: so.id },
         render: (t, locale) => ({
           title: t('orderLifecycle.notification.vendorNewOrderTitle', { orderCode }),
-          body: t('orderLifecycle.notification.vendorNewOrderBody', {
-            amount: formatMoney(amount, locale),
-            deadline: deadline ? formatDateTime(deadline.dueAt.toISOString(), locale) : '—',
-          }),
+          body: deadline
+            ? t('orderLifecycle.notification.vendorNewOrderBody', {
+                amount: formatMoney(amount, locale),
+                deadline: formatDateTime(deadline.toISOString(), locale),
+              })
+            : t('orderLifecycle.notification.vendorNewOrderBodyNoDeadline', {
+                amount: formatMoney(amount, locale),
+              }),
         }),
       });
     }
@@ -222,11 +253,16 @@ export const orderLifecycleNotifications = {
           render: (t, locale) => ({
             title: t('orderLifecycle.notification.refundedTitle'),
             body: [
-              t('orderLifecycle.notification.refundedBody', {
-                vendor: so.vendor.displayName,
-                orderCode,
-                amount: formatMoney(amount, locale),
-              }),
+              Money.isZero(amount)
+                ? t('orderLifecycle.notification.refundedBodyFree', {
+                    vendor: so.vendor.displayName,
+                    orderCode,
+                  })
+                : t('orderLifecycle.notification.refundedBody', {
+                    vendor: so.vendor.displayName,
+                    orderCode,
+                    amount: formatMoney(amount, locale),
+                  }),
               ...(reason !== null
                 ? [
                     t('orderLifecycle.notification.reason', {
@@ -284,16 +320,19 @@ async function buyerWithEmail(tx: Tx, userId: string) {
 /** Email consumers (external side effect: always last in a fan-out). */
 export function orderLifecycleEmails(deps: OrderLifecycleDeps) {
   return {
-    /** `order.paid` → "new order" email to every member of each shop of the order (G6). */
+    /**
+     * `order.paid` → "new order" email to every member of each shop of the order (G6); every paid
+     * sub-order, the accept deadline only while it is still PAID (same rule as the notification).
+     */
     'order.paid': defineHandler(OUTBOX_EVENT_SCHEMAS['order.paid'], async (event, ctx) => {
       const sla = await slaSettings(ctx.tx);
       const subOrders = await ctx.tx.subOrder.findMany({
-        where: { orderId: event.orderId, status: 'PAID' },
+        where: { orderId: event.orderId, paidAt: { not: null } },
         orderBy: { id: 'asc' },
         select: SUB_ORDER_SELECT,
       });
       for (const so of subOrders) {
-        const deadline = sla ? subOrderSlaDeadline(so, sla) : null;
+        const deadline = acceptDeadline(so, sla);
         const url = new URL(vendorOrderPath(so.id), deps.adminOrigin).toString();
         for (const member of await vendorMembers(ctx.tx, so.vendorId)) {
           await mailUser(
@@ -306,7 +345,7 @@ export function orderLifecycleEmails(deps: OrderLifecycleDeps) {
               orderCode: formatOrderCode(so.orderId),
               vendorName: so.vendor.displayName,
               amount: paidOf(so),
-              acceptBy: deadline?.dueAt ?? null,
+              acceptBy: deadline,
               url,
             }),
           );

@@ -83,11 +83,22 @@ export const SubOrderShippedEventSchema = z.object({
 });
 export type SubOrderShippedEvent = z.infer<typeof SubOrderShippedEventSchema>;
 
-/** `sub-order.delivered` — vendor marked the parcel delivered (customer: "confirm or report"). */
+/**
+ * Who marked a sub-order DELIVERED: the shop (`VENDOR`) or the SLA job after `autoDeliverDays` with
+ * no carrier confirmation (`SYSTEM`, G5) — the buyer copy differs ("not received yet?").
+ */
+export const SubOrderDeliverySourceSchema = z.enum(['VENDOR', 'SYSTEM']);
+export type SubOrderDeliverySource = z.infer<typeof SubOrderDeliverySourceSchema>;
+
+/**
+ * `sub-order.delivered` — the parcel was marked delivered (customer: "confirm or report"). `source`
+ * defaults to `VENDOR` so rows written before the field existed still parse.
+ */
 export const SubOrderDeliveredEventSchema = z.object({
   orderId: OrderIdSchema,
   subOrderId: SubOrderIdSchema,
   customerId: UserIdSchema,
+  source: SubOrderDeliverySourceSchema.default('VENDOR'),
 });
 export type SubOrderDeliveredEvent = z.infer<typeof SubOrderDeliveredEventSchema>;
 

@@ -10,7 +10,10 @@ export interface SubOrderSlaSettings {
   vendorAcceptHours: number;
   /** PROCESSING → must be shipped within this many hours of `acceptedAt` (default 72). */
   vendorShipHours: number;
-  /** SHIPPED → marked DELIVERED by the system this many days after `shippedAt` (default 14). */
+  /**
+   * SHIPPED → marked DELIVERED by the system this many days after `shippedAt` (default 14; from
+   * `acceptedAt` when later — only rows already SHIPPED at the SLA migration).
+   */
   autoDeliverDays: number;
 }
 
@@ -65,7 +68,13 @@ export function subOrderSlaDeadline(
     case 'SHIPPED':
       return so.shippedAt === null
         ? null
-        : { kind: 'AUTO_DELIVER', dueAt: addHours(so.shippedAt, settings.autoDeliverDays * 24) };
+        : {
+            kind: 'AUTO_DELIVER',
+            dueAt: addHours(
+              autoDeliverFrom(so.shippedAt, so.acceptedAt),
+              settings.autoDeliverDays * 24,
+            ),
+          };
     default:
       return null;
   }
@@ -79,6 +88,16 @@ export function acceptReminderLeadHours(vendorAcceptHours: number): number {
 /** When the one-time "accept soon" reminder is due for a sub-order paid at `paidAt`. */
 export function acceptReminderAt(paidAt: Date, vendorAcceptHours: number): Date {
   return addHours(paidAt, vendorAcceptHours - acceptReminderLeadHours(vendorAcceptHours));
+}
+
+/**
+ * Start of the auto-deliver window: `shippedAt`, or `acceptedAt` when that is later. A sub-order
+ * accepted after the SLA migration always has `acceptedAt <= shippedAt`; a sub-order already SHIPPED
+ * at the migration got `acceptedAt` = the migration time, so its window starts at deploy instead of
+ * expiring at once (the job uses the same `GREATEST(shipped_at, accepted_at)`).
+ */
+function autoDeliverFrom(shippedAt: Date, acceptedAt: Date | null): Date {
+  return acceptedAt !== null && acceptedAt > shippedAt ? acceptedAt : shippedAt;
 }
 
 function addHours(at: Date, hours: number): Date {
