@@ -5,6 +5,7 @@ import {
   allocate,
   applyBps,
   compare,
+  divide,
   equals,
   isNegative,
   isZero,
@@ -211,5 +212,24 @@ describe('compare / equals / isNegative', () => {
   it('isNegative', () => {
     expect(isNegative(vnd(-1))).toBe(true);
     expect(isNegative(vnd(0))).toBe(false);
+  });
+});
+
+describe('divide', () => {
+  it('divides by a positive integer with the chosen rounding', () => {
+    expect(divide(vnd(100), 3, 'half-up')).toEqual(vnd(33));
+    expect(divide(vnd(200), 3, 'half-up')).toEqual(vnd(67));
+    expect(divide(vnd(5), 2, 'half-up')).toEqual(vnd(3));
+    expect(divide(vnd(5), 2, 'half-even')).toEqual(vnd(2));
+    expect(divide(vnd(5), 2, 'floor')).toEqual(vnd(2));
+    expect(divide(usd(-5), 2, 'half-up')).toEqual(usd(-3));
+    expect(divide(vnd(0), 7, 'half-up')).toEqual(vnd(0));
+    expect(divide(vnd(MAX), 1, 'floor')).toEqual(vnd(MAX));
+  });
+
+  it('rejects zero, negative and fractional divisors', () => {
+    expectDomainError(() => divide(vnd(100), 0, 'floor'), 'money.error.invalid-operand');
+    expectDomainError(() => divide(vnd(100), -2, 'floor'), 'money.error.invalid-operand');
+    expectDomainError(() => divide(vnd(100), 1.5, 'floor'), 'money.error.non-integer');
   });
 });

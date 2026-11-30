@@ -177,3 +177,17 @@ export function isZero(m: Money): boolean {
 export function isNegative(m: Money): boolean {
   return m.amount < 0;
 }
+
+/**
+ * `m / divisor` for a positive integer divisor, rounded with an explicit mode — e.g. an average
+ * order value: `divide(gmv, orderCount, 'half-up')`. A divisor that is not a positive safe integer
+ * throws `money.error.invalid-operand` (`money.error.non-integer` for fractions).
+ */
+export function divide(m: Money, divisor: number, rounding: RoundingMode): Money {
+  assertSafeInteger(m.amount, 'amount');
+  assertSafeInteger(divisor, 'divisor');
+  if (divisor <= 0) {
+    throw new DomainError('money.error.invalid-operand', { field: 'divisor', value: divisor });
+  }
+  return fromBigInt(divideRounded(BigInt(m.amount), BigInt(divisor), rounding), m.currency);
+}

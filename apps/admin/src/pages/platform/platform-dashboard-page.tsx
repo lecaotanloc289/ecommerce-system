@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { PlatformQueueCountsSchema } from '@repo/core';
 import { formatDate } from '@repo/i18n';
 import { api, useCurrentUser } from '@/auth/session';
 import { ErrorAlert } from '@/components/error-alert';
@@ -8,19 +9,16 @@ import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
 import { useLocale } from '@/i18n/use-locale';
 import { unwrap } from '@/lib/api-error';
-
-const COUNT_LIMIT = 100;
+import { PlatformAnalyticsSection } from './platform-analytics';
 
 function CountCard({
   label,
   count,
-  more,
   to,
   isError,
 }: {
   label: string;
   count: number | null;
-  more: boolean;
   to: string;
   isError: boolean;
 }) {
@@ -32,37 +30,25 @@ function CountCard({
     >
       <span className="text-body-s text-text-muted">{label}</span>
       <span className="font-heading text-h4 font-bold text-text-primary">
-        {isError || count === null
-          ? t('admin.platform.common.none')
-          : more
-            ? t('admin.platform.dashboard.countAtLeast', { count })
-            : count}
+        {isError || count === null ? t('admin.platform.common.none') : count}
       </span>
     </Link>
   );
 }
 
-/** Platform dashboard: work waiting for staff + the latest orders. Counts cap at 100 ("100+"). */
+/**
+ * Platform dashboard: exact work-queue counts (`GET /v1/platform/analytics/queues`), the reports
+ * (period, KPIs, daily chart, rankings, CSV) and the latest orders.
+ */
 export function PlatformDashboardPage() {
   const { t, locale } = useLocale();
   const user = useCurrentUser();
 
-  const applications = useQuery({
-    queryKey: ['platform', 'applications', 'pending-count'],
+  const queues = useQuery({
+    queryKey: ['platform', 'analytics', 'queues'],
     queryFn: () =>
-      unwrap(
-        api.GET('/v1/platform/vendor-applications', {
-          params: { query: { status: 'PENDING', limit: COUNT_LIMIT } },
-        }),
-      ),
-  });
-  const refunds = useQuery({
-    queryKey: ['platform', 'refunds', 'pending-count'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/v1/platform/refunds', {
-          params: { query: { status: 'PENDING', limit: COUNT_LIMIT } },
-        }),
+      unwrap(api.GET('/v1/platform/analytics/queues')).then((data) =>
+        PlatformQueueCountsSchema.parse(data),
       ),
   });
   const orders = useQuery({
@@ -76,24 +62,29 @@ export function PlatformDashboardPage() {
         title={t('admin.portal.platform')}
         description={t('admin.dashboard.welcome', { name: user.name })}
       />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2">
+      <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <CountCard
           label={t('admin.platform.dashboard.pendingApplications')}
-          count={applications.data?.items.length ?? null}
-          more={Boolean(applications.data?.nextCursor)}
+          count={queues.data?.pendingApplications ?? null}
           to="/platform/applications"
-          isError={applications.isError}
+          isError={queues.isError}
         />
         <CountCard
           label={t('admin.platform.dashboard.pendingRefunds')}
-          count={refunds.data?.items.length ?? null}
-          more={Boolean(refunds.data?.nextCursor)}
+          count={queues.data?.pendingRefunds ?? null}
           to="/platform/refunds"
-          isError={refunds.isError}
+          isError={queues.isError}
+        />
+        <CountCard
+          label={t('admin.platform.dashboard.failedRefunds')}
+          count={queues.data?.failedRefunds ?? null}
+          to="/platform/refunds"
+          isError={queues.isError}
         />
       </div>
-      {applications.isError ? <ErrorAlert error={applications.error} className="mb-3" /> : null}
-      {refunds.isError ? <ErrorAlert error={refunds.error} className="mb-3" /> : null}
+      {queues.isError ? <ErrorAlert error={queues.error} className="mb-3" /> : null}
+
+      <PlatformAnalyticsSection />
 
       <section
         aria-labelledby="recent-orders"

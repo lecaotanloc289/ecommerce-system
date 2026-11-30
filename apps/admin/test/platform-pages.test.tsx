@@ -797,11 +797,11 @@ describe('users: ban / unban (G7)', () => {
 });
 
 describe('dashboard', () => {
-  it('shows pending counts and recent orders', async () => {
+  it('shows exact queue counts (no 100 cap) and recent orders', async () => {
     signInAs(['PLATFORM_STAFF']);
     fakeApi({
-      'GET /v1/platform/vendor-applications': () =>
-        json({ items: [{ id: 'A1' }, { id: 'A2' }], nextCursor: null }),
+      'GET /v1/platform/analytics/queues': () =>
+        json({ pendingApplications: 137, pendingRefunds: 2, failedRefunds: 1 }),
       'GET /v1/platform/orders': () =>
         json({
           items: [
@@ -822,6 +822,7 @@ describe('dashboard', () => {
 
     expect(await screen.findByText('ORD9')).toBeTruthy();
     const card = screen.getByRole('link', { name: /Applications to review/ });
-    await waitFor(() => expect(card.textContent).toContain('2'));
+    await waitFor(() => expect(card.textContent).toContain('137'));
+    expect(screen.getByRole('link', { name: /Refunds to retry/ }).textContent).toContain('1');
   });
 });

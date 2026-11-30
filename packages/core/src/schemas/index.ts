@@ -33,3 +33,4 @@ export * from './account';
 export * from './mfa';
 export * from './session';
 export * from './audit-log';
+export * from './analytics';

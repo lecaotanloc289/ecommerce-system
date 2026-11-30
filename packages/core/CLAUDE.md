@@ -5,17 +5,17 @@ Pure TypeScript + `zod` — runs in browser and Node. Never imports `@repo/db`, 
 
 ## Layout
 
-| Path            | Subpath export         | What                                                                                                                                                                                                                                                                                      |
-| --------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/money/`    | `@repo/core/money`     | `of`, `zero`, `add`, `subtract`, `sum`, `multiply`, `applyBps`, `allocate`, `compare`, `equals`, …                                                                                                                                                                                        |
-| `src/ids/`      | `@repo/core/ids`       | `Brand<T, Name>`, `UlidSchema`, `XxxIdSchema` / `XxxId` per entity (incl. `AuditLogId`, `SessionId` = refresh-token family), `IdempotencyKeySchema`                                                                                                                                       |
-| `src/enums/`    | `@repo/core/enums`     | `XxxSchema` + `Xxx` (type and value object, e.g. `Role.CUSTOMER`) mirroring every Prisma enum                                                                                                                                                                                             |
-| `src/pricing/`  | `@repo/core/pricing`   | `priceOrder`, `evaluateCoupon`, `couponDiscount`, `resolveCommissionBps`, `computePayoutPostings`, `refundAmount`, `refundPostings`, `computeTaxWithholding` / `taxWithholdingPostings` (G2), `withdrawal*Postings` (G3) — pure checkout/payout/refund/withdrawal money math (D5-D8, D12) |
-| `src/orders/`   | `@repo/core/orders`    | `deriveOrderStatus` (Order status from its sub-orders, D11); `subOrderPaid`, `subOrderNet`, `computeEscrowInPostings`, `computeRefundPostings` (escrow ledger pairs, D3/D7/D12); sub-order state machine `canTransition` / `assertTransition`; SLA `subOrderSlaDeadline`                  |
-| `src/crm/`      | `@repo/core/crm`       | `classifyCustomer`, `assertCrmTemplate` / `findLink` (NFKC-normalised link detection), `renderCrmTemplate`, `assertCrmCouponCode`, `deriveUnsubscribeToken` / `hashUnsubscribeToken` (WebCrypto HMAC, browser + Node safe)                                                                |
-| `src/errors/`   | `@repo/core/errors`    | `ERROR_CODES`, `ERROR_HTTP_STATUS`, `ErrorResponseSchema`, `DomainError`                                                                                                                                                                                                                  |
-| `src/schemas/*` | `@repo/core/schemas/*` | one file per area (incl. `crm`, `notification`, `live`) — see "Schemas" below                                                                                                                                                                                                             |
-| `src/calendar/` | `@repo/core/calendar`  | `lunarToSolar` (VN lunar calendar, UTC+7), `SEASONAL_EVENTS` + `getActiveSeasonalEvent` / `getSeasonalCalendar` / `getUpcomingSeasonalEvents`, `vietnamToday`                                                                                                                             |
+| Path | Subpath export | What |
+| --- | --- | --- |
+| `src/money/` | `@repo/core/money` | `of`, `zero`, `add`, `subtract`, `sum`, `multiply`, `applyBps`, `allocate`, `divide`, `compare`, `equals`, … |
+| `src/ids/` | `@repo/core/ids` | `Brand<T, Name>`, `UlidSchema`, `XxxIdSchema` / `XxxId` per entity (incl. `AuditLogId`, `SessionId` = refresh-token family), `IdempotencyKeySchema` |
+| `src/enums/` | `@repo/core/enums` | `XxxSchema` + `Xxx` (type and value object, e.g. `Role.CUSTOMER`) mirroring every Prisma enum |
+| `src/pricing/` | `@repo/core/pricing` | `priceOrder`, `evaluateCoupon`, `couponDiscount`, `resolveCommissionBps`, `computePayoutPostings`, `refundAmount`, `refundPostings`, `computeTaxWithholding` / `taxWithholdingPostings` (G2), `withdrawal*Postings` (G3) — pure checkout/payout/refund/withdrawal money math (D5-D8, D12) |
+| `src/orders/` | `@repo/core/orders` | `deriveOrderStatus` (Order status from its sub-orders, D11); `subOrderPaid`, `subOrderNet`, `computeEscrowInPostings`, `computeRefundPostings` (escrow ledger pairs, D3/D7/D12); sub-order state machine `canTransition` / `assertTransition`; SLA `subOrderSlaDeadline` |
+| `src/crm/` | `@repo/core/crm` | `classifyCustomer`, `assertCrmTemplate` / `findLink` (NFKC-normalised link detection), `renderCrmTemplate`, `assertCrmCouponCode`, `deriveUnsubscribeToken` / `hashUnsubscribeToken` (WebCrypto HMAC, browser + Node safe) |
+| `src/errors/` | `@repo/core/errors` | `ERROR_CODES`, `ERROR_HTTP_STATUS`, `ErrorResponseSchema`, `DomainError` |
+| `src/schemas/*` | `@repo/core/schemas/*` | one file per area (incl. `crm`, `notification`, `live`) — see "Schemas" below |
+| `src/calendar/` | `@repo/core/calendar` | `lunarToSolar` (VN lunar calendar, UTC+7), `SEASONAL_EVENTS` + `getActiveSeasonalEvent` / `getSeasonalCalendar` / `getUpcomingSeasonalEvents`, `vietnamToday` |
 
 The root export (`@repo/core`) re-exports everything; Money helpers are namespaced there:
 `const m: Money = Money.of(150_000, 'VND')`. Every export (root and subpaths) resolves to `dist/`, built
@@ -56,6 +56,7 @@ Read shapes use Money, ISO-datetime strings and branded ids. Input shapes never 
 - `mfa` (T11.5, G9): admin TOTP 2FA — `MfaSessionState` (`enroll` / `pending` / `verified`: the access token's `mfa` claim), `MfaStatus`, `MfaEnrollment {secret, otpauthUri}`, `MfaTotpBody {code}` (6 digits, enrolment confirm), `MfaChallenge {code}` (a TOTP **or** recovery code: verify / disable / regenerate), `MfaEnrollmentResult {token, recoveryCodes}`, `MfaRecoveryCodes`, `MfaReset {reason}` / `MfaResetResult {revokedSessions}`; helpers `isTotpCode`, `isRecoveryCode`, `normalizeRecoveryCode` (uppercase, no spaces / hyphens); constants `MFA_TOTP_DIGITS`, `MFA_RECOVERY_CODE_COUNT` (10), `MFA_RECOVERY_CODE_ALPHABET` (no 0 O 1 I L), `MFA_MAX_FAILED_ATTEMPTS` (5), `MFA_LOCKOUT_SECONDS` (900), `MFA_TOTP_ISSUER` — security constants, not business tunables.
 - `session` (T11.5): `UserSession` (one refresh-token family: `id` = `SessionId`, `app` (`SessionApp` web / admin), times, `ip`, `userAgent`, `mfaVerified`, `current`; legacy sessions have null metadata), `UserSessionList`, `UserSessionParams`, `RevokeSessionsResult {revoked}`.
 - `audit-log` (T11.5, G10): `AuditLog` (`AuditLogId`, actor id / name / email (null in a shop's own view), `actorRoles`, `vendorId`, `action`, target, `requestId`, `ip` (null in a shop's view), redacted `metadata` record) + `AuditLogPage`; queries `AuditLogListQuery` (platform: actor, action prefix, vendor, target, `from` / `to` with offset) and `VendorAuditLogListQuery` (actor, action, time); blank text filters are absent, `from` after `to` → invalid.
+- `analytics` (G11, plan 2026-11-30 T11.6): reports computed on read, one currency per response, days in `ANALYTICS_TIME_ZONE` (`Asia/Ho_Chi_Minh`) as `YYYY-MM-DD` (`AnalyticsDate`). Query `AnalyticsQuery {from?, to?, currency?}` / `AnalyticsTopQuery` (+ `limit` 1..`ANALYTICS_TOP_MAX_LIMIT` default 10, `locale`); every read extends `AnalyticsRange {from, to, timeZone, currency}`: `PlatformAnalyticsSummary`, `PlatformAnalyticsTimeseries` (`PlatformAnalyticsPoint[]`, zero-filled), `PlatformTopVendors`, `PlatformTopCategories`, `PlatformQueueCounts`, `VendorAnalyticsSummary` (`earnings: VendorEarnings | null` — null for staff), `VendorAnalyticsTimeseries`, `VendorTopProducts`, `VendorSubOrderCounts` (one count per `VendorSubOrderStatus`). Helpers: `resolveAnalyticsRange(query, now)` (defaults: last `ANALYTICS_DEFAULT_RANGE_DAYS` = 30 days up to today in Vietnam; `from > to` or > `ANALYTICS_MAX_RANGE_DAYS` = 366 days → 422 `common.error.validation-failed {field: 'from', reason: 'after-to' | 'range-too-long'}`), `analyticsDays`, `addCalendarDays`, `calendarDaysBetween`, `vietnamTodayIso`. Metric definitions: server `CLAUDE.md` "Analytics".
 
 ## Pricing (`src/pricing`)
 
@@ -128,8 +129,8 @@ Checked at checkout and payment retry (`payment.error.provider-currency-unsuppor
 ## Rules specific to this package
 
 - **Money:** integer minor units only. Arithmetic ops (`of`, `add`, `subtract`, `sum`, `multiply`,
-  `applyBps`, `allocate`) validate safe integers and compute in BigInt; overflow throws
-  `money.error.overflow`. `applyBps` has no default rounding — pick `floor` / `ceil` / `half-up` /
+  `applyBps`, `allocate`, `divide`) validate safe integers and compute in BigInt; overflow throws
+  `money.error.overflow`. `applyBps` and `divide` (by a positive integer, e.g. an average) have no default rounding — pick `floor` / `ceil` / `half-up` /
   `half-even` explicitly. `allocate` (largest-remainder) always sums back to the input.
 - **Money ↔ DB:** the API shape is nested `{ amount, currency }`; DB columns are flat `xxxAmount` +
   `xxxCurrency` (or a row-level `currency`). The server's repository layer maps between them.

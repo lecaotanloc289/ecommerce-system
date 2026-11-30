@@ -36,6 +36,7 @@ This file is the **constitution**. Every PR must respect the Golden Rules and NE
 - Order lifecycle (plan 2026-11-30 T11.2, decisions G5 / G6 — orders never get stuck, typed notifications): the shop rejects a PAID / PROCESSING sub-order (`POST /v1/vendor/sub-orders/:id/reject`) and the buyer cancels a PAID one (`POST /v1/orders/:orderId/sub-orders/:id/cancel`), both with a fixed reason code (`SubOrderRefundReason`) + note, both refunding the whole sub-order through the ONE shared D12 refund (`@repo/db` `refundSubOrderInTx`, also used by the admin refund and the worker). SLA windows in `PlatformSettings` (`vendorAcceptHours` 48, `vendorShipHours` 72, `autoDeliverDays` 14) are enforced by the worker job `enforce-sub-order-sla` (SYSTEM refund past accept / ship, one "accept soon" reminder, SHIPPED → DELIVERED). `Notification.type` (CRM / ORDER / PAYOUT / SYSTEM) + `audience` (CUSTOMER / VENDOR) + `data`; order notifications (buyer: status changes; shop owner + staff: new order, deadline soon, refunded) and emails (new order → shop, rejected / cancelled / refund succeeded → buyer) are written by `@workers/jobs` from outbox events. Vendor portal: reject dialog, deadline countdown, notification bell; storefront: cancel dialog, refund reason, buyer-only notifications.
 - Content admin (T11.3, plan `docs/superpowers/plans/2026-11-30-marketplace-gaps.md`): platform category tree management (`/v1/platform/categories`: create, vi/en texts + commission override, move with cycle check, archive / restore — archived categories leave the storefront —, delete when empty), per-vendor commission override (`PUT /v1/platform/vendors/:id/commission`), coupon management for the platform (`/v1/platform/coupons`) and shops (`/v1/vendor/coupons`, owner writes; value fields frozen once redeemed), exact checkout price preview (`POST /v1/cart/price-preview`, same `priceOrder` path as checkout, no stock / coupon writes) and the shop profile (`GET/PUT /v1/vendor/profile`: banner via upload purpose `vendor-banner`, return / shipping policies vi + en, support hours) shown on the storefront shop page; admin pages `/platform/categories`, `/platform/coupons`, `/vendor/coupons`, `/vendor/settings` and a CRM voucher picker; migration `20261130120000_add_catalog_admin_fields` (`categories.archived_at` + vendor profile columns).
 - Accounts & legal (T11.4, decisions G7 / G8) — `User.status` `ACTIVE` / `BANNED` / `DELETED` (enum `UserStatus`) + `termsVersion` / `termsAcceptedAt`, `VendorApplication.sellerAgreementVersion`; `TERMS_VERSION` / `SELLER_AGREEMENT_VERSION` in `@repo/core`. Ban / unban + user detail (`/v1/platform/users/:id[/ban|/unban]`, PLATFORM_ADMIN, admin page `/platform/users/:id`): a banned user is refused at OAuth login and refresh, and live access tokens are cut off by a Redis flag checked in `JwtAuthGuard`. `POST /v1/me/delete` anonymises the account in place (orders + snapshots kept for accounting; refused while orders / refunds are open, a shop is owned, an application is pending or a platform role is held), `GET /v1/me/export` (JSON), `POST /v1/me/accept-terms` (checkout requires the current version). Storefront: draft legal / help pages (`/terms`, `/privacy`, `/cookies`, `/returns-policy`, `/shipping-policy`, `/seller-agreement`, `/about`, `/contact`, `/faq` — **drafts, a lawyer must review them before launch**), cookie banner, terms prompt, account data section (see `server/CLAUDE.md` "Accounts & legal", `apps/client/CLAUDE.md` "Legal pages, cookies, terms, account data").
+- Analytics (T11.6, decision G11) — reports computed on read from Postgres (no warehouse; 60 s Redis cache; Vietnam calendar days; one currency per response): `GET /v1/platform/analytics/summary|timeseries|top-vendors|top-categories|queues`, `GET /v1/vendor/analytics/summary|timeseries|top-products` (wallet / payout figures owner only) and `GET /v1/vendor/sub-orders/counts` in `server/src/analytics/`; the `/platform` and `/vendor` dashboards show KPIs, a daily SVG chart, rankings and CSV export, and exact queue counts (see `server/CLAUDE.md` "Analytics", `apps/admin/CLAUDE.md` "Analytics dashboards").
 
 Same-origin API (decision H3): the deployed frontends and the API are different sites, so each frontend serves the API under its own origin — browsers call relative `/v1/*`, which the storefront route handler (`apps/client/src/app/v1/[...path]/route.ts`) and the admin Pages Function (`apps/admin/functions/v1/[[path]].ts`) forward to the API via `@repo/sdk/proxy`; the refresh and OAuth state cookies are first-party and the OAuth callback returns to the origin of the app that started the login. Sign-in on the deployed apps still depends on configuration outside the repo: `OAUTH_CALLBACK_ORIGIN_WEB|ADMIN` + `API_PROXY_SECRET` on the API / Worker / Pages project and the redirect URIs in the Google / Facebook consoles (see `docs/ci-cd-plan.md` "Same-origin `/v1` proxies").
 
@@ -245,26 +246,26 @@ Worked example: **a customer checks out a cart containing items from 2 vendors**
 
 ## 7. Naming conventions
 
-| Scope               | Convention                                                                                   | Example                                                   |
-| ------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| File                | kebab-case                                                                                   | `product-card.tsx`, `vendor-payout.service.ts`            |
-| React component     | PascalCase export                                                                            | `export function ProductCard()`                           |
-| React hook          | `useXxx`                                                                                     | `useCartQuery`, `useCurrentVendor`                        |
-| Zod schema          | `XxxSchema`                                                                                  | `CheckoutSchema`, `VendorApplicationSchema`               |
-| Type from schema    | `Xxx = z.infer<typeof XxxSchema>`                                                            | `type Checkout = z.infer<typeof CheckoutSchema>`          |
-| NestJS class        | `XxxController` / `XxxService` / `XxxModule` / `XxxRepository`                               | `OrdersService`                                           |
-| Prisma model        | PascalCase, **singular**                                                                     | `Product`, `Order`, `OrderItem`, `SubOrder`               |
-| DB table (physical) | snake_case, **plural** via `@@map`                                                           | `@@map("order_items")`                                    |
-| Enum (Prisma + TS)  | SCREAMING_SNAKE_CASE values                                                                  | `OrderStatus.AWAITING_PAYMENT`                            |
-| API route           | kebab-case, plural noun, versioned                                                           | `POST /v1/vendor-applications`                            |
-| Env var             | SCREAMING_SNAKE_CASE                                                                         | `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_ID`                  |
-| i18n key            | dot-namespaced; namespaces + error codes kebab, UI leaf keys camelCase                       | `checkout.error.out-of-stock`, `common.addToCart`         |
-| Branch              | `feat/`, `fix/`, `chore/`, `refactor/`                                                       | `feat/vendor-payout-cron`                                 |
-| Commit              | Conventional Commits                                                                         | `feat(orders): split multi-vendor cart into sub-orders`   |
-| Workspace package   | `@apps/<n>` (UI), `@server/<n>` (backend), `@workers/<n>` (background), `@repo/<n>` (shared) | `@apps/web`, `@server/api`, `@workers/jobs`, `@repo/core` |
-| ID                  | ULID (text), brand type per entity                                                           | `type OrderId = Brand<string, 'OrderId'>`                 |
-| Boolean             | `is/has/can/should` prefix                                                                   | `isActive`, `hasShipped`, `canRefund`                     |
-| Money field         | suffix `_amount` + `_currency`                                                               | `subtotal_amount`, `subtotal_currency`                    |
+| Scope | Convention | Example |
+| --- | --- | --- |
+| File | kebab-case | `product-card.tsx`, `vendor-payout.service.ts` |
+| React component | PascalCase export | `export function ProductCard()` |
+| React hook | `useXxx` | `useCartQuery`, `useCurrentVendor` |
+| Zod schema | `XxxSchema` | `CheckoutSchema`, `VendorApplicationSchema` |
+| Type from schema | `Xxx = z.infer<typeof XxxSchema>` | `type Checkout = z.infer<typeof CheckoutSchema>` |
+| NestJS class | `XxxController` / `XxxService` / `XxxModule` / `XxxRepository` | `OrdersService` |
+| Prisma model | PascalCase, **singular** | `Product`, `Order`, `OrderItem`, `SubOrder` |
+| DB table (physical) | snake_case, **plural** via `@@map` | `@@map("order_items")` |
+| Enum (Prisma + TS) | SCREAMING_SNAKE_CASE values | `OrderStatus.AWAITING_PAYMENT` |
+| API route | kebab-case, plural noun, versioned | `POST /v1/vendor-applications` |
+| Env var | SCREAMING_SNAKE_CASE | `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_ID` |
+| i18n key | dot-namespaced; namespaces + error codes kebab, UI leaf keys camelCase | `checkout.error.out-of-stock`, `common.addToCart` |
+| Branch | `feat/`, `fix/`, `chore/`, `refactor/` | `feat/vendor-payout-cron` |
+| Commit | Conventional Commits | `feat(orders): split multi-vendor cart into sub-orders` |
+| Workspace package | `@apps/<n>` (UI), `@server/<n>` (backend), `@workers/<n>` (background), `@repo/<n>` (shared) | `@apps/web`, `@server/api`, `@workers/jobs`, `@repo/core` |
+| ID | ULID (text), brand type per entity | `type OrderId = Brand<string, 'OrderId'>` |
+| Boolean | `is/has/can/should` prefix | `isActive`, `hasShipped`, `canRefund` |
+| Money field | suffix `_amount` + `_currency` | `subtotal_amount`, `subtotal_currency` |
 
 ---
 
@@ -386,21 +387,21 @@ Never rename or drop in a single migration:
 
 ### Actors and roles
 
-| Role             | Owns                                                      | Can do                                                                                                                |
-| ---------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `GUEST`          | nothing                                                   | Browse, search, view product, view category, view vendor page, manage a guest cart in `localStorage`                  |
-| `CUSTOMER`       | `User`, `Address[]`, `Cart`, `Order[]`                    | All of GUEST + checkout, manage addresses, apply coupons, view order history, write reviews, apply to become a vendor |
-| `VENDOR_OWNER`   | `Vendor` + products + sub-orders + payouts of that vendor | Manage own catalog, fulfill sub-orders, view payouts, invite `VENDOR_STAFF`                                           |
-| `VENDOR_STAFF`   | scoped to vendor                                          | Subset of `VENDOR_OWNER`, no payout access                                                                            |
-| `PLATFORM_STAFF` | global, mostly read                                       | Review vendor applications, moderate products, inspect orders/disputes                                                |
-| `PLATFORM_ADMIN` | everything                                                | `PLATFORM_STAFF` + change platform settings, manage roles, issue refunds                                              |
+| Role | Owns | Can do |
+| --- | --- | --- |
+| `GUEST` | nothing | Browse, search, view product, view category, view vendor page, manage a guest cart in `localStorage` |
+| `CUSTOMER` | `User`, `Address[]`, `Cart`, `Order[]` | All of GUEST + checkout, manage addresses, apply coupons, view order history, write reviews, apply to become a vendor |
+| `VENDOR_OWNER` | `Vendor` + products + sub-orders + payouts of that vendor | Manage own catalog, fulfill sub-orders, view payouts, invite `VENDOR_STAFF` |
+| `VENDOR_STAFF` | scoped to vendor | Subset of `VENDOR_OWNER`, no payout access |
+| `PLATFORM_STAFF` | global, mostly read | Review vendor applications, moderate products, inspect orders/disputes |
+| `PLATFORM_ADMIN` | everything | `PLATFORM_STAFF` + change platform settings, manage roles, issue refunds |
 
 ### Where each role lives (workspace mapping)
 
-| Role                               | Primary surface                     |
-| ---------------------------------- | ----------------------------------- |
-| `GUEST`, `CUSTOMER`                | `apps/web` (storefront)             |
-| `VENDOR_OWNER`, `VENDOR_STAFF`     | `apps/admin` → `/vendor/*` routes   |
+| Role | Primary surface |
+| --- | --- |
+| `GUEST`, `CUSTOMER` | `apps/web` (storefront) |
+| `VENDOR_OWNER`, `VENDOR_STAFF` | `apps/admin` → `/vendor/*` routes |
 | `PLATFORM_STAFF`, `PLATFORM_ADMIN` | `apps/admin` → `/platform/*` routes |
 
 `server/` (HTTP, package `@server/api`) serves all roles via REST; webhooks (payment, OAuth callback, Cloudflare Stream) terminate here. Async work (outbox dispatch, emails, payment sessions, provider refunds; scheduled payment expiry, auto-complete and payouts) and live-session side effects run in `workers/jobs` (`@workers/jobs`) — not nested inside `server/`.
@@ -580,17 +581,17 @@ pnpm services:logs
 
 ### Ports
 
-| Service       | Port        | Notes                                                                                                      |
-| ------------- | ----------- | ---------------------------------------------------------------------------------------------------------- |
-| `@apps/web`   | 3000        | Next.js storefront                                                                                         |
-| `@server/api` | 3001        | NestJS + Fastify, prefix `/v1`                                                                             |
-| `@apps/admin` | 5173        | Vite dev server                                                                                            |
-| `workers/*`   | —           | No HTTP port: `@workers/jobs` and `@workers/zalo` talk to Postgres + Redis only                            |
-| `e2e`         | 4100–4104   | Test-only ports (web / API / admin / fake gateway / SMTP sink); see `e2e/CLAUDE.md`                        |
-| Postgres      | 5432        | DBs: `ecommerce`, `ecommerce_shadow` (created by `docker/postgres-init.sql`)                               |
-| Redis         | 6379        | Cache + BullMQ                                                                                             |
-| RustFS (S3)   | 9000 / 9001 | S3 API / web console (local `rustfsadmin` / `rustfsadmin`); buckets `kyc` (private), `media` (public read) |
-| Mailhog       | 1025 / 8025 | SMTP / web UI                                                                                              |
+| Service | Port | Notes |
+| --- | --- | --- |
+| `@apps/web` | 3000 | Next.js storefront |
+| `@server/api` | 3001 | NestJS + Fastify, prefix `/v1` |
+| `@apps/admin` | 5173 | Vite dev server |
+| `workers/*` | — | No HTTP port: `@workers/jobs` and `@workers/zalo` talk to Postgres + Redis only |
+| `e2e` | 4100–4104 | Test-only ports (web / API / admin / fake gateway / SMTP sink); see `e2e/CLAUDE.md` |
+| Postgres | 5432 | DBs: `ecommerce`, `ecommerce_shadow` (created by `docker/postgres-init.sql`) |
+| Redis | 6379 | Cache + BullMQ |
+| RustFS (S3) | 9000 / 9001 | S3 API / web console (local `rustfsadmin` / `rustfsadmin`); buckets `kyc` (private), `media` (public read) |
+| Mailhog | 1025 / 8025 | SMTP / web UI |
 
 ### First-time setup
 

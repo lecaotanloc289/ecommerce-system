@@ -597,6 +597,8 @@ model Order {
 
   @@index([customerId])
   @@index([status])
+  /// Analytics range scans (new customers, plan 2026-11-30 T11.6).
+  @@index([createdAt])
   @@map("orders")
 }
 
@@ -653,6 +655,9 @@ model SubOrder {
   @@index([vendorId, status])
   @@index([status])
   @@index([shippingMethodId])
+  /// Analytics range scans: platform reports (createdAt) and shop reports (vendorId, createdAt).
+  @@index([createdAt])
+  @@index([vendorId, createdAt])
   @@map("sub_orders")
 }
 
@@ -750,6 +755,8 @@ model LedgerEntry {
   @@index([subOrderId])
   @@index([vendorId])
   @@index([withdrawalId])
+  /// Analytics: Σ of one account over a date range (platform revenue).
+  @@index([account, createdAt])
   @@map("ledger_entries")
 }
 
@@ -922,6 +929,8 @@ model Refund {
   @@index([paymentId])
   @@index([requestedById])
   @@index([status])
+  /// Analytics: refunds written in a date range.
+  @@index([createdAt])
   @@map("refunds")
 }
 
