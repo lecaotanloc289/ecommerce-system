@@ -86,12 +86,12 @@ function Application({ hasVendor }: { hasVendor: boolean }) {
 
   // Approved: the vendor role only appears in the token after a refresh (roles are re-read there).
   const approved = view?.kind === 'approved';
-  const hasVendorRole = user?.vendorId != null;
+  const hasVendorRole = (user?.vendorId ?? null) !== null;
   React.useEffect(() => {
     if (!approved || hasVendorRole) return;
     let cancelled = false;
     void reload().then((state) => {
-      if (!cancelled && state.user?.vendorId == null) setRefreshFailed(true);
+      if (!cancelled && (state.user?.vendorId ?? null) === null) setRefreshFailed(true);
     });
     return () => {
       cancelled = true;

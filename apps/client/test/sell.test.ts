@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import { VendorApplicationSchema, type VendorApplication } from '@repo/core';
 import { vendorPortalUrl } from '../src/lib/api/config';
 import {
@@ -67,13 +67,13 @@ describe('uploadKycFile', () => {
     expiresAt: '2026-11-23T10:05:00.000Z',
   };
 
-  function deps(): UploadDeps & {
-    presign: ReturnType<typeof vi.fn>;
-    put: ReturnType<typeof vi.fn>;
-  } {
+  function deps(): { presign: Mock<UploadDeps['presign']>; put: Mock<UploadDeps['put']> } {
     return {
-      presign: vi.fn(async () => target),
-      put: vi.fn(async (_t, _f, onProgress: (n: number) => void) => onProgress(0.5)),
+      presign: vi.fn<UploadDeps['presign']>(() => Promise.resolve(target)),
+      put: vi.fn<UploadDeps['put']>((_t, _f, onProgress) => {
+        onProgress(0.5);
+        return Promise.resolve();
+      }),
     };
   }
 

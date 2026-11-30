@@ -107,9 +107,7 @@ describe('auth store', () => {
   });
 
   it('treats a network failure during restore as anonymous (no crash)', async () => {
-    const failing: typeof fetch = async () => {
-      throw new TypeError('network down');
-    };
+    const failing: typeof fetch = () => Promise.reject(new TypeError('network down'));
     const store = createAuthStore({ baseUrl: BASE, fetch: failing });
     await expect(store.restore()).resolves.toEqual({ status: 'anonymous', user: null });
   });

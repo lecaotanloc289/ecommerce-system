@@ -88,7 +88,10 @@ const byPosition = (products: readonly LiveSessionProduct[]): LiveSessionProduct
 function pinnedOf(products: readonly LiveSessionProduct[]): string | null {
   let latest: LiveSessionProduct | null = null;
   for (const p of products) {
-    if (p.pinnedAt !== null && (latest?.pinnedAt == null || p.pinnedAt > latest.pinnedAt)) {
+    if (
+      p.pinnedAt !== null &&
+      (latest === null || latest.pinnedAt === null || p.pinnedAt > latest.pinnedAt)
+    ) {
       latest = p;
     }
   }

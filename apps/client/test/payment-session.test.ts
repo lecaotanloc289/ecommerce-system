@@ -29,14 +29,11 @@ function clock() {
 
 describe('waitForPaymentSession', () => {
   it('keeps polling on 202 and redirects once the session is 200 with a URL', async () => {
-    const replies = [
-      reply(202, { status: 'PENDING' }),
-      reply(202, { status: 'PENDING' }),
-      reply(200, { status: 'PENDING', redirectUrl: 'https://pay.example/session' }),
-    ];
+    const ready = reply(200, { status: 'PENDING', redirectUrl: 'https://pay.example/session' });
+    const replies = [reply(202, { status: 'PENDING' }), reply(202, { status: 'PENDING' }), ready];
     let calls = 0;
     const outcome = await waitForPaymentSession({
-      fetchSession: () => Promise.resolve(replies[calls++] ?? replies[2]!),
+      fetchSession: () => Promise.resolve(replies[calls++] ?? ready),
       ...clock(),
     });
     expect(calls).toBe(3);

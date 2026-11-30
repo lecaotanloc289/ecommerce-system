@@ -20,8 +20,8 @@ export function stepForError(errorCode: string | null): CheckoutStepName | null 
       return 'info';
     case 'checkout.error.shipping-method-invalid':
     case 'checkout.error.shipping-method-missing':
-    // The provider is picked together with shipping.
     case 'payment.error.provider-currency-unsupported':
+      // The provider is picked together with shipping.
       return 'shipping';
     default:
       // Coupon errors (`coupon.error.*`) are fixed on the review step itself.
