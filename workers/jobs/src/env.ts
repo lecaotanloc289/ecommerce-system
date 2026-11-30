@@ -75,6 +75,8 @@ const EnvSchema = z.object({
   JOB_OUTBOX_RETENTION_EVERY_MS: z.coerce.number().int().min(1000).default(86_400_000),
   JOB_CRM_START_CAMPAIGNS_EVERY_MS: z.coerce.number().int().min(1000).default(60_000),
   JOB_CRM_DISPATCH_MESSAGES_EVERY_MS: z.coerce.number().int().min(1000).default(60_000),
+  /** `enforce-sub-order-sla` (T11.2, G5): refund / remind / auto-deliver on the SLA windows. */
+  JOB_ENFORCE_SUB_ORDER_SLA_EVERY_MS: z.coerce.number().int().min(1000).default(600_000),
   /** Rows read per keyset page by a job (each row still gets its own transaction). */
   JOB_BATCH_SIZE: z.coerce.number().int().min(1).max(1000).default(100),
   /** Processed outbox rows older than this many days are deleted (dead letters never are). */

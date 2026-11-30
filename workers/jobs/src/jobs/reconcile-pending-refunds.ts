@@ -1,5 +1,5 @@
 import { DomainError } from '@repo/core';
-import { prisma, toMoney } from '@repo/db';
+import { prisma, queueRefundSucceeded, toMoney } from '@repo/db';
 import { lockOrder } from '../domain/orders';
 import { markPaymentRefundedIfComplete } from '../handlers/refund-requested';
 import type { Logger } from '../logger';
@@ -59,7 +59,8 @@ export async function reconcilePendingRefunds(ctx: JobContext & ReconcileRefunds
  * 4. SUCCEEDED / FAILED → lock the ORDER row first (as every order writer), then:
  *    - a lookup that is not `exact` (VNPay: matched by payment + amount) is applied only when no
  *      other refund of that payment has the same amount — else `skipped` + `error` log;
- *    - SUCCEEDED: Refund SUCCEEDED + `providerRefundId` `WHERE status = 'PENDING'`, then Payment →
+ *    - SUCCEEDED: Refund SUCCEEDED + `providerRefundId` `WHERE status = 'PENDING'` + outbox
+ *      `refund.succeeded` (buyer email), then Payment →
  *      REFUNDED under the same rule as the `refund.requested` handler;
  *    - FAILED: Refund FAILED, `error` log = ops alert; an admin retries it
  *      (`POST /v1/platform/refunds/:id/retry`).
@@ -78,6 +79,7 @@ export async function reconcileRefund(
       amount: true,
       currency: true,
       providerRefundId: true,
+      subOrderId: true,
       payment: {
         select: {
           id: true,
@@ -182,6 +184,11 @@ export async function reconcileRefund(
       return 'done';
     }
     const paymentRefunded = await markPaymentRefundedIfComplete(tx, payment, payment.orderId);
+    await queueRefundSucceeded(tx, {
+      id: refund.id,
+      orderId: payment.orderId,
+      subOrderId: refund.subOrderId,
+    });
     log.info({ paymentRefunded }, 'pending refund reconciled: succeeded');
     return 'done';
   }, JOB_TX_OPTIONS);

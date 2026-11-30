@@ -260,6 +260,7 @@ export async function dispatchMessage(
     await tx.notification.create({
       data: {
         id: notificationId,
+        type: 'CRM',
         userId: message.userId,
         vendorId: message.vendorId,
         title,

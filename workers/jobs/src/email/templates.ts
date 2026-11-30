@@ -1,6 +1,7 @@
-import type { Money, OrderCancelReason } from '@repo/core';
+import type { Money, OrderCancelReason, SubOrderRefundReason } from '@repo/core';
 import {
   createTranslator,
+  REFUND_REASON_KEYS,
   formatDateTime,
   formatMoney,
   type AppLocale,
@@ -250,5 +251,106 @@ export function renderVendorInvitation(input: {
       }),
     ],
     action: { label: t('email.vendorInvitation.accept'), url: input.acceptUrl },
+  });
+}
+
+/** Shop owner / staff: a sub-order was paid and waits to be accepted (G6). */
+export function renderVendorNewOrder(
+  input: Recipient & {
+    orderCode: string;
+    vendorName: string;
+    amount: Money;
+    acceptBy: Date | null;
+    url: string;
+  },
+): EmailContent {
+  const t = createTranslator(input.locale);
+  return layout({
+    t,
+    name: input.name,
+    subject: t('email.vendorNewOrder.subject', {
+      orderCode: input.orderCode,
+      vendor: input.vendorName,
+    }),
+    paragraphs: [
+      t('email.vendorNewOrder.intro', {
+        vendor: input.vendorName,
+        amount: formatMoney(input.amount, input.locale),
+      }),
+      ...(input.acceptBy
+        ? [
+            t('email.vendorNewOrder.deadline', {
+              deadline: formatDateTime(input.acceptBy.toISOString(), input.locale),
+            }),
+          ]
+        : []),
+    ],
+    action: { label: t('email.vendorNewOrder.open'), url: input.url },
+  });
+}
+
+/** Who decided a refund, from its reason code (null = admin refund, D12). */
+function refundedBy(
+  reason: SubOrderRefundReason | null,
+): 'rejected' | 'cancelled' | 'expired' | 'platform' {
+  if (reason === null) return 'platform';
+  if (reason.startsWith('VENDOR_')) return 'rejected';
+  if (reason.startsWith('CUSTOMER_')) return 'cancelled';
+  return 'expired';
+}
+
+/**
+ * Buyer: a whole sub-order was refunded before fulfilment — rejected by the shop, cancelled by the
+ * buyer, expired (SLA) or refunded by an admin (G6). `amount` = what goes back (0 = nothing was
+ * charged).
+ */
+export function renderSubOrderRefunded(
+  input: Recipient & {
+    orderId: string;
+    vendorName: string;
+    reason: SubOrderRefundReason | null;
+    note: string | null;
+    amount: Money;
+    url: string;
+  },
+): EmailContent {
+  const t = createTranslator(input.locale);
+  const by = refundedBy(input.reason);
+  const reasonText =
+    input.reason === null
+      ? null
+      : input.note === null
+        ? t(REFUND_REASON_KEYS[input.reason])
+        : `${t(REFUND_REASON_KEYS[input.reason])} — ${input.note}`;
+  return layout({
+    t,
+    name: input.name,
+    subject: t('email.subOrderRefunded.subject', { orderId: input.orderId }),
+    paragraphs: [
+      t(`email.subOrderRefunded.${by}`, { vendor: input.vendorName }),
+      ...(reasonText !== null && by !== 'cancelled'
+        ? [t('email.subOrderRefunded.reason', { reason: reasonText })]
+        : []),
+      input.amount.amount > 0
+        ? t('email.subOrderRefunded.refund', { amount: formatMoney(input.amount, input.locale) })
+        : t('email.subOrderRefunded.noRefund'),
+    ],
+    action: { label: t('email.viewOrder'), url: input.url },
+  });
+}
+
+/** Buyer: the provider confirmed a refund (`refund.succeeded`). */
+export function renderRefundSucceeded(
+  input: Recipient & { orderId: string; amount: Money; url: string },
+): EmailContent {
+  const t = createTranslator(input.locale);
+  return layout({
+    t,
+    name: input.name,
+    subject: t('email.refundSucceeded.subject', { orderId: input.orderId }),
+    paragraphs: [
+      t('email.refundSucceeded.intro', { amount: formatMoney(input.amount, input.locale) }),
+    ],
+    action: { label: t('email.viewOrder'), url: input.url },
   });
 }
