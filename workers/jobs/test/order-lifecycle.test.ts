@@ -365,6 +365,11 @@ describe('order lifecycle notifications + emails (G6)', () => {
     if (!so) throw new Error('no sub-order');
     await setSubOrderTime(so.subOrder.id, 'shipped_at', -15 * DAY);
     expect(await enforceSubOrderSla(ctx)).toMatchObject({ done: 1 });
+    // The job's outbox row takes `next_attempt_at` from the host clock; the dispatcher compares
+    // with the container's — back-date it like `insertEvent` does (host vs Docker-VM skew).
+    await prisma.outboxEvent.updateMany({
+      data: { nextAttemptAt: new Date(Date.now() - 1000) },
+    });
 
     await dispatcher.pollOnce();
 
