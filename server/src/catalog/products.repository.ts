@@ -98,7 +98,9 @@ export class ProductsRepository {
    * `search_vector` matches `websearch_to_tsquery('simple', q)` (accent-sensitive), (b) `q` is
    * word-similar to the name (pg_trgm `<%`, typo tolerant), or (c) the accent-folded query is a
    * substring of the (already ASCII) slug — this is what makes unaccented Vietnamese work, since
-   * the DB has no `unaccent` extension.
+   * the DB has no `unaccent` extension. Each arm is GIN-indexed (the slug one by
+   * `product_translations_slug_words_trgm_idx` on exactly `replace(slug, '-', ' ')`), so the
+   * planner ORs three index scans instead of reading every translation.
    */
   async searchVisibleIds(q: string, cursor: string | null, take: number): Promise<string[]> {
     const folded = escapeLike(foldForSlugMatch(q));
