@@ -24,7 +24,7 @@ import { cursorPageArgs, toPage } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertNotVendorMember, assertPlatformAdmin } from '../platform/platform-admin-guard';
 import { assertVendorActive, isUniqueViolation } from '../vendor/vendor-scope';
-import { decimalAmount, toCsv } from './csv';
+import { csvDigits, decimalAmount, toCsv } from './csv';
 import {
   assertVendorOwner,
   insertWithdrawalLedger,
@@ -162,11 +162,13 @@ export class WithdrawalsService {
     }
   }
 
-  /** Owner cancels a REQUESTED withdrawal: the amount goes back to the wallet. */
+  /**
+   * Owner cancels a REQUESTED withdrawal: the amount goes back to the wallet. Allowed for a
+   * suspended shop too (it only returns money to the wallet, which stays frozen for withdrawals).
+   */
   async cancel(userId: string, vendorId: string, id: string): Promise<VendorWithdrawal> {
     const row = await this.prisma.client.$transaction(async (tx) => {
       await assertVendorOwner(tx, userId, vendorId);
-      await assertVendorActive(tx, vendorId);
       const wallet = await lockWallet(tx, vendorId);
       const current = await this.lockWithdrawal(tx, id, vendorId);
       if (current.status !== 'REQUESTED') {
@@ -216,13 +218,17 @@ export class WithdrawalsService {
     return this.platformView(row.id);
   }
 
-  /** REQUESTED / APPROVED → REJECTED (+ reason): money back in the wallet, owner emailed. */
+  /**
+   * REQUESTED → REJECTED (+ reason): money back in the wallet, owner emailed. Only before
+   * approval: an APPROVED withdrawal is in the transfer CSV and the money may already have left
+   * the platform's bank, so reversing it could pay the shop twice (409 invalid-status).
+   */
   async reject(adminId: string, id: string, reason: string): Promise<PlatformWithdrawal> {
     await this.prisma.client.$transaction(async (tx) => {
       const vendorId = await this.prepareAdminAction(tx, adminId, id);
       const wallet = await lockWallet(tx, vendorId);
       const current = await this.lockWithdrawal(tx, id, vendorId);
-      if (!OPEN_STATUSES.includes(current.status)) {
+      if (current.status !== 'REQUESTED') {
         throw new DomainError('withdrawal.error.invalid-status', { status: current.status });
       }
       await this.reverse(tx, wallet, current, {
@@ -276,9 +282,16 @@ export class WithdrawalsService {
     const rows = await this.prisma.client.vendorWithdrawal.findMany({
       where: { status },
       orderBy: { id: 'asc' },
-      take: WITHDRAWAL_EXPORT_LIMIT,
+      take: WITHDRAWAL_EXPORT_LIMIT + 1,
       ...WITHDRAWAL_WITH_VENDOR,
     });
+    // Never hand out a silently truncated transfer batch.
+    if (rows.length > WITHDRAWAL_EXPORT_LIMIT) {
+      throw new DomainError('common.error.validation-failed', {
+        reason: 'too-many-rows',
+        limit: WITHDRAWAL_EXPORT_LIMIT,
+      });
+    }
     this.logger.log({ adminId, status, count: rows.length }, 'withdrawals exported');
     return toCsv(
       [
@@ -300,7 +313,7 @@ export class WithdrawalsService {
         r.vendor.displayName,
         r.vendor.slug,
         r.bankName,
-        r.bankAccountNumber,
+        csvDigits(r.bankAccountNumber),
         r.bankAccountHolder,
         decimalAmount(Number(r.amount), r.currency),
         r.currency,

@@ -118,8 +118,10 @@ export class PlatformPayoutsController {
   }
 
   @ApiOperation({
-    summary: 'Reject a REQUESTED / APPROVED withdrawal (money back in the wallet)',
-    description: 'The shop owner is emailed the reason. Other status → 409.',
+    summary: 'Reject a REQUESTED withdrawal (money back in the wallet)',
+    description:
+      'The shop owner is emailed the reason. Not REQUESTED → 409 (an APPROVED one may already ' +
+      'have been transferred: reversing it could pay the shop twice).',
   })
   @ApiHeader(IDEMPOTENCY_HEADER)
   @ZodResponse({ status: 200, description: 'The withdrawal', type: PlatformWithdrawalDto })

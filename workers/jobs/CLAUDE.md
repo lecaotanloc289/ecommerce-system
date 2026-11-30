@@ -314,15 +314,15 @@ must be confirmed by the owner's accountant): for a vendor whose `taxpayer_type`
 HOUSEHOLD or INDIVIDUAL, the rates `PlatformSettings.vatWithholdBps` / `pitWithholdBps` are read **inside the
 payout transaction** and `computeTaxWithholding` (`@repo/core`) gives base = subtotal − vendor discount
 (shipping and platform coupons excluded), VAT and PIT each rounded half-even to the minor unit. When the tax is
-
-> 0, a second ledger group `TAX_WITHHOLDING` follows the payout group: `VENDOR_WALLET −tax`, `TAX_PAYABLE +tax`
-> (both rows carry `vendorId`), so the wallet nets `net − tax` and still equals Σ VENDOR_WALLET. Every payout of
-> such a vendor also writes a `vendor_tax_withholdings` row (taxpayer type, base, both rates, VAT, PIT, the tax
-> group id — null when the tax rounded to 0 —, `created_at` = the payout's DB time), which the platform tax
-> report (`GET /v1/platform/tax-withholdings`) sums. COMPANY → nothing withheld, no row. A tax above the net (only
-> possible with an extreme commission) throws: the row counts as `failed`, nothing is written and the sub-order
-> stays in escrow, retried every run until the data / rates are fixed. The `payout.released` email shows the
-> amount credited (`PAYOUT_OUT` wallet entry + the `TAX_WITHHOLDING` debit) and a "tax withheld" line.
+above zero, a second ledger group `TAX_WITHHOLDING` follows the payout group: `VENDOR_WALLET −tax`,
+`TAX_PAYABLE +tax` (both rows carry `vendorId`), so the wallet nets `net − tax` and still equals Σ
+VENDOR_WALLET. Every payout of such a vendor also writes a `vendor_tax_withholdings` row (taxpayer type, base,
+both rates, VAT, PIT, the tax group id — null when the tax rounded to 0 —, `created_at` = the payout's DB time),
+which the platform tax report (`GET /v1/platform/tax-withholdings`) sums. COMPANY → nothing withheld, no row. A
+tax that cannot be withheld (above the net — only possible with an extreme commission —, or invalid rates) is
+`skipped` with an `error` log, like the wallet-currency case: nothing is written and the sub-order stays in
+escrow, every run, until the data / rates are fixed by hand. The `payout.released` email shows the amount
+credited (`PAYOUT_OUT` wallet entry + the `TAX_WITHHOLDING` debit) and a "tax withheld" line.
 
 **Reconciling PENDING refunds** (`reconcile-pending-refunds.ts`, decision H5; the job is the
 exception to "lock first": the provider is asked before any lock is taken). Per refund:
@@ -495,7 +495,7 @@ provider outage = `failed`, unaskable rows skipped; `test/refund-requested-order
 idempotent redelivery, the sale payment still waits for every sub-order, mismatching event
 dead-letters, payout not blocked + order escrow 0); `test/payout-tax.test.ts` (G2 / G3: HOUSEHOLD
 withholding in its own zero-sum group + record + wallet `net − tax`, half-even rounding and rates read at
-payout time, COMPANY untaxed, tax rounding to 0 still recorded, tax > net fails without writes, concurrent
+payout time, COMPANY untaxed, tax rounding to 0 still recorded, tax > net skipped without writes, concurrent
 runs withhold once; payout email with the tax line, withdrawal paid / rejected emails, wrong vendor
 dead-letters, stale status skipped — the market fixture's vendors default to COMPANY so other payout
 tests keep the plain D7 net); `test/scheduler.test.ts` starts a Redis 7

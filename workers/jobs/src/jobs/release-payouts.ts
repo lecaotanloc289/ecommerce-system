@@ -1,6 +1,7 @@
 import {
   computePayoutPostings,
   computeTaxWithholding,
+  DomainError,
   Money,
   ORDER_AGGREGATE_TYPE,
   PayoutReleasedEventSchema,
@@ -62,8 +63,8 @@ export async function releasePayouts(ctx: JobContext) {
  *    ACTIVE (suspended since the candidate scan) → `skipped` + warn log; retried after reactivation.
  * 3. Wallet must exist in the sub-order currency — else `skipped` + error log (needs a human).
  * 4. Tax withholding (G2) for a HOUSEHOLD / INDIVIDUAL vendor: `computeTaxWithholding` with the
- *    settings' rates (base = subtotal − vendor discount, half-even); tax > net throws (failed,
- *    retried next run). COMPANY → nothing withheld, no record.
+ *    settings' rates (base = subtotal − vendor discount, half-even); tax > net → `skipped` +
+ *    error log (stays in escrow, every run, until fixed by hand). COMPANY → nothing withheld.
  * 5. `payout_released_at = now` `WHERE … IS NULL AND status = 'COMPLETED'` (1 row or throw).
  * 6. Ledger group `PAYOUT_OUT` from `computePayoutPostings`: `PLATFORM_ESCROW −paid`,
  *    `VENDOR_WALLET +net` (vendorId set), `PLATFORM_REVENUE +(commission − platformDiscount)`;
@@ -151,18 +152,29 @@ export async function releasePayout(
     return 'skipped';
   }
 
-  // Tax withheld for HOUSEHOLD / INDIVIDUAL vendors (G2), rates read in this transaction. Throws
-  // (row failed, retried next run, sub-order stays in escrow) if the tax would exceed the net.
+  // Tax withheld for HOUSEHOLD / INDIVIDUAL vendors (G2), rates read in this transaction. A tax
+  // above the net (extreme commission / rates) cannot be withheld: skipped + error log, like the
+  // wallet-currency case — the sub-order stays in escrow until a human fixes the data or rates.
   const rates = withholdsTax(check.taxpayerType) ? await loadWithholdingRates(tx) : null;
-  const withholding = rates
-    ? computeTaxWithholding({
+  let withholding: ReturnType<typeof computeTaxWithholding> = null;
+  if (rates) {
+    try {
+      withholding = computeTaxWithholding({
         taxpayerType: check.taxpayerType,
         subtotal: charges.subtotal,
         vendorDiscount: charges.vendorDiscount,
         net,
         ...rates,
-      })
-    : null;
+      });
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error;
+      log.error(
+        { subOrderId: ref.id, vendorId: so.vendorId, net, rates, reason: error.params.reason },
+        'payout skipped: tax cannot be withheld (e.g. it would exceed the net) — resolve manually',
+      );
+      return 'skipped';
+    }
+  }
   const withheld = withholding?.total ?? Money.zero(so.currency);
 
   const marked = await tx.subOrder.updateMany({

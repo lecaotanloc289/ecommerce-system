@@ -96,6 +96,9 @@ export function WalletPage() {
                 ))}
               </ul>
             )}
+            {wallet.data.pending.length > 0 ? (
+              <p className="text-body-s text-text-muted">{t('admin.payouts.pendingBeforeTax')}</p>
+            ) : null}
           </div>
         </div>
       ) : null}

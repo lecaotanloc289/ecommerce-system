@@ -171,7 +171,7 @@ describe('release-payouts: tax withholding (G2)', () => {
     await expectBooksBalance();
   });
 
-  it('tax above the net fails the row and writes nothing (stays in escrow)', async () => {
+  it('tax above the net skips the row and writes nothing (stays in escrow)', async () => {
     // net = 100 000 − 99 000 = 1 000 < tax 1 500
     const { subOrders } = await completedOrder([
       {
@@ -183,7 +183,7 @@ describe('release-payouts: tax withholding (G2)', () => {
         commission: 99_000n,
       },
     ]);
-    expect(await releasePayouts(ctx)).toMatchObject({ candidates: 1, failed: 1, done: 0 });
+    expect(await releasePayouts(ctx)).toMatchObject({ candidates: 1, skipped: 1, done: 0 });
     const so = await prisma.subOrder.findUniqueOrThrow({
       where: { id: subOrders[0]?.subOrder.id ?? '' },
     });

@@ -197,7 +197,7 @@ describe('vendor withdrawals + tax withholding (Testcontainers)', () => {
       ).toEqual(['WITHDRAWAL', 'ADJUSTMENT']);
     });
 
-    it('reject (from REQUESTED or APPROVED) restores the wallet and emails the reason', async () => {
+    it('reject (only while REQUESTED) restores the wallet and emails the reason', async () => {
       const { vendor, owner } = await shop();
       const boss = await admin();
       const first = (
@@ -218,14 +218,13 @@ describe('vendor withdrawals + tax withholding (Testcontainers)', () => {
         await call(owner, 'POST', '/vendor/withdrawals', vnd(150_000))
       ).json<WithdrawalBody>();
       await call(boss, 'POST', `/platform/withdrawals/${second.id}/approve`);
-      expect(
-        (
-          await call(boss, 'POST', `/platform/withdrawals/${second.id}/reject`, {
-            reason: 'Bounced',
-          })
-        ).statusCode,
-      ).toBe(200);
-      expect(await walletBalance(vendor.id)).toBe(500_000n);
+      // APPROVED may already be transferred (it is in the CSV): no reversal any more.
+      const late = await call(boss, 'POST', `/platform/withdrawals/${second.id}/reject`, {
+        reason: 'Bounced',
+      });
+      expect(late.statusCode).toBe(409);
+      expect(late.json<ErrorBody>().errorCode).toBe('withdrawal.error.invalid-status');
+      expect(await walletBalance(vendor.id)).toBe(350_000n);
 
       const reversal = await t.db.ledgerEntry.findMany({
         where: { withdrawalId: first.id, entryType: 'WITHDRAWAL_REVERSAL' },
@@ -236,7 +235,7 @@ describe('vendor withdrawals + tax withholding (Testcontainers)', () => {
       ]);
       expect(
         await t.db.outboxEvent.count({ where: { eventType: 'vendor.withdrawal.rejected' } }),
-      ).toBe(2);
+      ).toBe(1);
       // A rejected withdrawal cannot be paid; a paid one cannot be rejected.
       const notApproved = await call(boss, 'POST', `/platform/withdrawals/${first.id}/mark-paid`, {
         transferReference: 'FT1',
@@ -359,11 +358,30 @@ describe('vendor withdrawals + tax withholding (Testcontainers)', () => {
       ).toBe(400);
     });
 
-    it('a suspended shop cannot request', async () => {
+    it('a suspended shop cannot request, but can still cancel an open request', async () => {
       const { vendor, owner } = await shop();
+      const open = (
+        await call(owner, 'POST', '/vendor/withdrawals', vnd(100_000))
+      ).json<WithdrawalBody>();
       await t.db.vendor.update({ where: { id: vendor.id }, data: { status: 'SUSPENDED' } });
-      const res = await call(owner, 'POST', '/vendor/withdrawals', vnd(100_000));
-      expect([403]).toContain(res.statusCode);
+      // A token minted before the suspension still carries the vendor role (≤ 15 min).
+      const stale = {
+        authorization: `Bearer ${await t.signAccessToken(owner, ['CUSTOMER', 'VENDOR_OWNER'], vendor.id)}`,
+      };
+      const cancelled = await t.app.inject({
+        method: 'POST',
+        url: `/v1/vendor/withdrawals/${open.id}/cancel`,
+        headers: { ...stale, 'idempotency-key': ulid() },
+      });
+      expect(cancelled.statusCode).toBe(200);
+      const res = await t.app.inject({
+        method: 'POST',
+        url: '/v1/vendor/withdrawals',
+        headers: { ...stale, 'idempotency-key': ulid() },
+        payload: vnd(100_000),
+      });
+      expect(res.statusCode).toBe(403);
+      expect(res.json<ErrorBody>().errorCode).toBe('vendor.error.suspended');
       expect(await walletBalance(vendor.id)).toBe(500_000n);
     });
   });
@@ -631,7 +649,8 @@ describe('vendor withdrawals + tax withholding (Testcontainers)', () => {
       );
       expect(lines).toHaveLength(2);
       expect(lines[1]).toContain(`"${w.id}","'=HYPERLINK(""x"")"`);
-      expect(lines[1]).toContain('"0011000123456","NGUYEN VAN A","250000","VND","APPROVED"');
+      // Account number as Excel text (leading zeros kept, no rounding past 15 digits).
+      expect(lines[1]).toContain('"=""0011000123456""","NGUYEN VAN A","250000","VND","APPROVED"');
       // Only APPROVED by default; REQUESTED on demand.
       const requested = await call(boss, 'GET', '/platform/withdrawals/export?status=REQUESTED');
       expect(requested.body.trim().split('\r\n')).toHaveLength(1);

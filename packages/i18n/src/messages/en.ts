@@ -1938,6 +1938,8 @@ export const en = {
     payouts: {
       nav: 'Payouts',
       heading: 'Payouts',
+      pendingBeforeTax:
+        'Before tax: household and individual shops have VAT and personal income tax withheld when the payout is released.',
       common: {
         amount: 'Amount',
         bank: 'Bank account',

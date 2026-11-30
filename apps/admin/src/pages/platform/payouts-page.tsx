@@ -163,7 +163,8 @@ export function PayoutsPage() {
               {t('admin.payouts.platform.markPaid')}
             </Button>
           ) : null}
-          {w.status === 'REQUESTED' || w.status === 'APPROVED' ? (
+          {/* Only before approval: an APPROVED one may already be in a bank transfer. */}
+          {w.status === 'REQUESTED' ? (
             <Button size="sm" variant="destructive" onClick={() => setRejectTarget(w)}>
               {t('admin.payouts.platform.reject')}
             </Button>

@@ -15,9 +15,25 @@ const FORMULA_START = new Set([
   String.fromCharCode(13),
 ]);
 
-export type CsvValue = string | number | null;
+/**
+ * A digits-only value that spreadsheets must keep as text (bank account numbers: Excel would drop
+ * leading zeros and round anything past 15 digits). Written as `="0011…"`, which Excel shows as
+ * the literal digits; only digits are accepted, so it cannot carry a formula.
+ */
+export interface CsvDigitsText {
+  digits: string;
+}
+
+export type CsvValue = string | number | null | CsvDigitsText;
+
+export function csvDigits(digits: string): CsvDigitsText {
+  return { digits };
+}
 
 export function csvCell(value: CsvValue): string {
+  if (typeof value === 'object' && value !== null) {
+    return /^[0-9]+$/.test(value.digits) ? `"=""${value.digits}"""` : csvCell(value.digits);
+  }
   let text = value === null ? '' : String(value);
   if (typeof value === 'string' && FORMULA_START.has(text.charAt(0))) text = `'${text}`;
   return `"${text.replace(/"/g, '""')}"`;

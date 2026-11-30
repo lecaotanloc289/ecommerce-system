@@ -1927,6 +1927,8 @@ export const vi: Messages = {
     payouts: {
       nav: 'Chi trả cho shop',
       heading: 'Rút tiền',
+      pendingBeforeTax:
+        'Chưa trừ thuế: shop hộ kinh doanh và cá nhân bị khấu trừ thuế GTGT và TNCN khi tiền được chi vào ví.',
       common: {
         amount: 'Số tiền',
         bank: 'Tài khoản ngân hàng',

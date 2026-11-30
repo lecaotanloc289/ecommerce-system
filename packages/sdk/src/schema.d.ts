@@ -1398,8 +1398,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reject a REQUESTED / APPROVED withdrawal (money back in the wallet)
-         * @description The shop owner is emailed the reason. Other status → 409.
+         * Reject a REQUESTED withdrawal (money back in the wallet)
+         * @description The shop owner is emailed the reason. Not REQUESTED → 409 (an APPROVED one may already have been transferred: reversing it could pay the shop twice).
          */
         post: operations["PlatformPayoutsController_reject"];
         delete?: never;
