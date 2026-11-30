@@ -17,6 +17,7 @@ import {
   ConsentSource,
   ConsentAction,
   CrmAutomationKind,
+  TaxpayerType,
 } from '@prisma/client';
 
 // Demo catalog. Each product and variant has a fixed id and is upserted on its own, so adding a
@@ -174,6 +175,8 @@ async function main() {
         slug: v.slug,
         displayName: v.name,
         status: VendorStatus.ACTIVE,
+        // Explicit (G2): the e2e payout flow expects demo shops to have tax withheld.
+        taxpayerType: TaxpayerType.HOUSEHOLD,
       },
     });
     await prisma.userRole.upsert({

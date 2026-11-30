@@ -27,7 +27,7 @@ import { useApiMutation } from '@/lib/use-api-mutation';
 export interface PayoutVendor {
   id: string;
   displayName: string;
-  taxpayerType: TaxpayerType;
+  taxpayerType: TaxpayerType | null;
 }
 
 /**
@@ -64,7 +64,7 @@ function PayoutSettings({
 }) {
   const { t, locale } = useLocale();
   const queryClient = useQueryClient();
-  const [taxpayerType, setTaxpayerType] = useState<TaxpayerType>(vendor.taxpayerType);
+  const [taxpayerType, setTaxpayerType] = useState<TaxpayerType | null>(vendor.taxpayerType);
   const bankKey = ['platform', 'vendor-bank-account', vendor.id];
   const bank = useQuery({
     queryKey: bankKey,
@@ -161,18 +161,28 @@ function PayoutSettings({
       <section className="grid gap-2">
         <FilterSelect
           label={t('admin.payouts.vendor.taxpayerLabel')}
-          value={taxpayerType}
+          value={taxpayerType ?? ''}
           onChange={(e) => {
             const parsed = TaxpayerTypeSchema.safeParse(e.target.value);
             if (parsed.success) setTaxpayerType(parsed.data);
           }}
         >
+          {taxpayerType === null ? (
+            <option value="" disabled>
+              {t('admin.payouts.vendor.taxpayerChoose')}
+            </option>
+          ) : null}
           {TaxpayerTypeSchema.options.map((value) => (
             <option key={value} value={value}>
               {t(`admin.payouts.taxpayer.${value}`)}
             </option>
           ))}
         </FilterSelect>
+        {vendor.taxpayerType === null ? (
+          <p className="text-body-s text-warning-fg">
+            {t('admin.payouts.vendor.taxpayerUnsetHint')}
+          </p>
+        ) : null}
         <p className="text-body-s text-text-muted">{t('admin.payouts.vendor.taxpayerHint')}</p>
         {saveType.isError ? <ErrorAlert error={saveType.error} /> : null}
       </section>
@@ -182,9 +192,9 @@ function PayoutSettings({
           {t('admin.platform.common.close')}
         </Button>
         <Button
-          disabled={taxpayerType === vendor.taxpayerType}
+          disabled={taxpayerType === null || taxpayerType === vendor.taxpayerType}
           loading={saveType.isPending}
-          onClick={() => saveType.mutate(taxpayerType)}
+          onClick={() => taxpayerType && saveType.mutate(taxpayerType)}
         >
           {t('admin.payouts.vendor.saveTaxpayer')}
         </Button>

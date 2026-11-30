@@ -1948,6 +1948,7 @@ export const vi: Messages = {
         HOUSEHOLD: 'Hộ kinh doanh',
         INDIVIDUAL: 'Cá nhân',
         COMPANY: 'Doanh nghiệp',
+        unset: 'Chưa chọn loại người nộp thuế — tạm giữ chi trả',
       },
       bankStatus: {
         NONE: 'Chưa có tài khoản',
@@ -2007,6 +2008,14 @@ export const vi: Messages = {
         transferReference: 'Mã chuyển khoản',
         transferReferenceRequired: 'Nhập mã chuyển khoản (tối đa 100 ký tự).',
         paid: 'Đã đánh dấu đã chi.',
+        transferFailed: 'Chuyển khoản lỗi',
+        transferFailedTitle: 'Chuyển khoản không thành công',
+        transferFailedDescription:
+          'Chỉ dùng khi {amount} chưa hề đến được {shop} (ngân hàng trả lại / từ chối lệnh chuyển, hoặc chưa chuyển). Tiền về lại ví của shop, shop nhận email kèm lý do và có thể yêu cầu rút lại.',
+        transferFailedReason: 'Chuyện gì đã xảy ra (mã giao dịch ngân hàng, lý do)',
+        nothingTransferred: 'Tôi xác nhận shop chưa nhận được tiền của yêu cầu này.',
+        nothingTransferredRequired: 'Hãy xác nhận là chưa có tiền nào được chuyển.',
+        transferFailedDone: 'Đã hoàn yêu cầu rút tiền: tiền đã về lại ví của shop.',
       },
       vendor: {
         column: 'Chi trả',
@@ -2024,6 +2033,9 @@ export const vi: Messages = {
           'Hộ kinh doanh và cá nhân bị khấu trừ thuế GTGT và TNCN khi chi tiền; doanh nghiệp thì không. Áp dụng cho các lần chi từ bây giờ.',
         saveTaxpayer: 'Lưu loại người nộp thuế',
         taxpayerSaved: 'Đã lưu loại người nộp thuế.',
+        taxpayerChoose: 'Chọn loại người nộp thuế',
+        taxpayerUnsetHint:
+          'Chưa xác nhận: shop có từ trước khi khấu trừ thuế, nên các khoản chi đang được giữ lại cho đến khi bạn chọn.',
       },
       tax: {
         nav: 'Thuế khấu trừ',

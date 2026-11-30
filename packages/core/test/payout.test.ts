@@ -7,11 +7,13 @@ import {
   maskAccountNumber,
   Money,
   PlatformSettingsUpdateSchema,
+  PlatformVendorSchema,
   TaxWithholdingReportQuerySchema,
   taxWithholdingPostings,
   VendorBankAccountUpsertSchema,
   WithdrawalCreateSchema,
   WithdrawalMarkPaidSchema,
+  WithdrawalTransferFailedSchema,
   withdrawalPaidPostings,
   withdrawalRequestPostings,
   withdrawalReversalPostings,
@@ -215,6 +217,36 @@ describe('payout schemas', () => {
       true,
     );
     expect(WithdrawalMarkPaidSchema.safeParse({ transferReference: '  ' }).success).toBe(false);
+  });
+
+  it('transfer-failed needs a reason and the explicit nothing-transferred confirmation', () => {
+    const ok = { reason: 'Bank returned the transfer: account closed', nothingTransferred: true };
+    expect(WithdrawalTransferFailedSchema.safeParse(ok).success).toBe(true);
+    expect(
+      WithdrawalTransferFailedSchema.safeParse({ ...ok, nothingTransferred: false }).success,
+    ).toBe(false);
+    expect(WithdrawalTransferFailedSchema.safeParse({ reason: ok.reason }).success).toBe(false);
+    expect(WithdrawalTransferFailedSchema.safeParse({ ...ok, reason: ' ' }).success).toBe(false);
+  });
+
+  it('a platform vendor may have no confirmed taxpayer type (null), never an unknown one', () => {
+    const vendor = {
+      id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+      slug: 'lotus-shop',
+      displayName: 'Lotus Shop',
+      status: 'ACTIVE',
+      suspendedReason: null,
+      commissionBpsOverride: null,
+      ownerId: '01ARZ3NDEKTSV4RRFFQ69G5FAW',
+      ownerName: 'An',
+      ownerEmail: null,
+      createdAt: '2026-11-30T00:00:00.000Z',
+      updatedAt: '2026-11-30T00:00:00.000Z',
+      taxpayerType: null,
+      bankAccountStatus: 'NONE',
+    };
+    expect(PlatformVendorSchema.safeParse(vendor).success).toBe(true);
+    expect(PlatformVendorSchema.safeParse({ ...vendor, taxpayerType: 'NGO' }).success).toBe(false);
   });
 
   it('tax report period: ISO dates, from ≤ to, at most 366 days', () => {

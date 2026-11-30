@@ -1301,7 +1301,7 @@ export interface paths {
         get?: never;
         /**
          * Set a shop's taxpayer type (HOUSEHOLD / INDIVIDUAL are withheld, COMPANY is not)
-         * @description Applies to payouts released from now on. Your own shop → 403.
+         * @description Applies to payouts released from now on. A shop with no confirmed type (`taxpayerType` null: it predates tax withholding) has its payouts held until this is set. Your own shop → 403.
          */
         put: operations["PlatformPayoutsController_setTaxpayerType"];
         post?: never;
@@ -1399,9 +1399,29 @@ export interface paths {
         put?: never;
         /**
          * Reject a REQUESTED withdrawal (money back in the wallet)
-         * @description The shop owner is emailed the reason. Not REQUESTED → 409 (an APPROVED one may already have been transferred: reversing it could pay the shop twice).
+         * @description The shop owner is emailed the reason. Not REQUESTED → 409 (an APPROVED one may already have been transferred: reversing it could pay the shop twice — use transfer-failed).
          */
         post: operations["PlatformPayoutsController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/withdrawals/{id}/transfer-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An APPROVED withdrawal whose bank transfer failed: money back in the wallet
+         * @description For a transfer that bounced, was refused or was never sent. `nothingTransferred: true` is required — reversing a transfer that reached the shop would pay it twice. Status becomes REJECTED (approval fields kept), the owner is emailed the reason and may request again. Not APPROVED → 409 `withdrawal.error.invalid-status`; unknown → 404; your own shop → 403.
+         */
+        post: operations["PlatformPayoutsController_transferFailed"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3327,8 +3347,7 @@ export interface components {
             /** @enum {string} */
             status: "PENDING" | "ACTIVE" | "SUSPENDED";
             suspendedReason: string | null;
-            /** @enum {string} */
-            taxpayerType: "HOUSEHOLD" | "INDIVIDUAL" | "COMPANY";
+            taxpayerType: ("HOUSEHOLD" | "INDIVIDUAL" | "COMPANY") | null;
             /** Format: date-time */
             updatedAt: string;
         };
@@ -3657,8 +3676,7 @@ export interface components {
             /** @enum {string} */
             status: "PENDING" | "ACTIVE" | "SUSPENDED";
             suspendedReason: string | null;
-            /** @enum {string} */
-            taxpayerType: "HOUSEHOLD" | "INDIVIDUAL" | "COMPANY";
+            taxpayerType: ("HOUSEHOLD" | "INDIVIDUAL" | "COMPANY") | null;
             /** Format: date-time */
             updatedAt: string;
         };
@@ -3678,8 +3696,7 @@ export interface components {
                 /** @enum {string} */
                 status: "PENDING" | "ACTIVE" | "SUSPENDED";
                 suspendedReason: string | null;
-                /** @enum {string} */
-                taxpayerType: "HOUSEHOLD" | "INDIVIDUAL" | "COMPANY";
+                taxpayerType: ("HOUSEHOLD" | "INDIVIDUAL" | "COMPANY") | null;
                 /** Format: date-time */
                 updatedAt: string;
             }[];
@@ -4835,6 +4852,11 @@ export interface components {
             transferReference: string;
         };
         WithdrawalRejectDto: {
+            reason: string;
+        };
+        WithdrawalTransferFailedDto: {
+            /** @constant */
+            nothingTransferred: true;
             reason: string;
         };
         ZaloAccountResponseDto_Output: {
@@ -6925,6 +6947,35 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["WithdrawalRejectDto"];
+            };
+        };
+        responses: {
+            /** @description The withdrawal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformWithdrawalDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformPayoutsController_transferFailed: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawalTransferFailedDto"];
             };
         };
         responses: {

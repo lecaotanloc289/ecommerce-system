@@ -26,7 +26,8 @@ type Vendor = {
   ownerName: string;
   ownerEmail: string | null;
   createdAt: string;
-  taxpayerType: TaxpayerType;
+  /** null = not confirmed (shop predates T11.1): payouts held until an admin sets it. */
+  taxpayerType: TaxpayerType | null;
   bankAccountStatus: BankAccountStatus;
 };
 
@@ -114,7 +115,11 @@ export function VendorsPage() {
       header: t('admin.payouts.vendor.column'),
       cell: (v) => (
         <div className="flex flex-col items-start gap-1">
-          <span className="text-body-s">{t(`admin.payouts.taxpayer.${v.taxpayerType}`)}</span>
+          {v.taxpayerType ? (
+            <span className="text-body-s">{t(`admin.payouts.taxpayer.${v.taxpayerType}`)}</span>
+          ) : (
+            <StatusPill tone="warning">{t('admin.payouts.taxpayer.unset')}</StatusPill>
+          )}
           <StatusPill tone={BANK_TONES[v.bankAccountStatus]}>
             {t(`admin.payouts.bankStatus.${v.bankAccountStatus}`)}
           </StatusPill>

@@ -115,6 +115,7 @@ export class VendorPayoutsController {
   @Post('withdrawals/:id/cancel')
   @HttpCode(200)
   @Idempotent()
+  @RateLimit('strict')
   cancel(
     @CurrentUser() user: AuthUser,
     @Param() params: WithdrawalParamsDto,

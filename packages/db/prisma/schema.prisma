@@ -302,8 +302,9 @@ model Vendor {
   createdAt             DateTime     @default(now()) @map("created_at")
   updatedAt             DateTime     @updatedAt @map("updated_at")
   /// Who files the shop's taxes (G2): the platform withholds VAT + PIT at payout for HOUSEHOLD /
-  /// INDIVIDUAL, never for COMPANY.
-  taxpayerType          TaxpayerType @default(HOUSEHOLD) @map("taxpayer_type")
+  /// INDIVIDUAL, never for COMPANY. NULL = not confirmed (vendors that predate T11.1): the payout
+  /// job holds their payouts until a PLATFORM_ADMIN sets it. New vendors default to HOUSEHOLD.
+  taxpayerType          TaxpayerType? @default(HOUSEHOLD) @map("taxpayer_type")
 
   owner            User                  @relation("VendorOwner", fields: [ownerId], references: [id])
   staffRoles       UserRole[]

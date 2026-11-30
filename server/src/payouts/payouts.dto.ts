@@ -19,6 +19,7 @@ import {
   WithdrawalExportQuerySchema,
   WithdrawalMarkPaidSchema,
   WithdrawalRejectSchema,
+  WithdrawalTransferFailedSchema,
 } from '@repo/core';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
@@ -40,6 +41,7 @@ export class PlatformWithdrawalListQueryDto extends createZodDto(
 export class WithdrawalExportQueryDto extends createZodDto(WithdrawalExportQuerySchema) {}
 export class WithdrawalRejectDto extends createZodDto(WithdrawalRejectSchema) {}
 export class WithdrawalMarkPaidDto extends createZodDto(WithdrawalMarkPaidSchema) {}
+export class WithdrawalTransferFailedDto extends createZodDto(WithdrawalTransferFailedSchema) {}
 
 export class VendorParamsDto extends createZodDto(z.object({ id: VendorIdSchema })) {}
 export class PlatformVendorBankAccountResponseDto extends createZodDto(

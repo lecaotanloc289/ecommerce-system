@@ -10,6 +10,7 @@ import {
 import { formatDateTime, formatMoney } from '@repo/i18n';
 import {
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -40,7 +41,8 @@ const PAYOUTS_KEY = ['platform', 'withdrawals'] as const;
 /**
  * `/platform/payouts` (PLATFORM_ADMIN, T11.1 G3): the withdrawal queue. REQUESTED → Approve /
  * Reject; APPROVED → transfer outside the platform (CSV batch), then "Mark paid" with the
- * transfer reference, or Reject (money back in the shop wallet).
+ * transfer reference, or "Transfer failed" when the bank returned / refused it (the admin must
+ * tick that nothing reached the shop; money back in the shop wallet).
  */
 export function PayoutsPage() {
   const { t, locale } = useLocale();
@@ -48,6 +50,9 @@ export function PayoutsPage() {
   const [status, setStatus] = useState('REQUESTED');
   const [rejectTarget, setRejectTarget] = useState<PlatformWithdrawal | null>(null);
   const [paidTarget, setPaidTarget] = useState<PlatformWithdrawal | null>(null);
+  const [failedTarget, setFailedTarget] = useState<PlatformWithdrawal | null>(null);
+  const [nothingTransferred, setNothingTransferred] = useState(false);
+  const [confirmMissing, setConfirmMissing] = useState(false);
   const parsedStatus = WithdrawalStatusSchema.safeParse(status).data;
 
   const list = useCursorList<PlatformWithdrawal>([...PAYOUTS_KEY, parsedStatus], (cursor) =>
@@ -89,6 +94,29 @@ export function PayoutsPage() {
       },
     },
   );
+  const transferFailed = useApiMutation(
+    (v: { id: string; reason: string }, headers) =>
+      unwrap(
+        api.POST('/v1/platform/withdrawals/{id}/transfer-failed', {
+          params: { path: { id: v.id }, header: headers },
+          body: { reason: v.reason, nothingTransferred: true },
+        }),
+      ),
+    {
+      onSuccess: async () => {
+        await refresh();
+        closeFailed();
+        toast.success(t('admin.payouts.platform.transferFailedDone'));
+      },
+    },
+  );
+  function closeFailed() {
+    setFailedTarget(null);
+    setNothingTransferred(false);
+    setConfirmMissing(false);
+    transferFailed.reset();
+    transferFailed.resetAction();
+  }
   const exportCsv = useApiMutation(async (exportStatus: WithdrawalStatus) => {
     const text = await unwrap(
       api.GET('/v1/platform/withdrawals/export', {
@@ -163,6 +191,11 @@ export function PayoutsPage() {
               {t('admin.payouts.platform.markPaid')}
             </Button>
           ) : null}
+          {w.status === 'APPROVED' ? (
+            <Button size="sm" variant="destructive" onClick={() => setFailedTarget(w)}>
+              {t('admin.payouts.platform.transferFailed')}
+            </Button>
+          ) : null}
           {/* Only before approval: an APPROVED one may already be in a bank transfer. */}
           {w.status === 'REQUESTED' ? (
             <Button size="sm" variant="destructive" onClick={() => setRejectTarget(w)}>
@@ -229,6 +262,48 @@ export function PayoutsPage() {
         error={reject.error}
         onConfirm={(reason) => rejectTarget && reject.mutate({ id: rejectTarget.id, reason })}
       />
+      <ConfirmReasonDialog
+        open={failedTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) closeFailed();
+        }}
+        title={t('admin.payouts.platform.transferFailedTitle')}
+        description={t('admin.payouts.platform.transferFailedDescription', {
+          amount: failedTarget ? formatMoney(failedTarget.amount, locale) : '',
+          shop: failedTarget?.vendorName ?? '',
+        })}
+        reasonLabel={t('admin.payouts.platform.transferFailedReason')}
+        confirmLabel={t('admin.payouts.platform.transferFailed')}
+        destructive
+        pending={transferFailed.isPending}
+        error={transferFailed.error}
+        onConfirm={(reason) => {
+          if (!nothingTransferred) {
+            setConfirmMissing(true);
+            return;
+          }
+          if (failedTarget) transferFailed.mutate({ id: failedTarget.id, reason });
+        }}
+      >
+        <div className="grid gap-1">
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="nothing-transferred"
+              checked={nothingTransferred}
+              aria-invalid={confirmMissing && !nothingTransferred}
+              onCheckedChange={(checked) => setNothingTransferred(checked === true)}
+            />
+            <Label htmlFor="nothing-transferred">
+              {t('admin.payouts.platform.nothingTransferred')}
+            </Label>
+          </div>
+          {confirmMissing && !nothingTransferred ? (
+            <p role="alert" className="text-body-s text-danger-fg">
+              {t('admin.payouts.platform.nothingTransferredRequired')}
+            </p>
+          ) : null}
+        </div>
+      </ConfirmReasonDialog>
       <MarkPaidDialog target={paidTarget} onClose={() => setPaidTarget(null)} onDone={refresh} />
     </>
   );

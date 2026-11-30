@@ -46,8 +46,9 @@ export const WITHDRAWAL_EXPORT_LIMIT = 5_000;
  * owner asks for at most the wallet balance; the amount leaves the wallet at once (ledger
  * VENDOR_WALLET → PAYOUT_CLEARING), so it cannot be asked for twice. A PLATFORM_ADMIN approves,
  * transfers outside the platform, then marks it paid with the transfer reference (PAYOUT_CLEARING
- * → VENDOR_BANK); a rejection (admin) or cancellation (owner, while REQUESTED) puts the money back.
- * Locks: wallet row first (request, cancel, reject), then the withdrawal row.
+ * → VENDOR_BANK); a rejection (admin, while REQUESTED), a failed transfer (admin, APPROVED, with
+ * an explicit "nothing was transferred") or a cancellation (owner, while REQUESTED) puts the money
+ * back. Locks: wallet row first (request, cancel, reject, transfer-failed), then the withdrawal row.
  */
 @Injectable()
 export class WithdrawalsService {
@@ -221,7 +222,8 @@ export class WithdrawalsService {
   /**
    * REQUESTED → REJECTED (+ reason): money back in the wallet, owner emailed. Only before
    * approval: an APPROVED withdrawal is in the transfer CSV and the money may already have left
-   * the platform's bank, so reversing it could pay the shop twice (409 invalid-status).
+   * the platform's bank, so reversing it could pay the shop twice (409 invalid-status) — a failed
+   * transfer goes through `transferFailed` instead.
    */
   async reject(adminId: string, id: string, reason: string): Promise<PlatformWithdrawal> {
     await this.prisma.client.$transaction(async (tx) => {
@@ -240,6 +242,34 @@ export class WithdrawalsService {
       await this.emit(tx, 'vendor.withdrawal.rejected', id, vendorId);
     });
     this.logger.log({ adminId, withdrawalId: id }, 'withdrawal rejected');
+    return this.platformView(id);
+  }
+
+  /**
+   * APPROVED → REJECTED when the bank transfer failed (bounced, refused, never sent): money back
+   * in the wallet (WITHDRAWAL_REVERSAL), owner emailed the reason, the shop may request again.
+   * Separate from the pre-approval `reject` on purpose: the admin must state that nothing reached
+   * the shop (`nothingTransferred`, enforced by the body schema) — reversing a transfer that went
+   * out would pay the shop twice. `approvedAt` / `approvedById` stay set, so the row shows it
+   * failed after approval. Same locks as `reject` (wallet, then the withdrawal).
+   */
+  async transferFailed(adminId: string, id: string, reason: string): Promise<PlatformWithdrawal> {
+    await this.prisma.client.$transaction(async (tx) => {
+      const vendorId = await this.prepareAdminAction(tx, adminId, id);
+      const wallet = await lockWallet(tx, vendorId);
+      const current = await this.lockWithdrawal(tx, id, vendorId);
+      if (current.status !== 'APPROVED') {
+        throw new DomainError('withdrawal.error.invalid-status', { status: current.status });
+      }
+      await this.reverse(tx, wallet, current, {
+        status: 'REJECTED',
+        rejectedById: adminId,
+        rejectedAt: new Date(),
+        rejectReason: reason,
+      });
+      await this.emit(tx, 'vendor.withdrawal.rejected', id, vendorId);
+    });
+    this.logger.log({ adminId, withdrawalId: id }, 'withdrawal transfer failed — reversed');
     return this.platformView(id);
   }
 

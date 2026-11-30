@@ -35,8 +35,8 @@ export interface LockedWallet {
 
 /**
  * `SELECT … FROM wallets WHERE vendor_id = $1 FOR UPDATE` — the first lock of every withdrawal
- * write (request, cancel, reject), so two requests of one shop serialise and a reversal cannot
- * interleave with a request. The payout job credits the same row (after its order lock), so it
+ * write (request, cancel, reject, transfer-failed), so two requests of one shop serialise and a
+ * reversal cannot interleave with a request. The payout job credits the same row (after its order lock), so it
  * waits too; no writer takes these two locks in the opposite order.
  */
 export async function lockWallet(tx: Tx, vendorId: string): Promise<LockedWallet> {

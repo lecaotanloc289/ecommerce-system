@@ -57,8 +57,11 @@ export const PlatformVendorSchema = z.object({
   ownerEmail: z.string().nullable(),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
-  /** Who files the shop's taxes (G2); HOUSEHOLD / INDIVIDUAL have tax withheld at payout. */
-  taxpayerType: TaxpayerTypeSchema,
+  /**
+   * Who files the shop's taxes (G2); HOUSEHOLD / INDIVIDUAL have tax withheld at payout. `null` =
+   * not confirmed yet (shops that predate T11.1): payouts are held until an admin sets it.
+   */
+  taxpayerType: TaxpayerTypeSchema.nullable(),
   /** Payout bank account: none entered, entered but unverified, or verified (G3). */
   bankAccountStatus: BankAccountStatusSchema,
 });

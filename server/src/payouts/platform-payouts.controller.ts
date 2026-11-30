@@ -52,6 +52,7 @@ import {
   WithdrawalMarkPaidDto,
   WithdrawalParamsDto,
   WithdrawalRejectDto,
+  WithdrawalTransferFailedDto,
 } from './payouts.dto';
 import { TaxWithholdingsService } from './tax-withholdings.service';
 import { WithdrawalsService } from './withdrawals.service';
@@ -121,7 +122,7 @@ export class PlatformPayoutsController {
     summary: 'Reject a REQUESTED withdrawal (money back in the wallet)',
     description:
       'The shop owner is emailed the reason. Not REQUESTED → 409 (an APPROVED one may already ' +
-      'have been transferred: reversing it could pay the shop twice).',
+      'have been transferred: reversing it could pay the shop twice — use transfer-failed).',
   })
   @ApiHeader(IDEMPOTENCY_HEADER)
   @ZodResponse({ status: 200, description: 'The withdrawal', type: PlatformWithdrawalDto })
@@ -135,6 +136,28 @@ export class PlatformPayoutsController {
     @Body() body: WithdrawalRejectDto,
   ): Promise<PlatformWithdrawal> {
     return this.withdrawals.reject(user.id, params.id, body.reason);
+  }
+
+  @ApiOperation({
+    summary: 'An APPROVED withdrawal whose bank transfer failed: money back in the wallet',
+    description:
+      'For a transfer that bounced, was refused or was never sent. `nothingTransferred: true` is ' +
+      'required — reversing a transfer that reached the shop would pay it twice. Status becomes ' +
+      'REJECTED (approval fields kept), the owner is emailed the reason and may request again. ' +
+      'Not APPROVED → 409 `withdrawal.error.invalid-status`; unknown → 404; your own shop → 403.',
+  })
+  @ApiHeader(IDEMPOTENCY_HEADER)
+  @ZodResponse({ status: 200, description: 'The withdrawal', type: PlatformWithdrawalDto })
+  @Post('withdrawals/:id/transfer-failed')
+  @HttpCode(200)
+  @Idempotent()
+  @RateLimit('strict')
+  transferFailed(
+    @CurrentUser() user: AuthUser,
+    @Param() params: WithdrawalParamsDto,
+    @Body() body: WithdrawalTransferFailedDto,
+  ): Promise<PlatformWithdrawal> {
+    return this.withdrawals.transferFailed(user.id, params.id, body.reason);
   }
 
   @ApiOperation({
@@ -195,12 +218,15 @@ export class PlatformPayoutsController {
 
   @ApiOperation({
     summary: "Set a shop's taxpayer type (HOUSEHOLD / INDIVIDUAL are withheld, COMPANY is not)",
-    description: 'Applies to payouts released from now on. Your own shop → 403.',
+    description:
+      'Applies to payouts released from now on. A shop with no confirmed type (`taxpayerType` ' +
+      'null: it predates tax withholding) has its payouts held until this is set. Your own shop → 403.',
   })
   @ApiHeader(IDEMPOTENCY_HEADER)
   @ZodResponse({ status: 200, description: 'The vendor', type: PayoutPlatformVendorDto })
   @Put('vendors/:id/taxpayer-type')
   @Idempotent()
+  @RateLimit('strict')
   setTaxpayerType(
     @CurrentUser() user: AuthUser,
     @Param() params: VendorParamsDto,

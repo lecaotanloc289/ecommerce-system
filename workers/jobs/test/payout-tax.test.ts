@@ -1,7 +1,7 @@
 import { ulid } from 'ulid';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createHandlers } from '../src/handlers';
-import { releasePayouts } from '../src/jobs/release-payouts';
+import { releasePayout, releasePayouts } from '../src/jobs/release-payouts';
 import { OutboxDispatcher } from '../src/outbox/dispatcher';
 import { FakeMailer, insertEvent, makeUser, prisma, resetDb, silentLog } from './support/fixtures';
 import {
@@ -146,6 +146,36 @@ describe('release-payouts: tax withholding (G2)', () => {
     expect(await prisma.vendorTaxWithholding.count()).toBe(0);
     expect((await ledgerOf()).filter((e) => e.entryType === 'TAX_WITHHOLDING')).toHaveLength(0);
     expect(await walletOf(subOrders[0]?.vendor.id ?? '')).toBe(115_500n);
+  });
+
+  it('taxpayer type not confirmed (NULL): payout held untaxed and unpaid until an admin sets it', async () => {
+    const { order, subOrders } = await completedOrder([
+      { status: 'COMPLETED', taxpayerType: null },
+    ]);
+    const { subOrder, vendor } = subOrders[0] ?? { subOrder: null, vendor: null };
+    if (!subOrder || !vendor) throw new Error('fixture');
+
+    // Not even a candidate (no hourly retry noise) …
+    expect(await releasePayouts(ctx)).toMatchObject({ candidates: 0, done: 0 });
+    // … and refused under the lock too (type cleared between the scan and the lock).
+    expect(
+      await prisma.$transaction((tx) =>
+        releasePayout(tx, { id: subOrder.id, orderId: order.id }, 7, silentLog),
+      ),
+    ).toBe('skipped');
+    expect(
+      (await prisma.subOrder.findUniqueOrThrow({ where: { id: subOrder.id } })).payoutReleasedAt,
+    ).toBeNull();
+    expect(await ledgerOf()).toHaveLength(0);
+    expect(await prisma.vendorTaxWithholding.count()).toBe(0);
+    expect(await walletOf(vendor.id)).toBe(0n);
+
+    // Admin confirms COMPANY → the next run pays the full net, nothing withheld.
+    await prisma.vendor.update({ where: { id: vendor.id }, data: { taxpayerType: 'COMPANY' } });
+    expect(await releasePayouts(ctx)).toMatchObject({ candidates: 1, done: 1 });
+    expect(await prisma.vendorTaxWithholding.count()).toBe(0);
+    expect(await walletOf(vendor.id)).toBe(115_500n);
+    await expectBooksBalance();
   });
 
   it('tax rounding to 0 still records the revenue, without a ledger group', async () => {

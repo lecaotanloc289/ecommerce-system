@@ -27,9 +27,12 @@ interface Candidate {
 /**
  * `release-payouts`: COMPLETED sub-orders, not paid out yet, whose hold period has passed
  * (`completedAt + holdPeriodDays <= now`, DB clock), that carry no PENDING/SUCCEEDED refund and
- * whose vendor is ACTIVE → the vendor's net goes from escrow to its wallet, one transaction per
- * sub-order. A suspended (or otherwise non-ACTIVE) vendor's payouts are held in escrow, not
- * dropped: they are picked up again once the platform reactivates the vendor.
+ * whose vendor is ACTIVE with a confirmed taxpayer type → the vendor's net (minus withheld tax)
+ * goes from escrow to its wallet, one transaction per sub-order. A suspended (or otherwise
+ * non-ACTIVE) vendor's payouts are held in escrow, not dropped: they are picked up again once the
+ * platform reactivates the vendor. Likewise a vendor whose taxpayer type is NULL (shops that
+ * predate T11.1, never confirmed by an admin) is held — neither taxed by a guessed type nor paid
+ * untaxed — until a PLATFORM_ADMIN sets it (the platform vendor list shows "not set").
  */
 export async function releasePayouts(ctx: JobContext) {
   const { holdPeriodDays } = await loadTunables();
@@ -44,7 +47,9 @@ export async function releasePayouts(ctx: JobContext) {
         AND NOT EXISTS (
           SELECT 1 FROM refunds r
           WHERE r.sub_order_id = so.id AND r.status IN ('PENDING', 'SUCCEEDED'))
-        AND EXISTS (SELECT 1 FROM vendors v WHERE v.id = so.vendor_id AND v.status = 'ACTIVE')
+        AND EXISTS (
+          SELECT 1 FROM vendors v
+          WHERE v.id = so.vendor_id AND v.status = 'ACTIVE' AND v.taxpayer_type IS NOT NULL)
         AND so.id > ${afterId}
       ORDER BY so.id
       LIMIT ${limit}::int`,
@@ -59,8 +64,11 @@ export async function releasePayouts(ctx: JobContext) {
  * 1. Lock the ORDER row first (refunds / fulfilment / confirmation take the same first lock), so
  *    two concurrent runs — or a run and an admin refund — serialise here.
  * 2. Re-check under the lock: COMPLETED, `payout_released_at IS NULL`, hold passed (DB clock), no
- *    PENDING/SUCCEEDED refund. Otherwise `skipped` (the other run already paid it). Vendor not
- *    ACTIVE (suspended since the candidate scan) → `skipped` + warn log; retried after reactivation.
+ *    PENDING/SUCCEEDED refund. Otherwise `skipped` (the other run already paid it). The vendor row
+ *    is read `FOR SHARE`: an admin changing its status or taxpayer type (`FOR UPDATE`) and this
+ *    payout serialise, so the payout is taxed under the type in force when it commits.
+ *    Vendor not ACTIVE (suspended since the candidate scan) → `skipped` + warn log; retried after
+ *    reactivation. Taxpayer type NULL → `skipped` + warn log; retried once an admin sets it.
  * 3. Wallet must exist in the sub-order currency — else `skipped` + error log (needs a human).
  * 4. Tax withholding (G2) for a HOUSEHOLD / INDIVIDUAL vendor: `computeTaxWithholding` with the
  *    settings' rates (base = subtotal − vendor discount, half-even); tax > net → `skipped` +
@@ -83,7 +91,7 @@ export async function releasePayout(
   const order = await lockOrder(tx, ref.orderId);
   if (!order) return 'skipped';
   const [check] = await tx.$queryRaw<
-    { due: boolean; vendorId: string; vendorStatus: string; taxpayerType: TaxpayerType }[]
+    { due: boolean; vendorId: string; vendorStatus: string; taxpayerType: TaxpayerType | null }[]
   >`
     SELECT (so.status = 'COMPLETED'
             AND so.payout_released_at IS NULL
@@ -95,12 +103,21 @@ export async function releasePayout(
            v.id AS "vendorId", v.status::text AS "vendorStatus",
            v.taxpayer_type::text AS "taxpayerType"
     FROM sub_orders so JOIN vendors v ON v.id = so.vendor_id
-    WHERE so.id = ${ref.id} AND so.order_id = ${ref.orderId}`;
+    WHERE so.id = ${ref.id} AND so.order_id = ${ref.orderId}
+    FOR SHARE OF v`;
   if (!check?.due) return 'skipped';
   if (check.vendorStatus !== 'ACTIVE') {
     log.warn(
       { subOrderId: ref.id, vendorId: check.vendorId, vendorStatus: check.vendorStatus },
       'payout held: vendor is not ACTIVE — released after reactivation',
+    );
+    return 'skipped';
+  }
+  const taxpayerType = check.taxpayerType;
+  if (taxpayerType === null) {
+    log.warn(
+      { subOrderId: ref.id, vendorId: check.vendorId },
+      'payout held: vendor taxpayer type not confirmed — released once an admin sets it',
     );
     return 'skipped';
   }
@@ -155,12 +172,12 @@ export async function releasePayout(
   // Tax withheld for HOUSEHOLD / INDIVIDUAL vendors (G2), rates read in this transaction. A tax
   // above the net (extreme commission / rates) cannot be withheld: skipped + error log, like the
   // wallet-currency case — the sub-order stays in escrow until a human fixes the data or rates.
-  const rates = withholdsTax(check.taxpayerType) ? await loadWithholdingRates(tx) : null;
+  const rates = withholdsTax(taxpayerType) ? await loadWithholdingRates(tx) : null;
   let withholding: ReturnType<typeof computeTaxWithholding> = null;
   if (rates) {
     try {
       withholding = computeTaxWithholding({
-        taxpayerType: check.taxpayerType,
+        taxpayerType,
         subtotal: charges.subtotal,
         vendorDiscount: charges.vendorDiscount,
         net,
@@ -202,7 +219,7 @@ export async function releasePayout(
         id: ulid(),
         vendorId: so.vendorId,
         subOrderId: ref.id,
-        taxpayerType: check.taxpayerType,
+        taxpayerType,
         currency: so.currency,
         baseAmount: toDbAmount(withholding.base),
         vatBps: rates.vatBps,

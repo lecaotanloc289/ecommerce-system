@@ -39,9 +39,9 @@ export interface SubOrderSpec {
   /**
    * The vendor's taxpayer type (G2). Defaults to COMPANY here (the DB default is HOUSEHOLD) so
    * payout tests that are not about tax assert the plain D7 net; tax tests pass HOUSEHOLD /
-   * INDIVIDUAL (`test/payout-tax.test.ts`).
+   * INDIVIDUAL (`test/payout-tax.test.ts`); `null` = not confirmed (vendors that predate T11.1).
    */
-  taxpayerType?: TaxpayerType;
+  taxpayerType?: TaxpayerType | null;
 }
 
 export interface OrderSpec {
@@ -98,7 +98,7 @@ export async function makeMarketOrder(spec: OrderSpec) {
         slug: `shop-${vendorId.toLowerCase()}`,
         displayName: 'Lotus Shop',
         status: 'ACTIVE',
-        taxpayerType: s.taxpayerType ?? 'COMPANY',
+        taxpayerType: s.taxpayerType === undefined ? 'COMPANY' : s.taxpayerType,
       },
     });
     const wallet =

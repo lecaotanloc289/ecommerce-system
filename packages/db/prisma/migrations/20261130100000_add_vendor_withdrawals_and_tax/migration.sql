@@ -33,8 +33,13 @@ ALTER TYPE "LedgerEntryType" ADD VALUE 'WITHDRAWAL';
 ALTER TYPE "LedgerEntryType" ADD VALUE 'WITHDRAWAL_REVERSAL';
 ALTER TYPE "LedgerEntryType" ADD VALUE 'WITHDRAWAL_PAID';
 
--- AlterTable
-ALTER TABLE "vendors" ADD COLUMN     "taxpayer_type" "TaxpayerType" NOT NULL DEFAULT 'HOUSEHOLD';
+-- AlterTable (hand-split): existing vendors get NULL = taxpayer type not confirmed yet — the
+-- payout job holds their payouts in escrow (nothing withheld, nothing released) until a
+-- PLATFORM_ADMIN sets the type, so a COMPANY is never taxed by a guessed default. Only vendors
+-- created from now on take the HOUSEHOLD default (G2). Adding the column with the DEFAULT in one
+-- statement would fill every existing row with HOUSEHOLD.
+ALTER TABLE "vendors" ADD COLUMN     "taxpayer_type" "TaxpayerType";
+ALTER TABLE "vendors" ALTER COLUMN   "taxpayer_type" SET DEFAULT 'HOUSEHOLD';
 
 -- AlterTable
 ALTER TABLE "ledger_entries" ADD COLUMN     "withdrawal_id" TEXT;

@@ -245,6 +245,41 @@ describe('platform payouts', () => {
     });
   });
 
+  it('transfer failed: needs the reason and the nothing-transferred tick before it is sent', async () => {
+    const sent = fakeApi({
+      'GET /v1/platform/withdrawals': () =>
+        json({ items: [PLATFORM_ROW({ status: 'APPROVED' })], nextCursor: null }),
+      [`POST /v1/platform/withdrawals/${W1}/transfer-failed`]: () =>
+        json(PLATFORM_ROW({ status: 'REJECTED' })),
+    });
+    renderAs(['PLATFORM_ADMIN'], '/platform/payouts');
+    const user = ui();
+    // An APPROVED row has no plain Reject.
+    await user.click(await screen.findByRole('button', { name: 'Transfer failed' }));
+    expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
+    const dialog = await screen.findByRole('dialog');
+    await user.type(
+      within(dialog).getByLabelText('What happened (bank reference, reason)'),
+      'Returned: account closed',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Transfer failed' }));
+    expect(await within(dialog).findByText('Confirm that nothing was transferred.')).toBeTruthy();
+    expect(sent(`POST /v1/platform/withdrawals/${W1}/transfer-failed`)).toHaveLength(0);
+
+    await user.click(
+      within(dialog).getByLabelText('I confirm no money reached the shop for this withdrawal.'),
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Transfer failed' }));
+    await waitFor(() =>
+      expect(sent(`POST /v1/platform/withdrawals/${W1}/transfer-failed`)).toHaveLength(1),
+    );
+    const { body, request } = await bodyOf(
+      sent(`POST /v1/platform/withdrawals/${W1}/transfer-failed`),
+    );
+    expect(body).toEqual({ reason: 'Returned: account closed', nothingTransferred: true });
+    expect(request.headers.get('Idempotency-Key')).toMatch(/^[0-9A-Z]{26}$/);
+  });
+
   it('exports the filtered status as CSV', async () => {
     const createObjectURL = vi.fn(() => 'blob:csv');
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
@@ -396,6 +431,32 @@ describe('platform vendors: payout settings', () => {
     expect(
       (await bodyOf(sent(`PUT /v1/platform/vendors/${OTHER_VENDOR}/taxpayer-type`))).body,
     ).toEqual({ taxpayerType: 'COMPANY' });
+  });
+
+  it('a shop without a confirmed taxpayer type shows "on hold" and must pick one to save', async () => {
+    const sent = fakeApi({
+      'GET /v1/platform/vendors': () =>
+        json({ items: [{ ...VENDOR, taxpayerType: null }], nextCursor: null }),
+      [`GET /v1/platform/vendors/${OTHER_VENDOR}/bank-account`]: () => json(FULL(AT)),
+      [`PUT /v1/platform/vendors/${OTHER_VENDOR}/taxpayer-type`]: () =>
+        json({ ...VENDOR, taxpayerType: 'INDIVIDUAL' }),
+    });
+    renderAs(['PLATFORM_ADMIN'], '/platform/vendors');
+    const user = ui();
+    expect(await screen.findByText('Taxpayer type not set — payouts on hold')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Payout settings' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/its payouts are on hold until you choose/)).toBeTruthy();
+    const save = within(dialog).getByRole('button', { name: 'Save taxpayer type' });
+    expect(save.hasAttribute('disabled')).toBe(true);
+    await user.selectOptions(within(dialog).getByLabelText('Taxpayer type'), 'INDIVIDUAL');
+    await user.click(save);
+    await waitFor(() =>
+      expect(sent(`PUT /v1/platform/vendors/${OTHER_VENDOR}/taxpayer-type`)).toHaveLength(1),
+    );
+    expect(
+      (await bodyOf(sent(`PUT /v1/platform/vendors/${OTHER_VENDOR}/taxpayer-type`))).body,
+    ).toEqual({ taxpayerType: 'INDIVIDUAL' });
   });
 
   it('platform staff see the payout status without the settings button', async () => {

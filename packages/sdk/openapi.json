@@ -3860,12 +3860,19 @@
             ]
           },
           "taxpayerType": {
-            "enum": [
-              "HOUSEHOLD",
-              "INDIVIDUAL",
-              "COMPANY"
-            ],
-            "type": "string"
+            "anyOf": [
+              {
+                "enum": [
+                  "HOUSEHOLD",
+                  "INDIVIDUAL",
+                  "COMPANY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "updatedAt": {
             "format": "date-time",
@@ -5589,12 +5596,19 @@
             ]
           },
           "taxpayerType": {
-            "enum": [
-              "HOUSEHOLD",
-              "INDIVIDUAL",
-              "COMPANY"
-            ],
-            "type": "string"
+            "anyOf": [
+              {
+                "enum": [
+                  "HOUSEHOLD",
+                  "INDIVIDUAL",
+                  "COMPANY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "updatedAt": {
             "format": "date-time",
@@ -5692,12 +5706,19 @@
                   ]
                 },
                 "taxpayerType": {
-                  "enum": [
-                    "HOUSEHOLD",
-                    "INDIVIDUAL",
-                    "COMPANY"
-                  ],
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "HOUSEHOLD",
+                        "INDIVIDUAL",
+                        "COMPANY"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "updatedAt": {
                   "format": "date-time",
@@ -12056,6 +12077,24 @@
         ],
         "type": "object"
       },
+      "WithdrawalTransferFailedDto": {
+        "properties": {
+          "nothingTransferred": {
+            "const": true,
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "nothingTransferred"
+        ],
+        "type": "object"
+      },
       "ZaloAccountResponseDto_Output": {
         "additionalProperties": false,
         "properties": {
@@ -15977,7 +16016,7 @@
     },
     "/v1/platform/vendors/{id}/taxpayer-type": {
       "put": {
-        "description": "Applies to payouts released from now on. Your own shop → 403.",
+        "description": "Applies to payouts released from now on. A shop with no confirmed type (`taxpayerType` null: it predates tax withholding) has its payouts held until this is set. Your own shop → 403.",
         "operationId": "PlatformPayoutsController_setTaxpayerType",
         "parameters": [
           {
@@ -16255,7 +16294,7 @@
     },
     "/v1/platform/withdrawals/{id}/reject": {
       "post": {
-        "description": "The shop owner is emailed the reason. Not REQUESTED → 409 (an APPROVED one may already have been transferred: reversing it could pay the shop twice).",
+        "description": "The shop owner is emailed the reason. Not REQUESTED → 409 (an APPROVED one may already have been transferred: reversing it could pay the shop twice — use transfer-failed).",
         "operationId": "PlatformPayoutsController_reject",
         "parameters": [
           {
@@ -16305,6 +16344,63 @@
           }
         ],
         "summary": "Reject a REQUESTED withdrawal (money back in the wallet)",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/v1/platform/withdrawals/{id}/transfer-failed": {
+      "post": {
+        "description": "For a transfer that bounced, was refused or was never sent. `nothingTransferred: true` is required — reversing a transfer that reached the shop would pay it twice. Status becomes REJECTED (approval fields kept), the owner is emailed the reason and may request again. Not APPROVED → 409 `withdrawal.error.invalid-status`; unknown → 404; your own shop → 403.",
+        "operationId": "PlatformPayoutsController_transferFailed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Client-generated ULID; a retry with the same key replays the first response.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawalTransferFailedDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformWithdrawalDto_Output"
+                }
+              }
+            },
+            "description": "The withdrawal"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "An APPROVED withdrawal whose bank transfer failed: money back in the wallet",
         "tags": [
           "platform"
         ]

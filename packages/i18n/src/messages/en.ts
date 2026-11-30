@@ -1959,6 +1959,7 @@ export const en = {
         HOUSEHOLD: 'Household business',
         INDIVIDUAL: 'Individual',
         COMPANY: 'Company',
+        unset: 'Taxpayer type not set — payouts on hold',
       },
       bankStatus: {
         NONE: 'No bank account',
@@ -2019,6 +2020,14 @@ export const en = {
         transferReference: 'Transfer reference',
         transferReferenceRequired: 'Enter the transfer reference (up to 100 characters).',
         paid: 'Withdrawal marked paid.',
+        transferFailed: 'Transfer failed',
+        transferFailedTitle: 'Bank transfer failed',
+        transferFailedDescription:
+          'Use this only if {amount} never reached {shop} (the bank returned or refused the transfer, or it was never sent). The money goes back to the shop wallet, the shop is emailed the reason and can request again.',
+        transferFailedReason: 'What happened (bank reference, reason)',
+        nothingTransferred: 'I confirm no money reached the shop for this withdrawal.',
+        nothingTransferredRequired: 'Confirm that nothing was transferred.',
+        transferFailedDone: 'Withdrawal reversed: the money is back in the shop wallet.',
       },
       vendor: {
         column: 'Payouts',
@@ -2037,6 +2046,9 @@ export const en = {
           'Household businesses and individuals have VAT and personal income tax withheld from each payout; companies do not. Applies to payouts from now on.',
         saveTaxpayer: 'Save taxpayer type',
         taxpayerSaved: 'Taxpayer type saved.',
+        taxpayerChoose: 'Choose a taxpayer type',
+        taxpayerUnsetHint:
+          'Not confirmed yet: this shop predates tax withholding, so its payouts are on hold until you choose.',
       },
       tax: {
         nav: 'Tax withheld',

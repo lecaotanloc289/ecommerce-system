@@ -161,6 +161,18 @@ export type WithdrawalExportQuery = z.infer<typeof WithdrawalExportQuerySchema>;
 export const WithdrawalRejectSchema = z.object({ reason: requiredText(500) });
 export type WithdrawalReject = z.infer<typeof WithdrawalRejectSchema>;
 
+/**
+ * Body of `POST /v1/platform/withdrawals/:id/transfer-failed`: an APPROVED withdrawal whose bank
+ * transfer never reached the shop (bounced, refused, never sent) goes back to the wallet. The
+ * admin must state that nothing was transferred (`nothingTransferred: true`) — reversing a
+ * transfer that did go out would pay the shop twice — and give the reason / bank reference.
+ */
+export const WithdrawalTransferFailedSchema = z.object({
+  reason: requiredText(500),
+  nothingTransferred: z.literal(true),
+});
+export type WithdrawalTransferFailed = z.infer<typeof WithdrawalTransferFailedSchema>;
+
 /** Body of `POST /v1/platform/withdrawals/:id/mark-paid`: the bank transfer reference. */
 export const WithdrawalMarkPaidSchema = z.object({ transferReference: requiredText(100) });
 export type WithdrawalMarkPaid = z.infer<typeof WithdrawalMarkPaidSchema>;

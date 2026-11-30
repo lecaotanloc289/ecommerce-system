@@ -82,12 +82,19 @@ describe('vendor withdrawal + tax DB invariants', () => {
     ).rejects.toThrow(/platform_settings_min_withdrawal_check/);
   });
 
-  it('defaults: vendors are HOUSEHOLD, settings withhold 1% VAT + 0.5% PIT, min 100 000 VND', async () => {
+  it('defaults: new vendors are HOUSEHOLD (older ones NULL), settings withhold 1% VAT + 0.5% PIT, min 100 000 VND', async () => {
     const vendor = await prisma.vendor.findUniqueOrThrow({
       where: { id: SEED_IDS.vendorA },
       select: { taxpayerType: true },
     });
     expect(vendor.taxpayerType).toBe('HOUSEHOLD');
+    // Nullable with a default: rows that predate the migration stay NULL (not confirmed — the
+    // payout job holds them) instead of being filled with a guessed HOUSEHOLD.
+    const [column] = await prisma.$queryRaw<{ isNullable: string; columnDefault: string | null }[]>`
+      SELECT is_nullable AS "isNullable", column_default AS "columnDefault"
+      FROM information_schema.columns
+      WHERE table_name = 'vendors' AND column_name = 'taxpayer_type'`;
+    expect(column).toEqual({ isNullable: 'YES', columnDefault: `'HOUSEHOLD'::"TaxpayerType"` });
     const settings = await prisma.platformSettings.findFirstOrThrow({
       select: {
         vatWithholdBps: true,

@@ -245,6 +245,77 @@ describe('vendor withdrawals + tax withholding (Testcontainers)', () => {
       await expectBooksBalance(vendor.id);
     });
 
+    it('transfer-failed: APPROVED → REJECTED only with an explicit nothing-transferred, then the shop can withdraw again', async () => {
+      const { vendor, owner } = await shop();
+      const boss = await admin();
+      const w = (
+        await call(owner, 'POST', '/vendor/withdrawals', vnd(200_000))
+      ).json<WithdrawalBody>();
+      const url = `/platform/withdrawals/${w.id}/transfer-failed`;
+      const body = { reason: 'Bank returned FT261130: account closed', nothingTransferred: true };
+
+      // Not approved yet → the plain reject is the path.
+      const early = await call(boss, 'POST', url, body);
+      expect(early.statusCode).toBe(409);
+      expect(early.json<ErrorBody>().errorCode).toBe('withdrawal.error.invalid-status');
+
+      await call(boss, 'POST', `/platform/withdrawals/${w.id}/approve`);
+      for (const bad of [{ reason: body.reason }, { ...body, nothingTransferred: false }]) {
+        expect((await call(boss, 'POST', url, bad)).statusCode).toBe(422);
+      }
+      // A shop owner (no platform role) cannot do it.
+      expect((await call(owner, 'POST', url, body)).statusCode).toBe(403);
+      expect(await walletBalance(vendor.id)).toBe(300_000n);
+
+      const failed = await call(boss, 'POST', url, body);
+      expect(failed.statusCode).toBe(200);
+      expect(failed.json()).toMatchObject({
+        status: 'REJECTED',
+        rejectReason: body.reason,
+        rejectedById: boss.id,
+        approvedById: boss.id,
+      });
+      expect(await walletBalance(vendor.id)).toBe(500_000n);
+      const reversal = await t.db.ledgerEntry.findMany({
+        where: { withdrawalId: w.id, entryType: 'WITHDRAWAL_REVERSAL' },
+      });
+      expect(reversal.map((e) => [e.account, e.amount]).sort()).toEqual([
+        ['PAYOUT_CLEARING', -200_000n],
+        ['VENDOR_WALLET', 200_000n],
+      ]);
+      expect(
+        outboxTypes(await t.db.outboxEvent.findMany({ where: { aggregateId: w.id } })),
+      ).toEqual(['vendor.withdrawal.rejected']);
+
+      // Once reversed it can neither fail again nor be paid; the vendor is no longer blocked.
+      expect((await call(boss, 'POST', url, body)).statusCode).toBe(409);
+      const paid = await call(boss, 'POST', `/platform/withdrawals/${w.id}/mark-paid`, {
+        transferReference: 'FT1',
+      });
+      expect(paid.statusCode).toBe(409);
+      expect((await call(owner, 'POST', '/vendor/withdrawals', vnd(100_000))).statusCode).toBe(201);
+      await expectBooksBalance(vendor.id);
+    });
+
+    it('transfer-failed on a PAID withdrawal → 409, books unchanged', async () => {
+      const { vendor, owner } = await shop();
+      const boss = await admin();
+      const w = (
+        await call(owner, 'POST', '/vendor/withdrawals', vnd(100_000))
+      ).json<WithdrawalBody>();
+      await call(boss, 'POST', `/platform/withdrawals/${w.id}/approve`);
+      await call(boss, 'POST', `/platform/withdrawals/${w.id}/mark-paid`, {
+        transferReference: 'FT2',
+      });
+      const res = await call(boss, 'POST', `/platform/withdrawals/${w.id}/transfer-failed`, {
+        reason: 'Too late',
+        nothingTransferred: true,
+      });
+      expect(res.statusCode).toBe(409);
+      expect(await walletBalance(vendor.id)).toBe(400_000n);
+      await expectBooksBalance(vendor.id);
+    });
+
     it('owner cancels a REQUESTED withdrawal; not once it is approved', async () => {
       const { vendor, owner } = await shop();
       const boss = await admin();
@@ -580,17 +651,23 @@ describe('vendor withdrawals + tax withholding (Testcontainers)', () => {
     it('vendor list shows taxpayer type + bank status; admin sets the taxpayer type', async () => {
       const verified = await shop();
       await shop({ bank: 'unverified' });
-      await shop({ bank: 'none' });
+      const legacy = await shop({ bank: 'none' });
+      // A shop that predates T11.1: the migration left its type NULL (not confirmed).
+      await t.db.vendor.update({ where: { id: legacy.vendor.id }, data: { taxpayerType: null } });
       const boss = await admin();
       const list = await call(boss, 'GET', '/platform/vendors');
+      expect(list.statusCode).toBe(200);
       const statuses = list
-        .json<{ items: { bankAccountStatus: string; taxpayerType: string }[] }>()
-        .items.map((v) => [v.bankAccountStatus, v.taxpayerType]);
-      expect(statuses.sort()).toEqual([
-        ['NONE', 'HOUSEHOLD'],
-        ['UNVERIFIED', 'HOUSEHOLD'],
-        ['VERIFIED', 'HOUSEHOLD'],
-      ]);
+        .json<{ items: { bankAccountStatus: string; taxpayerType: string | null }[] }>()
+        .items.map((v) => `${v.bankAccountStatus}/${v.taxpayerType ?? 'null'}`);
+      expect(statuses.sort()).toEqual(['NONE/null', 'UNVERIFIED/HOUSEHOLD', 'VERIFIED/HOUSEHOLD']);
+      const confirmed = await call(
+        boss,
+        'PUT',
+        `/platform/vendors/${legacy.vendor.id}/taxpayer-type`,
+        { taxpayerType: 'INDIVIDUAL' },
+      );
+      expect(confirmed.json()).toMatchObject({ taxpayerType: 'INDIVIDUAL' });
       const set = await call(boss, 'PUT', `/platform/vendors/${verified.vendor.id}/taxpayer-type`, {
         taxpayerType: 'COMPANY',
       });
