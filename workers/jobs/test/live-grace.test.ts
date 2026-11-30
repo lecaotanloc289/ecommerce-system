@@ -20,7 +20,7 @@ import {
 } from '../src/live/grace-queue';
 import { LiveGraceWorker } from '../src/live/grace-worker';
 import { DEAD_LETTER_AT, OutboxDispatcher } from '../src/outbox/dispatcher';
-import { connectRedis } from '../src/redis';
+import { COMMAND_TIMEOUT_MS, connectRedis } from '../src/redis';
 import { eventRow, FakeMailer, insertEvent, prisma, silentLog } from './support/fixtures';
 import {
   createSession,
@@ -372,4 +372,63 @@ describe('grace queue (real BullMQ)', () => {
       if (!isStopped) await outage.stop();
     }
   }, 20_000);
+
+  it('Redis stall (connected, never answers): the grace enqueue times out, the event is retried, close() returns', async () => {
+    const stalled = await startRedis();
+    const stalledBull = await connectRedis(stalled.url);
+    stalledBull.on('error', () => undefined);
+    const admin = new Redis(stalled.url);
+    const env = parseEnv({
+      NODE_ENV: 'test',
+      DATABASE_URL: process.env.DATABASE_URL,
+      REDIS_URL: stalled.url,
+      CRM_UNSUBSCRIBE_SECRET: 'x'.repeat(32),
+    });
+    const live = createLiveShopping(env, stalledBull, silentLog, new FakeStreamProvider());
+    const dispatcher = new OutboxDispatcher(
+      createHandlers({
+        live: live.handlerDeps,
+        mailer: new FakeMailer(),
+        providers: {},
+        webOrigin: 'http://localhost:3000',
+        adminOrigin: 'http://localhost:5173',
+        apiPublicUrl: 'http://localhost:3001',
+      }),
+      silentLog,
+      { batchSize: 50, concurrency: 2, pollIntervalMs: 10 },
+    );
+    try {
+      await live.handlerDeps.graceQueue.waitUntilReady();
+      const disconnectedAt = secondsAgo(5);
+      const id = await createSession(owner, {
+        status: 'LIVE',
+        encoderDisconnectedAt: disconnectedAt,
+      });
+      const event = await insertEvent('live_session.encoder_disconnected', job(id, disconnectedAt));
+      // Every client's commands now wait unanswered on open connections (a stalled server).
+      await admin.call('CLIENT', 'PAUSE', '60000', 'ALL');
+
+      // Without a command timeout the enqueue never returns: the handler holds its transaction
+      // and the dispatcher lane until the OS drops the socket.
+      const startedAt = Date.now();
+      await dispatcher.pollOnce();
+      expect(Date.now() - startedAt).toBeLessThan(COMMAND_TIMEOUT_MS + 3_000);
+
+      const row = await eventRow(event.id);
+      expect(row.processedAt).toBeNull();
+      expect(row.attempts).toBe(1);
+      expect(row.nextAttemptAt).not.toEqual(DEAD_LETTER_AT);
+      expect(row.lastError).toMatch(/timed out/i);
+
+      // QUIT is not answered either: the connections are dropped after the timeout.
+      const closingAt = Date.now();
+      await live.close();
+      expect(Date.now() - closingAt).toBeLessThan(COMMAND_TIMEOUT_MS + 3_000);
+    } finally {
+      await live.close();
+      admin.disconnect();
+      stalledBull.disconnect();
+      await stalled.stop();
+    }
+  }, 30_000);
 });

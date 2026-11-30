@@ -99,14 +99,25 @@ async function main(): Promise<void> {
   );
 
   const shutdown = new AbortController();
+  const stop = (): void => {
+    shutdown.abort();
+    // In parallel with the dispatcher drain: the running job stops after its current row.
+    void scheduler.close();
+  };
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, () => {
       log.info({ signal }, 'shutting down after the in-flight batch / job row');
-      shutdown.abort();
-      // In parallel with the dispatcher drain: the running job stops after its current row.
-      void scheduler.close();
+      stop();
     });
   }
+  // A bug, but not one that should cost the in-flight batch: stop like on SIGTERM (claimed events
+  // finish or are handed back) and exit 1, instead of Node's default crash, which leaves the
+  // batch's claims leased for 5 min and prints an unstructured stack.
+  process.on('unhandledRejection', (reason) => {
+    log.fatal({ err: describeError(reason) }, 'unhandled promise rejection: shutting down');
+    process.exitCode = 1;
+    stop();
+  });
 
   try {
     await scheduler.start();

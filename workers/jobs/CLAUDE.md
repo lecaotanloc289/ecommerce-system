@@ -15,11 +15,11 @@ the DB (and, for live shopping, the `live:*` Redis keys).
 
 | Path                                | What                                                                                                                                                                                                                                                                 |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/main.ts`                       | Entry: env → logger → Redis ping → live shopping + mailer + providers → job scheduler + live grace worker + dispatcher loop; SIGTERM/SIGINT stop                                                                                                                     |
+| `src/main.ts`                       | Entry: env → logger → Redis ping → live shopping + mailer + providers → job scheduler + live grace worker + dispatcher loop; SIGTERM/SIGINT stop (unhandled rejection: same stop, exit 1)                                                                            |
 | `src/run-job.ts`                    | One-off job run without Redis: `node dist/run-job.js <job-name>` (E2E, operators)                                                                                                                                                                                    |
 | `src/env.ts`                        | Zod env (`parseEnv`); invalid → one error listing every key, exit 1                                                                                                                                                                                                  |
 | `src/logger.ts`                     | pino JSON logger + `describeError` (one line, emails replaced by `[email]`, ≤ 1000 chars)                                                                                                                                                                            |
-| `src/redis.ts`                      | ioredis connection for BullMQ (`maxRetriesPerRequest: null`), pinged at boot                                                                                                                                                                                         |
+| `src/redis.ts`                      | ioredis connection for BullMQ (`maxRetriesPerRequest: null`), pinged at boot; `COMMAND_TIMEOUT_MS` (5 s) for the worker's other connections                                                                                                                          |
 | `src/outbox/dispatcher.ts`          | `OutboxDispatcher` (claim / process / backoff / dead-letter), `DEAD_LETTER_AT`                                                                                                                                                                                       |
 | `src/outbox/handler.ts`             | `defineHandler(schema, fn, { secretKeys? })`, `HandlerContext { tx, log, event }`                                                                                                                                                                                    |
 | `src/outbox/errors.ts`              | `PermanentError` — dead-letter now, no retry                                                                                                                                                                                                                         |
@@ -82,7 +82,12 @@ SET attempts = 0, next_attempt_at = now() AT TIME ZONE 'UTC' WHERE id = '…'`.
    table (`createHandlers`) is the single source of the claimed types. A payload that fails its
    schema for a **registered** type is dead-lettered.
 7. **Shutdown** (SIGTERM): stop claiming, finish in-flight events, hand claimed-but-unstarted ones
-   back (`attempts - 1`, due now). `fly.toml` `kill_timeout = 90s`.
+   back (`attempts - 1`, due now). `fly.toml` `kill_timeout = 90s`. An **unhandled promise
+   rejection** is logged (`fatal`) and stops the worker the same way with exit code 1 — Node's
+   default crash left the batch's claims leased for 5 min. With a stalled Redis the exit still
+   waits on the BullMQ connection (no command timeout by design: closing the BullMQ workers, its
+   `QUIT`) until `kill_timeout`; the outbox drain before it is bounded (the live handlers' Redis
+   commands time out, see "Live shopping").
 
 Delivery is **at-least-once** for effects outside the DB (email, provider session) and
 exactly-once for writes through `ctx.tx`. Handlers must be idempotent: re-read current state, act
@@ -97,7 +102,8 @@ burns attempts. External calls must finish well inside the 60 s transaction: the
 built with a 15 s timeout and 1 network retry (`src/payments/providers.ts`); VNPay
 `createSession` is local signing and its merchant API calls (refund, `querydr`) are aborted after
 15 s (→ `payment.error.provider-unavailable`); SMTP has 10/10/20 s connection/greeting/socket
-timeouts; Cloudflare Stream calls time out after 10 s each. Live shopping needs more connections: a
+timeouts; Cloudflare Stream calls time out after 10 s each; Redis commands of the live handlers
+after 5 s (`COMMAND_TIMEOUT_MS`, `src/redis.ts`). Live shopping needs more connections: a
 `live_session.provision_requested` handler commits its session write on a second connection while
 its event transaction is open, and each running grace job (up to `OUTBOX_CONCURRENCY`) takes one —
 worst case `3 × OUTBOX_CONCURRENCY + 1` with the scheduled job, so set `connection_limit`
@@ -205,10 +211,13 @@ and grace job were folded in here (H2). The API (`server/src/live`) writes the `
 `createLiveShopping` (`src/live/index.ts`) builds the stream provider (`@repo/streaming`), the
 `LiveGraceWorker` and two Redis connections of its own — never the BullMQ connection, whose
 commands wait for Redis for ever during an outage: one for PUBLISH / key commands (default retry
-limits) and one that adds the grace jobs (`enableOfflineQueue: false`). Handlers run inside the
-event's DB transaction and hold a dispatcher lane, so a Redis outage must fail them (retried with
-backoff) — on the BullMQ connection a single `live_session.encoder_disconnected` event would stall
-every other outbox event until Redis is back.
+limits) and one that adds the grace jobs (`enableOfflineQueue: false`), both with a 5 s
+`commandTimeout` (`COMMAND_TIMEOUT_MS`). Handlers run inside the event's DB transaction and hold a
+dispatcher lane, so a Redis outage must fail them (retried with backoff) — on the BullMQ
+connection a single `live_session.encoder_disconnected` event would stall every other outbox
+event until Redis is back. The timeout covers a Redis that keeps the connection but stops
+answering (stalled server, half-open TCP): before it, such an event held its lane until the OS
+dropped the socket (measured: no failure recorded in 40 s; now `Command timed out` after ~5 s).
 
 | Event                               | Action                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -247,7 +256,8 @@ DISCONNECT_TIMEOUT`, `peakViewers = max(db, Redis live:{id}:peak)` + outbox `liv
   re-publish only.
 - **Shutdown:** `live.close()` runs after the dispatcher drain (an in-flight handler may still add a
   grace job): waits for running grace jobs, closes the queue and its two connections (`QUIT` when
-  connected, else the socket is dropped — it never waits for an unreachable Redis).
+  connected, else the socket is dropped — it never waits for an unreachable Redis; an unanswered
+  `QUIT` times out after 5 s and the socket is dropped too).
 
 **Known limits**
 
@@ -489,6 +499,8 @@ and TTLs, idempotent replay, reconnect, disconnect → reconnect → disconnect,
 vendor-ended no-op), retry policy, malformed job data on real BullMQ, end to end through
 `createLiveShopping` (disconnect event → delayed job → ENDED → input retired → clean close), and a
 Redis outage (its container is stopped: the grace enqueue fails at once, the event is retried, the
-poll returns, `close()` does not hang); `test/env.test.ts` — the live env rules. Boundaries use
+poll returns, `close()` does not hang) and a stalled Redis (`CLIENT PAUSE … ALL`: the enqueue times
+out after `COMMAND_TIMEOUT_MS`, the event is retried, `close()` returns); `test/env.test.ts` — the
+live env rules. Boundaries use
 one transaction (where `now()` is fixed) instead of sleeps: `support/market.ts` `setSubOrderTime`
 sets timestamps relative to the DB clock.
