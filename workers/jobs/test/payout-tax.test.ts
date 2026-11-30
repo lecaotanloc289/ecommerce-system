@@ -279,8 +279,8 @@ describe('vendor emails: payout with tax, withdrawal paid / rejected', () => {
     );
   });
 
-  async function withdrawal(status: 'PAID' | 'REJECTED' | 'REQUESTED') {
-    const owner = await makeUser({ email: 'shop@example.com', primaryLocale: 'VI' });
+  async function withdrawal(status: 'PAID' | 'REJECTED' | 'REQUESTED', email = 'shop@example.com') {
+    const owner = await makeUser({ email, primaryLocale: 'VI' });
     const vendorId = ulid();
     await prisma.vendor.create({
       data: {
@@ -359,7 +359,7 @@ describe('vendor emails: payout with tax, withdrawal paid / rejected', () => {
     expect(note?.body).toContain('250.000');
     expect(note?.body).not.toContain('0011000123456');
 
-    const rejected = await withdrawal('REJECTED');
+    const rejected = await withdrawal('REJECTED', 'other-shop@example.com');
     await insertEvent('vendor.withdrawal.rejected', {
       withdrawalId: rejected.id,
       vendorId: rejected.vendorId,
