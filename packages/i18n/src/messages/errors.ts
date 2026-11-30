@@ -126,6 +126,14 @@ export const errorsEn: ErrorMessages = {
     'Your bank account has not been verified by the platform yet.',
   'withdrawal.error.bank-account-changed':
     'The bank account was changed after you opened it. Review the new details and try again.',
+  'category.error.not-found': 'This category does not exist.',
+  'category.error.cycle': 'A category cannot be moved under itself or one of its subcategories.',
+  'category.error.archived': 'This category is archived. Restore it (or its parent) first.',
+  'category.error.has-active-children': 'Archive its subcategories first.',
+  'category.error.in-use':
+    'This category still has products or subcategories, so it can only be archived.',
+  'coupon.error.in-use':
+    'This voucher has already been used: only its end date, usage limits and on/off switch can change.',
 };
 
 export const errorsVi: ErrorMessages = {
@@ -249,4 +257,12 @@ export const errorsVi: ErrorMessages = {
     'Tài khoản ngân hàng của bạn chưa được sàn xác minh.',
   'withdrawal.error.bank-account-changed':
     'Tài khoản ngân hàng đã bị thay đổi sau khi bạn mở. Hãy xem lại thông tin mới rồi thử lại.',
+  'category.error.not-found': 'Danh mục không tồn tại.',
+  'category.error.cycle': 'Không thể chuyển danh mục vào chính nó hoặc danh mục con của nó.',
+  'category.error.archived':
+    'Danh mục đã được lưu trữ. Hãy khôi phục nó (hoặc danh mục cha) trước.',
+  'category.error.has-active-children': 'Hãy lưu trữ các danh mục con trước.',
+  'category.error.in-use': 'Danh mục vẫn còn sản phẩm hoặc danh mục con, chỉ có thể lưu trữ.',
+  'coupon.error.in-use':
+    'Mã giảm giá đã có lượt dùng: chỉ được đổi ngày kết thúc, giới hạn lượt dùng và trạng thái bật / tắt.',
 };

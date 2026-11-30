@@ -43,7 +43,8 @@ export class SeasonalEventsService {
       featured.length === 0
         ? []
         : await this.prisma.client.category.findMany({
-            where: { id: { in: [...new Set(featured)] } },
+            // Archived categories (T11.3) are not public: dropped like deleted ones.
+            where: { id: { in: [...new Set(featured)] }, archivedAt: null },
             include: { translations: true },
           });
     const resolved = new Map<string, { id: string; name: string; slug: string }>();

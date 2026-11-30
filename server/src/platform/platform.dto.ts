@@ -1,7 +1,14 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import {
+  CategoryIdSchema,
   OrderIdSchema,
+  PlatformCategoryCreateSchema,
+  PlatformCategoryListSchema,
+  PlatformCategoryMoveSchema,
+  PlatformCategorySchema,
+  PlatformCategoryUpdateSchema,
+  PlatformVendorCommissionSchema,
   PlatformOrderDetailSchema,
   PlatformOrderListQuerySchema,
   PlatformOrderPageSchema,
@@ -54,3 +61,12 @@ export class PlatformUserParamsDto extends createZodDto(z.object({ id: UserIdSch
 export class PlatformUserRoleParamsDto extends createZodDto(
   z.object({ id: UserIdSchema, role: PlatformRoleSchema }),
 ) {}
+
+export class PlatformVendorCommissionDto extends createZodDto(PlatformVendorCommissionSchema) {}
+
+export class PlatformCategoryListDto extends createZodDto(PlatformCategoryListSchema) {}
+export class PlatformCategoryDto extends createZodDto(PlatformCategorySchema) {}
+export class PlatformCategoryCreateDto extends createZodDto(PlatformCategoryCreateSchema) {}
+export class PlatformCategoryUpdateDto extends createZodDto(PlatformCategoryUpdateSchema) {}
+export class PlatformCategoryMoveDto extends createZodDto(PlatformCategoryMoveSchema) {}
+export class PlatformCategoryParamsDto extends createZodDto(z.object({ id: CategoryIdSchema })) {}

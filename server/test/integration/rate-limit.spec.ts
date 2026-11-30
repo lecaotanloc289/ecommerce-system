@@ -75,6 +75,22 @@ describe('rate limit', () => {
     expect((await t.app.inject({ method, url, ...via(client) })).statusCode).toBe(429);
   });
 
+  it('limits the checkout price preview like checkout (strict bucket)', async () => {
+    // The limiter runs before auth: unauthenticated calls count (401) until the bucket is full.
+    const previewPrice = () =>
+      t.app.inject({
+        method: 'POST',
+        url: '/v1/cart/price-preview',
+        payload: {},
+        ...via('203.0.113.7'),
+      });
+    expect((await previewPrice()).statusCode).toBe(401);
+    expect((await previewPrice()).statusCode).toBe(401);
+    expect((await previewPrice()).statusCode).toBe(429);
+    // The default bucket of the same client is untouched.
+    expect((await me('203.0.113.7')).statusCode).toBe(401);
+  });
+
   it('never limits health probes', async () => {
     for (let i = 0; i < 5; i += 1) {
       const res = await t.app.inject({ method: 'GET', url: '/v1/health', ...via('203.0.113.5') });

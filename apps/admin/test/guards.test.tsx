@@ -103,6 +103,8 @@ describe('vendor roles', () => {
       'Zalo',
       'Wallet',
       'Staff',
+      'Vouchers',
+      'Shop profile',
     ]);
   });
 
@@ -118,10 +120,11 @@ describe('vendor roles', () => {
       'Live',
       'CRM',
       'Zalo',
+      'Vouchers',
     ]);
   });
 
-  it.each(['/vendor/wallet', '/vendor/staff'])(
+  it.each(['/vendor/wallet', '/vendor/staff', '/vendor/settings'])(
     'VENDOR_STAFF deep-linking %s lands on the vendor dashboard',
     async (path) => {
       signInAs(['VENDOR_STAFF']);
@@ -160,6 +163,8 @@ describe('platform roles', () => {
       'Refunds',
       'Live',
       'CRM campaigns',
+      'Categories',
+      'Vouchers',
     ]);
   });
 

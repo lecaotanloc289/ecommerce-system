@@ -14,6 +14,7 @@ import { CouponInput } from '@/components/checkout/coupon-input';
 import { OrderSummary } from '@/components/checkout/order-summary';
 import { useCheckoutGuard } from '@/components/checkout/use-checkout-guard';
 import { usePaymentFlow } from '@/components/checkout/use-payment-flow';
+import { usePricePreview } from '@/components/checkout/use-price-preview';
 import { ProductImage } from '@/components/product/product-image';
 import { useLocale } from '@/i18n/use-locale';
 import { formatMoney } from '@repo/i18n';
@@ -27,6 +28,8 @@ import {
   cartCurrency,
   checkoutFingerprint,
   methodsForVendor,
+  pricePreviewBody,
+  previewTotals,
   vendorIdsOf,
 } from '@/lib/checkout';
 import { STEP_PATH, stepForError } from '@/lib/checkout-errors';
@@ -110,6 +113,19 @@ export default function CheckoutReviewPage() {
   const payable = payableLines(lines);
   const currency = cartCurrency(lines);
   const body = buildCheckoutBody(lines, choices);
+  // Exact price from the server (T11.3) — coupons included; the client estimate is only a
+  // fallback while it loads or when it fails.
+  const price = usePricePreview(
+    ready && placedOrderId === null ? pricePreviewBody(lines, choices) : null,
+    lines,
+  );
+  const exactTotals = price.preview ? previewTotals(price.preview, lines) : null;
+  const priceErrorCode = errorCodeOfThrown(price.error);
+  const couponRejected =
+    priceErrorCode?.startsWith('coupon.error.') === true
+      ? describeError(locale, price.error)
+      : null;
+  const priceFailed = price.error && !couponRejected ? describeError(locale, price.error) : null;
 
   const onPlace = async () => {
     if (!body || placing) return;
@@ -299,6 +315,13 @@ export default function CheckoutReviewPage() {
             </div>
 
             <CouponInput />
+            {couponRejected ? (
+              <Alert variant="danger">
+                <AlertDescription>
+                  {t('checkout.couponRejected', { reason: couponRejected })}
+                </AlertDescription>
+              </Alert>
+            ) : null}
 
             <label
               htmlFor="zaloOptIn"
@@ -327,21 +350,49 @@ export default function CheckoutReviewPage() {
           <div className="lg:sticky lg:top-24 lg:self-start">
             <OrderSummary
               lines={payable}
-              totals={totals}
+              totals={exactTotals ?? totals}
               showItems
-              estimate
+              estimate={exactTotals === null}
               footer={
                 <Button
                   size="lg"
                   fullWidth
-                  disabled={!body || placing}
+                  disabled={!body || placing || couponRejected !== null}
                   aria-busy={placing}
                   onClick={() => void onPlace()}
                 >
                   {placing ? t('checkout.placing') : t('checkout.placeOrder')}
                 </Button>
               }
-            />
+            >
+              {price.preview && price.preview.coupons.length > 0 ? (
+                <ul className="flex flex-col gap-1 text-body-s">
+                  {price.preview.coupons.map((coupon) => (
+                    <li
+                      key={`${coupon.code}-${coupon.vendorId ?? 'platform'}`}
+                      className="flex justify-between"
+                    >
+                      <span className="text-text-muted">
+                        {t('checkout.couponDiscount', { code: coupon.code })}
+                      </span>
+                      <span className="text-success-fg">
+                        − {formatMoney(coupon.discount, locale)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {price.loading ? (
+                <p role="status" className="text-body-s text-text-muted">
+                  {t('checkout.priceLoading')}
+                </p>
+              ) : null}
+              {priceFailed ? (
+                <p role="alert" className="text-body-s text-danger-fg">
+                  {t('checkout.priceFailed', { reason: priceFailed })}
+                </p>
+              ) : null}
+            </OrderSummary>
           </div>
         </div>
       )}

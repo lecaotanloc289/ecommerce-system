@@ -351,6 +351,30 @@ export function ProductForm({
               </li>
             );
           })}
+          {/* Linked categories the picker no longer offers (archived by the platform, T11.3): the
+              link survives a save, so show it to let the vendor drop it. */}
+          {state.categoryIds
+            .filter((categoryId) => !categories.some((c) => c.id === categoryId))
+            .map((categoryId) => {
+              const id = `category-${categoryId}`;
+              return (
+                <li key={categoryId} className="flex items-center gap-2">
+                  <Checkbox
+                    id={id}
+                    checked
+                    disabled={readOnly}
+                    onCheckedChange={() =>
+                      patch({
+                        categoryIds: state.categoryIds.filter((value) => value !== categoryId),
+                      })
+                    }
+                  />
+                  <Label htmlFor={id} className="text-text-muted">
+                    {t('admin.content.categories.hiddenOnProduct', { id: categoryId.slice(-6) })}
+                  </Label>
+                </li>
+              );
+            })}
         </ul>
       </section>
 

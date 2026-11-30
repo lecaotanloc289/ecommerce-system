@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { PlatformVendor, PlatformVendorPage } from '@repo/core';
 import { ZodResponse } from 'nestjs-zod';
@@ -11,6 +21,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Idempotent } from '../common/idempotency/idempotent.decorator';
 import { BEARER_AUTH } from '../openapi/openapi';
 import {
+  PlatformVendorCommissionDto,
   PlatformVendorDto,
   PlatformVendorListQueryDto,
   PlatformVendorPageDto,
@@ -68,5 +79,26 @@ export class PlatformVendorsController {
     @Param() params: PlatformVendorParamsDto,
   ): Promise<PlatformVendor> {
     return this.vendors.reactivate(user.id, params.id);
+  }
+
+  @ApiOperation({
+    summary: "Set or clear the vendor's commission override (admin only)",
+    description:
+      '`commissionBpsOverride` 0..10000 bps wins over category and platform rates at checkout ' +
+      '(`resolveCommissionBps`); `null` = back to the default. Applies to new checkouts only. ' +
+      'An admin who owns or staffs the vendor → 403 `common.error.forbidden {reason: ' +
+      'self-moderation}`; unknown → 404 `vendor.error.not-found`.',
+  })
+  @ApiHeader(IDEMPOTENCY_HEADER)
+  @ZodResponse({ status: 200, description: 'The vendor', type: PlatformVendorDto })
+  @Put(':id/commission')
+  @Roles('PLATFORM_ADMIN')
+  @Idempotent()
+  setCommission(
+    @CurrentUser() user: AuthUser,
+    @Param() params: PlatformVendorParamsDto,
+    @Body() body: PlatformVendorCommissionDto,
+  ): Promise<PlatformVendor> {
+    return this.vendors.setCommission(user.id, params.id, body.commissionBpsOverride);
   }
 }

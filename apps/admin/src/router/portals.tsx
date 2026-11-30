@@ -12,7 +12,10 @@ import {
   Settings,
   ShoppingBag,
   Store,
+  Tag,
   Truck,
+  FolderTree,
+  Ticket,
   UserCog,
   Users,
   Wallet,
@@ -60,6 +63,10 @@ import { WalletPage } from '@/pages/vendor/wallet-page';
 import { ZaloPage } from '@/pages/vendor/zalo-page';
 import { PayoutsPage } from '@/pages/platform/payouts-page';
 import { TaxPage } from '@/pages/platform/tax-page';
+import { CategoriesPage } from '@/pages/platform/categories-page';
+import { PlatformCouponsPage } from '@/pages/platform/coupons-page';
+import { VendorCouponsPage } from '@/pages/vendor/coupons-page';
+import { ShopProfilePage } from '@/pages/vendor/shop-profile-page';
 
 /**
  * One entry = one sidebar link + one route under the portal. `roles` narrows access within the
@@ -137,6 +144,19 @@ export const VENDOR_PORTAL: PortalConfig = {
       icon: Users,
       roles: VENDOR_OWNER_ROLES,
       element: <StaffPage />,
+    },
+    {
+      path: 'coupons',
+      labelKey: 'admin.content.nav.coupons',
+      icon: Ticket,
+      element: <VendorCouponsPage />,
+    },
+    {
+      path: 'settings',
+      labelKey: 'admin.content.nav.shop',
+      icon: Store,
+      roles: VENDOR_OWNER_ROLES,
+      element: <ShopProfilePage />,
     },
   ],
   subRoutes: [
@@ -216,6 +236,18 @@ export const PLATFORM_PORTAL: PortalConfig = {
       icon: Receipt,
       roles: PLATFORM_ADMIN_ROLES,
       element: <TaxPage />,
+    },
+    {
+      path: 'categories',
+      labelKey: 'admin.content.nav.categories',
+      icon: FolderTree,
+      element: <CategoriesPage />,
+    },
+    {
+      path: 'coupons',
+      labelKey: 'admin.content.nav.coupons',
+      icon: Tag,
+      element: <PlatformCouponsPage />,
     },
   ],
 };

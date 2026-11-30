@@ -51,6 +51,38 @@ describe('<ProductForm>', () => {
     expect(onSubmit).toHaveBeenCalledOnce();
   });
 
+  it('shows a linked category the picker no longer offers (archived) and lets the vendor drop it', async () => {
+    // Radix Checkbox measures its bubble input with ResizeObserver, which jsdom lacks.
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const onSubmit = renderForm({
+      initial: {
+        ...emptyProductForm('VND'),
+        nameVi: 'Áo thun',
+        slugVi: 'ao-thun',
+        nameEn: 'T-shirt',
+        slugEn: 't-shirt',
+        categoryIds: [id('C1'), id('ARCH1')],
+        variants: [{ ...emptyVariant(), sku: 'TS-1', price: '150000', stock: '5' }],
+      },
+    });
+    const hidden = screen.getByRole('checkbox', {
+      name: 'Category no longer offered (…0ARCH1) — untick to remove it',
+    });
+    await userEvent.click(hidden);
+    expect(screen.queryByText(/Category no longer offered/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ categoryIds: [id('C1')] });
+    vi.unstubAllGlobals();
+  });
+
   it('blocks stock below the reserved quantity and says how many are reserved', async () => {
     const onSubmit = renderForm();
     expect(screen.getByText('3 reserved by open orders')).toBeTruthy();

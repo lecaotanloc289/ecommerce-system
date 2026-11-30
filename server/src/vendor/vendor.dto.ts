@@ -10,6 +10,8 @@ import {
   VendorProductQuerySchema,
   VendorProductSchema,
   VendorProductVariantSchema,
+  VendorProfileSchema,
+  VendorProfileUpdateSchema,
 } from '@repo/core';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
@@ -31,3 +33,5 @@ export class ShippingMethodInputDto extends createZodDto(ShippingMethodInputSche
 export class ShippingMethodParamsDto extends createZodDto(
   z.object({ id: ShippingMethodIdSchema }),
 ) {}
+export class VendorProfileDto extends createZodDto(VendorProfileSchema) {}
+export class VendorProfileUpdateDto extends createZodDto(VendorProfileUpdateSchema) {}

@@ -32,6 +32,7 @@ import { VendorModule } from './vendor/vendor.module';
 import { VendorOrdersModule } from './vendor-orders/vendor-orders.module';
 import { ZaloModule } from './zalo/zalo.module';
 import { PayoutsModule } from './payouts/payouts.module';
+import { CouponsModule } from './coupons/coupons.module';
 
 const isDev = process.env.NODE_ENV !== 'production';
 
@@ -80,6 +81,7 @@ const isDev = process.env.NODE_ENV !== 'production';
     SeasonalEventsModule,
     LiveModule.register({ devRoutes: devLiveRoutesEnabled(process.env) }),
     PayoutsModule,
+    CouponsModule,
   ],
   providers: [
     { provide: APP_PIPE, useClass: ZodValidationPipe },

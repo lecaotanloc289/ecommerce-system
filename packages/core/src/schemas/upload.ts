@@ -3,7 +3,7 @@ import { HttpUrlSchema } from './common';
 import { IsoDateTimeSchema } from './datetime';
 
 /** What an upload is for — decides the bucket (`kyc` private, others public `media`) and size/type rules. */
-export const UploadPurposeSchema = z.enum(['kyc', 'product-image', 'vendor-logo']);
+export const UploadPurposeSchema = z.enum(['kyc', 'product-image', 'vendor-logo', 'vendor-banner']);
 export type UploadPurpose = z.infer<typeof UploadPurposeSchema>;
 
 /** Hard payload ceiling (bytes). Per-purpose limits are enforced by the server. */

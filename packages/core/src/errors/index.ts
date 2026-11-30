@@ -128,6 +128,13 @@ export const ERROR_CODES = [
   'withdrawal.error.bank-account-missing',
   'withdrawal.error.bank-account-not-verified',
   'withdrawal.error.bank-account-changed',
+  // content admin (plan 2026-11-30 T11.3)
+  'category.error.not-found',
+  'category.error.cycle',
+  'category.error.archived',
+  'category.error.has-active-children',
+  'category.error.in-use',
+  'coupon.error.in-use',
 ] as const;
 
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
@@ -238,6 +245,12 @@ export const ERROR_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   'withdrawal.error.bank-account-missing': 409,
   'withdrawal.error.bank-account-not-verified': 409,
   'withdrawal.error.bank-account-changed': 409,
+  'category.error.not-found': 404,
+  'category.error.cycle': 422,
+  'category.error.archived': 409,
+  'category.error.has-active-children': 409,
+  'category.error.in-use': 409,
+  'coupon.error.in-use': 409,
 };
 
 /** Interpolation values for the translated message (e.g. `{ sku, available }`). */

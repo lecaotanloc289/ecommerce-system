@@ -290,8 +290,19 @@ export class VendorProductsService {
         throw new DomainError('common.error.conflict', { field: 'slug', locale: t.locale });
     }
 
-    // Categories must exist.
-    const categories = await tx.category.count({ where: { id: { in: body.categoryIds } } });
+    // Categories must exist and be live; an archived one (T11.3) may only stay on a product
+    // that already had it (a re-save must not fail), never be newly linked. The rows are held
+    // `FOR SHARE` (id order) until commit, so a platform archive or delete of one of them waits
+    // for this save, or this save waits and then sees it archived / gone — never a link silently
+    // dropped by the delete's cascade, nor a new link to a category archived meanwhile.
+    await tx.$queryRaw`
+      SELECT id FROM categories WHERE id = ANY(${body.categoryIds}::text[]) ORDER BY id FOR SHARE`;
+    const categories = await tx.category.count({
+      where: {
+        id: { in: body.categoryIds },
+        OR: [{ archivedAt: null }, { products: { some: { productId } } }],
+      },
+    });
     if (categories !== body.categoryIds.length) throw invalid('categoryIds');
 
     // Variants: resolve ids (explicit id, else same-product sku), then check sku clashes.

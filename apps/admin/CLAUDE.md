@@ -59,8 +59,8 @@ wrangler.jsonc             Pages project config: `dist` output + `API_ORIGIN` pe
 | `/auth/callback` | public | OAuth landing; shows `?error=<errorCode>` translated |
 | `/invite?token=` | public | Staff invitation: signed out → `/login` (deep link kept); signed in → Accept → `/vendor` |
 | `/` | signed in | 0 portals → "no access" + sign out; 1 → redirect; 2 → workspace chooser |
-| `/vendor`, `/vendor/*` | `VENDOR_OWNER`, `VENDOR_STAFF` | dashboard, products (+`new`, `:id`), orders (+`:id`), shipping, live (+`:id`); wallet + staff **owner only** |
-| `/platform`, `/platform/*` | `PLATFORM_STAFF`, `PLATFORM_ADMIN` | applications, vendors, products, orders, refunds, live; settings, users, seasonal events, payouts + tax **admin only** |
+| `/vendor`, `/vendor/*` | `VENDOR_OWNER`, `VENDOR_STAFF` | dashboard, products (+`new`, `:id`), orders (+`:id`), shipping, live (+`:id`), coupons; wallet + staff + settings **owner only** |
+| `/platform`, `/platform/*` | `PLATFORM_STAFF`, `PLATFORM_ADMIN` | applications, vendors, products, orders, refunds, live, categories, coupons (writes admin only); settings, users, seasonal events, payouts + tax **admin only** |
 | `*` | — | 404 (inside the portal layout under `/vendor/*`, `/platform/*`) |
 
 A user without the portal role is redirected to `/` (which re-routes them); a user lacking a page's
@@ -249,7 +249,7 @@ admin-only rows below (sidebar + route guard + in-page gating; the API enforces 
 | --- | --- | --- |
 | `/platform` | any | Pending applications / refunds counts (first 100, shown "100+" beyond) + 5 recent orders |
 | `/platform/applications` | any | Masked list + status filter. `?id=` opens the detail dialog: full numbers + KYC links (`target=_blank rel=noopener`), fetched on every open with `gcTime: 0` (60 s presigned URLs, never cached). Approve (name + slug, prefilled from the application (see below), 409 → "slug taken") / Reject (reason ≤ 500) |
-| `/platform/vendors` | any | Status filter + search; Suspend (reason) / Reactivate; "Payouts" column: taxpayer type (or a warning pill "not set — payouts on hold" when `taxpayerType` is null: a shop that predates T11.1) + bank account status (T11.1). **ADMIN only:** "Payout settings" (`vendor-payout-dialog.tsx`): full bank account fetched on open (`gcTime: 0`), "Verify bank account" sends the `updatedAt` shown (409 `withdrawal.error.bank-account-changed` refetches the new details), taxpayer type select → `PUT …/taxpayer-type` (an unset type shows a "Choose…" placeholder and a hold hint; Save stays disabled until one is picked) |
+| `/platform/vendors` | any | Status filter + search; Suspend (reason) / Reactivate; "Payouts" column: taxpayer type (or a warning pill "not set — payouts on hold" when `taxpayerType` is null: a shop that predates T11.1) + bank account status (T11.1). **ADMIN only:** "Payout settings" (`vendor-payout-dialog.tsx`): full bank account fetched on open (`gcTime: 0`), "Verify bank account" sends the `updatedAt` shown (409 `withdrawal.error.bank-account-changed` refetches the new details), taxpayer type select → `PUT …/taxpayer-type` (an unset type shows a "Choose…" placeholder and a hold hint; Save stays disabled until one is picked); commission column (override as %, "Default" when none) and **ADMIN only** "Change" → percent dialog (`lib/bps.ts`, empty = back to the default) → `PUT /v1/platform/vendors/:id/commission` (T11.3) |
 | `/platform/payouts` | ADMIN | Withdrawal queue (`payouts-page.tsx`), status filter (default REQUESTED): Approve; Reject (`ConfirmReasonDialog`, money back to the shop — REQUESTED rows only, an APPROVED one may already be transferred); APPROVED → "Mark paid" dialog with the transfer reference (core `WithdrawalMarkPaidSchema`), or "Transfer failed" (`ConfirmReasonDialog` + a required "no money reached the shop" checkbox → `POST …/transfer-failed {reason, nothingTransferred: true}`; money back to the shop wallet). "Export CSV" downloads `GET /v1/platform/withdrawals/export?status=` (filtered status, APPROVED when "all") through the SDK with `parseAs: 'text'` + `lib/download.ts` (a plain link would carry no Bearer token) |
 | `/platform/tax` | ADMIN | Tax-withholding report (`tax-page.tsx`): from / to dates (default: this month in Vietnam time, `defaultTaxPeriod`), rows per shop + taxpayer type + currency, totals per currency, "Export CSV"; the accountant-confirmation note is shown above |
 | `/platform/products` | any | Status / shop / search; Block (reason) / Unblock |
@@ -352,8 +352,11 @@ API, roles and error codes: `server/CLAUDE.md` "Vendor CRM"; decisions C1–C13 
   `issuesByField` before any request; the server's own refusals (empty audience, weekly limit 429, coupon, not
   editable) come back through `ErrorAlert` / `errorMessage`. Scheduling does not auto-retry the weekly limit (429
   `crm.error.campaign-limit-reached` is definite, `retrySchedule`); a saved draft edit resets a shown preview.
-- No vendor coupon endpoint exists, so the voucher is typed as its id (must be a ULID; the API checks ownership /
-  validity → `crm.error.coupon-invalid`).
+- The voucher is picked from the shop's own coupons (`VoucherSelect`, `voucher-select.tsx`, T11.3): the newest 100 of
+  `GET /v1/vendor/coupons`, **ACTIVE only** (`CODE · discount · until date`) — the API accepts a CRM coupon only while
+  `startsAt ≤ now < endsAt`, so a scheduled one would be refused. A stored value no longer listed (expired, switched off,
+  or older than the newest 100 — known limit) stays selectable as "(no longer available)" so a draft is not changed
+  silently. The API still checks ownership / validity → `crm.error.coupon-invalid`.
 - Every write goes through `useApiMutation` (Idempotency-Key); the preview is a plain `useMutation` (its route
   declares no key and writes nothing). Writes invalidate `['vendor', 'crm']`.
 - Tests: `test/vendor/crm.test.tsx` (customer filters + detail + tags + note, segments link, automation save +
@@ -361,6 +364,37 @@ API, roles and error codes: `server/CLAUDE.md` "Vendor CRM"; decisions C1–C13 
   staff gating, list stats, weekly limit shown without retries, preview reset after save) and
   `test/platform-crm.test.tsx` (filters, message column, stop with reason (min length) + Idempotency-Key, API
   refusal, sidebar).
+
+## Content admin (plan 2026-11-30 T11.3)
+
+Server contract: `server/CLAUDE.md` "Platform categories", "Coupons", "Shop profile" (under "Vendor catalog") and the
+commission override (under "Platform admin"). Text under `admin.content.*` (`nav`, `categories`, `commission`, `coupons`,
+`shop`, `voucher`).
+
+| Path (file) | Who | Notes |
+| --- | --- | --- |
+| `/platform/categories` (`pages/platform/categories-page`) | staff read, **admin** writes | `GET /v1/platform/categories` as an indented tree (`toCategoryRows`: depth + siblings from the parents-first list); name in the UI locale with the other language under it, slugs, commission override (% or "Platform rate"), products, Live / Archived. Admin: add (root or subcategory — slugs follow the names via `lib/slug.ts` until edited), edit (vi + en texts, override as %), ↑ / ↓ (`POST …/move` with the neighbour position), "Move" dialog (parent select without its own subtree — `subtreeIds` — + 1-based position), Archive / Restore, Delete (confirm; 409 `category.error.in-use` shown). A slug clash shows the inline "slug taken" text |
+| `/platform/coupons` (`pages/platform/coupons-page`) | staff read, **admin** writes | `CouponManager` over `/v1/platform/coupons`; currencies from `GET /v1/platform-settings/public` |
+| `/vendor/coupons` (`pages/vendor/coupons-page`) | owner + staff read, **owner** writes | `CouponManager` over `/v1/vendor/coupons`; the form offers only the shop currency for owners (`useVendorCurrency`) |
+| `/vendor/settings` (`pages/vendor/shop-profile-page`) | **owner only** (sidebar "Shop profile") | `GET/PUT /v1/vendor/profile`: name, fixed slug (read-only), logo / banner (`uploadFile` with `vendor-logo` / `vendor-banner`, object-URL preview, Remove), description, support hours, return / shipping policies vi + en. `toProfileUpdate`: an untouched image sends no key (kept), Remove sends `null`, a fresh upload its key; blank texts → `null` |
+
+- **`CouponManager`** (`components/coupons/coupon-manager.tsx`, one component for both portals; the page passes a typed
+  `CouponApi` adapter): status filter (derived `CouponStatus`), code search, cursor list (code, discount, minimum spend,
+  window, uses `n / max`, status badge), "Usage" dialog (`GET …/:id` stats, `gcTime: 0`), and for editors "New voucher" /
+  "Edit" / "Turn on|off". The form model is `lib/coupon-form.ts` (`emptyCouponForm`, `couponToForm`, `couponFormToInput`
+  → core `CouponInput` or per-field error keys): percent via `lib/bps.ts`, amounts via `lib/money-input.ts`, limits empty =
+  unlimited, `datetime-local` in the browser time zone. **An untouched start / end sends the exact stored ISO back** (a
+  minute-precision round trip would otherwise change `startsAt`, which the server freezes). A redeemed coupon disables its
+  frozen fields (code, type, value, currency, minimum spend, start) with the server's rule as the description, and a
+  maximum-uses cap below the uses counted when the form opened is refused before sending (`belowUsed`, the server's 422
+  mirrored).
+- **Archived categories on a product:** the product form's picker comes from the public tree, which drops archived
+  categories, but the product keeps such a link (and its commission) on save. `product-form.tsx` therefore lists every
+  linked category the picker does not offer as a ticked "Category no longer offered (…id)" checkbox; unticking removes it.
+- Tests: `test/content-admin.test.tsx` (tree helpers; categories: tree + add subcategory body + move down, slug clash
+  inline, move dialog excludes the subtree + cycle error, staff read-only; commission dialog validation + PUT body, staff
+  without action; coupon form model (incl. cap below uses); platform create body + key; used coupon locked fields + safe edit body; vendor staff
+  read-only; shop profile PUT body (kept logo, removed banner) and staff redirect; CRM voucher picker: running vouchers only + chosen id), `test/vendor/product-form.test.tsx` (an archived linked category is shown and can be dropped).
 
 ## Adding a portal page (T5.3 / T5.4)
 

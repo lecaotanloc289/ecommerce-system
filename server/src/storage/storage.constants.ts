@@ -21,6 +21,7 @@ export const PURPOSE_RULES: Readonly<Record<UploadPurpose, PurposeRule>> = {
   kyc: { bucket: 'kyc', extensions: { ...IMAGES, 'application/pdf': 'pdf' } },
   'product-image': { bucket: 'media', extensions: IMAGES },
   'vendor-logo': { bucket: 'media', extensions: IMAGES },
+  'vendor-banner': { bucket: 'media', extensions: IMAGES },
 };
 
 export const IMAGE_EXTENSIONS = ['jpg', 'png', 'webp'] as const;
