@@ -11,7 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { Cart, CartMergeResult, CartShippingOptions } from '@repo/core';
+import type { Cart, CartMergeResult, CartShippingOptions, PricePreview } from '@repo/core';
 import { ZodResponse } from 'nestjs-zod';
 import type { AuthUser } from '../auth/auth.schemas';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -28,7 +28,10 @@ import {
   CartQueryDto,
   CartShippingOptionsDto,
   CartVariantParamDto,
+  PricePreviewDto,
+  PricePreviewRequestDto,
 } from './cart.dto';
+import { CheckoutService } from '../orders/checkout.service';
 import { CartService } from './cart.service';
 
 const IDEMPOTENCY_HEADER = {
@@ -44,7 +47,10 @@ const IDEMPOTENCY_HEADER = {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('CUSTOMER')
 export class CartController {
-  constructor(private readonly cart: CartService) {}
+  constructor(
+    private readonly cart: CartService,
+    private readonly checkout: CheckoutService,
+  ) {}
 
   @ApiOperation({ summary: 'Current cart, lines grouped by vendor' })
   @ZodResponse({ status: 200, description: 'The cart', type: CartDto })
@@ -106,5 +112,27 @@ export class CartController {
     @Query() query: CartQueryDto,
   ): Promise<CartMergeResult> {
     return this.cart.merge(user.id, body.items, query.locale);
+  }
+
+  /**
+   * No `@Idempotent()`: the preview writes nothing (no stock reservation, no coupon redemption),
+   * so a repeat is harmless — the Golden Rule #3 header is for mutations. Default rate-limit bucket.
+   */
+  @ApiOperation({
+    summary: 'Exact price of a checkout before placing it (no stock held, no coupon used)',
+    description:
+      'Same pricing as `POST /v1/orders/checkout` (`priceOrder`, commission rules, coupon ' +
+      'eligibility) and the same errors (`coupon.error.*`, `checkout.error.*`, ' +
+      '`product.error.*`), so the review step can show final numbers. A concurrent checkout ' +
+      'may still change stock or take the last coupon use before the order is placed.',
+  })
+  @ZodResponse({ status: 200, description: 'The priced order', type: PricePreviewDto })
+  @Post('price-preview')
+  @HttpCode(200)
+  previewPrice(
+    @CurrentUser() user: AuthUser,
+    @Body() body: PricePreviewRequestDto,
+  ): Promise<PricePreview> {
+    return this.checkout.previewPrice(user.id, body);
   }
 }
