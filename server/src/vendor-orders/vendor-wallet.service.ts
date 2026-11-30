@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import {
+  CurrencySchema,
   DomainError,
   type LedgerEntryPage,
   LedgerEntryPageSchema,
   Money,
   type PageQuery,
-  type SubOrderStatus,
   type VendorWallet,
   VendorWalletSchema,
 } from '@repo/core';
@@ -13,14 +13,13 @@ import { toMoney } from '@repo/db';
 import { cursorPageArgs, toPage } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 
-/** Paid, not refunded: the sub-orders whose net will reach the wallet once the payout is released. */
-export const PENDING_PAYOUT_STATUSES: readonly SubOrderStatus[] = [
-  'PAID',
-  'PROCESSING',
-  'SHIPPED',
-  'DELIVERED',
-  'COMPLETED',
-];
+interface PendingSumRow {
+  currency: string;
+  subtotal: bigint;
+  shipping: bigint;
+  discount: bigint;
+  commission: bigint;
+}
 
 /**
  * Vendor wallet + ledger (T3.3), `VENDOR_OWNER` only. Staff are refused by `@Roles`, and the owner
@@ -37,35 +36,32 @@ export class VendorWalletService {
     const { wallet, groups } = await this.prisma.client.$transaction(
       async (tx) => ({
         wallet: await tx.wallet.findUnique({ where: { vendorId } }),
-        groups: await tx.subOrder.groupBy({
-          by: ['currency'],
-          where: {
-            vendorId,
-            status: { in: [...PENDING_PAYOUT_STATUSES] },
-            payoutReleasedAt: null,
-          },
-          _sum: {
-            subtotalAmount: true,
-            shippingAmount: true,
-            discountAmount: true,
-            commissionAmount: true,
-          },
-        }),
+        // Pending = paid, not refunded (PAID..COMPLETED) and not paid out yet. Raw SQL with the
+        // statuses as literals: only then can the planner prove the partial index
+        // `sub_orders_payout_pending_idx` applies and read the in-flight sub-orders instead of the
+        // vendor's whole paid-out history (Prisma binds enum values as `CAST($n::text AS …)`,
+        // which defeats that proof).
+        groups: await tx.$queryRaw<PendingSumRow[]>`
+          SELECT currency::text AS currency,
+            SUM(subtotal_amount)::bigint AS subtotal, SUM(shipping_amount)::bigint AS shipping,
+            SUM(discount_amount)::bigint AS discount, SUM(commission_amount)::bigint AS commission
+          FROM sub_orders
+          WHERE vendor_id = ${vendorId} AND payout_released_at IS NULL
+            AND status IN ('PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'COMPLETED')
+          GROUP BY currency`,
       }),
       { isolationLevel: 'RepeatableRead' },
     );
     if (!wallet) throw new DomainError('common.error.not-found');
     // Alphabetical by code (Postgres would order the enum by declaration order).
     groups.sort((a, b) => a.currency.localeCompare(b.currency));
-    const pending = groups.map(({ currency, _sum: s }) => {
-      const money = (amount: bigint | null) => toMoney(amount ?? 0n, currency);
+    const pending = groups.map((row) => {
+      const currency = CurrencySchema.parse(row.currency);
+      const money = (amount: bigint) => toMoney(amount, currency);
       // Σ net_i (D7) = Σ subtotal + Σ shipping − Σ vendorDiscount − Σ commission
       return Money.subtract(
-        Money.subtract(
-          Money.add(money(s.subtotalAmount), money(s.shippingAmount)),
-          money(s.discountAmount),
-        ),
-        money(s.commissionAmount),
+        Money.subtract(Money.add(money(row.subtotal), money(row.shipping)), money(row.discount)),
+        money(row.commission),
       );
     });
 

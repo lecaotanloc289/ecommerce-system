@@ -265,6 +265,35 @@ describe('public catalog API', () => {
       // rated first (5.0, 3.0), then unrated products newest first
       expect(await walk('rating')).toEqual([p300.id, p100a.id, p200b.id, p100b.id, p200a.id]);
     });
+
+    it('rating order follows reviews added and removed later (2 dp average, ties newest first)', async () => {
+      const { vendor } = await makeVendor(t.db);
+      const [a, b, c] = [
+        await makeProduct(t.db, { vendorId: vendor.id }),
+        await makeProduct(t.db, { vendorId: vendor.id }),
+        await makeProduct(t.db, { vendorId: vendor.id }),
+      ];
+      if (!a || !b || !c) throw new Error('setup');
+      const ids = async () => (await getPage('/v1/products?sort=rating')).items.map((p) => p.id);
+      expect(await ids()).toEqual([c.id, b.id, a.id]);
+
+      await addReviews(a.id, [4, 5]); // 4.50
+      await addReviews(b.id, [5, 4, 5, 4]); // 4.50 — tie, b is newer
+      await addReviews(c.id, [5, 4, 4]); // 4.33
+      expect(await ids()).toEqual([b.id, a.id, c.id]);
+
+      await t.db.review.deleteMany({ where: { productId: a.id, rating: 4 } }); // a → 5.00
+      expect(await ids()).toEqual([a.id, b.id, c.id]);
+    });
+
+    it('a cursor that is not a product gives an empty page', async () => {
+      const { vendor } = await makeVendor(t.db);
+      await makeProduct(t.db, { vendorId: vendor.id, price: 100 });
+      for (const sort of ['newest', 'price_asc', 'price_desc', 'rating']) {
+        const page = await getPage(`/v1/products?sort=${sort}&cursor=${ulid()}`);
+        expect(page).toEqual({ items: [], nextCursor: null });
+      }
+    });
   });
 
   describe('search', () => {
