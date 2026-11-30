@@ -145,7 +145,10 @@ export const PlatformAnalyticsSummarySchema = AnalyticsRangeSchema.extend({
   activeVendors: Count,
   /** Shops with at least one paid sub-order placed in the range (this currency). */
   sellingVendors: Count,
-  /** Customers whose first paid order (any currency) was placed in the range. */
+  /**
+   * Customers whose first paid order on the platform was placed in the range. A platform-wide
+   * count, NOT filtered by the report currency (a customer is new once, whatever they paid in).
+   */
   newCustomers: Count,
 });
 export type PlatformAnalyticsSummary = z.infer<typeof PlatformAnalyticsSummarySchema>;

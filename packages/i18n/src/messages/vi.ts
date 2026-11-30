@@ -1935,6 +1935,7 @@ export const vi: Messages = {
           'Theo sổ cái: hoa hồng trừ mã giảm giá của sàn, ghi nhận khi chi trả cho shop.',
         commission: 'Trên các đơn không bị hoàn tiền.',
         sellingVendors: 'Tổng cộng {count} shop đang hoạt động.',
+        newCustomers: 'Lần đầu thanh toán trên sàn trong khoảng này, mọi loại tiền.',
         sales:
           'Đơn đã thanh toán, đặt trong khoảng này (tiền hàng + phí ship − mã giảm giá của shop).',
         net: 'Số tiền các đơn này sẽ chuyển vào ví khi được chi trả.',

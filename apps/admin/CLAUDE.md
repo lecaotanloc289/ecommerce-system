@@ -385,12 +385,13 @@ API, metric definitions and roles: `server/CLAUDE.md` "Analytics". Text under `a
   of the Vietnam calendar day).
 - **Rankings:** top shops + top categories (platform), top products (vendor), 10 rows, names in the UI locale.
 - **CSV export:** the daily series of the period (`date, money columns as exact decimals via moneyToDecimal,
-counts`), headers translated + currency, RFC 4180 quoting (`toCsv`), UTF-8 BOM, file
+counts`), headers translated + currency, RFC 4180 quoting (`toCsv`; a text cell starting with `=` `+` `-` `@`,
+  tab or CR gets a leading `'` against CSV formula injection — numbers and plain decimals stay numeric), UTF-8 BOM, file
   `platform-analytics_<from>_<to>_<currency>.csv` / `shop-analytics_…`.
 - **Queue counts** come from the count endpoints (`/v1/platform/analytics/queues`, `/v1/vendor/sub-orders/counts`)
   — the old "first 100 of the list, shown 100+" hack is gone. The vendor count query key is
   `['vendor', 'orders', 'counts']`, so the order actions' `['vendor', 'orders']` invalidation refreshes it.
-- Tests: `test/analytics.test.tsx` (CSV decimals + quoting, Vietnam presets, range validation; platform KPIs,
+- Tests: `test/analytics.test.tsx` (CSV decimals + quoting + formula neutralising, Vietnam presets, range validation; platform KPIs,
   chart bars, rankings, default 30-day request, metric switch incl. negative bars, preset → URL + request,
   currency switch, invalid custom range without request, CSV content; vendor owner counts past 100 + earnings
   panel, staff without earnings or wallet request) and the dashboard case in `test/platform-pages.test.tsx`

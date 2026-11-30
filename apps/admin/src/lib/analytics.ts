@@ -91,10 +91,22 @@ export function moneyToDecimal(money: Money): string {
   return `${negative ? '-' : ''}${whole}.${padded.slice(-digits)}`;
 }
 
-/** RFC 4180 CSV: every cell quoted when it holds a comma, quote or line break. */
+/** A plain decimal (`-1.50`, `150000`): left as a number cell, never treated as a formula. */
+const DECIMAL = /^-?\d+(\.\d+)?$/;
+/** Leading characters a spreadsheet app reads as the start of a formula. */
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+/**
+ * RFC 4180 CSV: every cell quoted when it holds a comma, quote or line break. A text cell that
+ * starts like a formula (`=`, `+`, `-`, `@`, tab, CR) gets a leading `'` so Excel / Sheets show
+ * it as text instead of running it (CSV injection); numbers and plain decimals stay numeric.
+ */
 export function toCsv(rows: readonly (readonly (string | number)[])[]): string {
   const cell = (value: string | number) => {
-    const text = String(value);
+    let text = String(value);
+    if (typeof value === 'string' && !DECIMAL.test(text) && FORMULA_START.test(text)) {
+      text = `'${text}`;
+    }
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');

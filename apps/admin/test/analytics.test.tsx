@@ -205,6 +205,18 @@ describe('analytics helpers', () => {
     ).toBe('a,"b,c"\r\n"say ""hi""",3');
   });
 
+  it('neutralises formula-like text cells but keeps numbers numeric', () => {
+    expect(
+      toCsv([
+        ['=HYPERLINK("http://evil","x")', "=cmd|' /C calc'!A0", '+1', '@SUM(A1)', '-x', '\tA'],
+        ['-1.50', '-500', -3, '2026-11-05', 'Shop A'],
+      ]),
+    ).toBe(
+      `"'=HYPERLINK(""http://evil"",""x"")",'=cmd|' /C calc'!A0,'+1,'@SUM(A1),'-x,'\tA\r\n` +
+        '-1.50,-500,-3,2026-11-05,Shop A',
+    );
+  });
+
   it('takes presets in Vietnam time and validates custom ranges', () => {
     // 17:30 UTC on Nov 29 is already Nov 30 in Vietnam.
     expect(presetRange(7, new Date('2026-11-29T17:30:00Z'))).toEqual({

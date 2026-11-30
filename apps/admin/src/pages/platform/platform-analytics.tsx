@@ -176,6 +176,7 @@ export function PlatformAnalyticsSection() {
         <StatTile
           label={t('admin.analytics.tiles.newCustomers')}
           value={s ? String(s.newCustomers) : dash}
+          hint={t('admin.analytics.hints.newCustomers')}
         />
       </div>
 

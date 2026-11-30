@@ -1944,6 +1944,7 @@ export const en = {
         platformRevenue: 'From the ledger: commission minus platform coupons, booked at payout.',
         commission: 'On sales that were not refunded.',
         sellingVendors: '{count} shop(s) active in total.',
+        newCustomers: 'First paid order on the platform in this period, any currency.',
         sales: 'Paid orders placed in the period (goods + shipping − your coupons).',
         net: 'What the payouts for these sales will bring once released.',
       },
