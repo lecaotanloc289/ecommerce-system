@@ -57,4 +57,4 @@ Root export only (`@repo/i18n`), built by tsup to `dist/`.
 - `pnpm --filter @repo/i18n typecheck` — `tsc` for `src/` and `test/`
 - `pnpm --filter @repo/i18n test` — Vitest (needs `@repo/core` built)
 - `pnpm --filter @repo/i18n build` — tsup → `dist/` (ESM + CJS + d.ts)
-- `pnpm --filter @repo/i18n lint` — ESLint (shared type-checked `@repo/config/eslint`), 0 warnings; needs `@repo/core` built
+- `pnpm --filter @repo/i18n lint` — ESLint (shared type-checked `@repo/config/eslint`), 0 warnings; needs `@repo/core` built. `tsconfig.json` extends `../config/...` by relative path, as in every linted package (typescript-eslint does not realpath the `@repo/config` symlink)
