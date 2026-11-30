@@ -14,9 +14,9 @@ A single order may contain products from multiple vendors → the backend automa
 
 This file is the **constitution**. Every PR must respect the Golden Rules and NEVER DO list. Any deviation must be justified in the PR description and the file updated accordingly.
 
-### Implementation status (as of 2026-11-26)
+### Implementation status (as of 2026-11-30)
 
-- `packages/db` — done: Prisma schema (46 models, 30 enums) incl. ops fields (payment redirect/expiry, sub-order fulfilment and platform discount, `OutboxEvent.nextAttemptAt`), `Refund`, `VendorInvitation` the Zalo, vendor CRM and live-shopping tables; migrations, idempotent seed, ledger/money tests (see `packages/db/CLAUDE.md`).
+- `packages/db` — done: Prisma schema (49 models, 34 enums) incl. ops fields (payment redirect/expiry, sub-order fulfilment and platform discount, `OutboxEvent.nextAttemptAt`), `Refund`, `VendorInvitation` the Zalo, vendor CRM and live-shopping tables, and the wave 11 tables (vendor bank accounts / withdrawals / tax withholdings, audit log, MFA factors + recovery codes); migrations, idempotent seed, ledger/money tests (see `packages/db/CLAUDE.md`).
 - `apps/client` (`@apps/web`) — storefront on the API: catalog, search and vendor pages in RSC, SSR on Cloudflare Workers via OpenNext (D1), OAuth sign-in with in-memory session, guest + server cart (merged on sign-in), checkout (per-vendor shipping, VNPay/Stripe, coupons, payment-session polling), order pages, account, seller application and product reviews; live list/watch pages (`/live`: SSE realtime, chat, reactions, line-up products with add-to-cart); appearance panel (mode / accent / radius / text size), seasonal theming and the `/events` calendar; `/design-system` showcase (see `apps/client/CLAUDE.md`).
 - `apps/admin` (`@apps/admin`) — Vite 6 + React Router 7: in-memory auth session + role guards, `@repo/sdk` with `useApiMutation` (stable Idempotency-Key), `admin.*` i18n; vendor portal (`/vendor/*`: dashboard, products, orders with fulfilment actions, shipping, live studio, CRM, Zalo, wallet, staff + invitations) and platform console (`/platform/*`: applications, vendors, products, orders, refunds, live oversight, CRM campaigns, seasonal events, settings, users, audit log); 2FA gate after sign-in + `/security` (own 2FA, login sessions), shop audit log for owners; ESLint + Vitest (see `apps/admin/CLAUDE.md`).
 - `server` (`@server/api`) — NestJS 11 + Fastify API: OAuth + JWT + rotating refresh, `@Idempotent()`, Redis rate limit, cursor pagination, Zod env, OpenAPI export; modules for me/addresses, cart, public catalog, vendor catalog + shipping methods, vendor applications (KYC), checkout + customer orders, vendor fulfilment + wallet, presigned uploads, payment webhooks + confirmation, refunds, reviews, vendor staff, platform admin, Zalo, vendor CRM and live sessions (Cloudflare Stream webhooks, SSE realtime chat / reactions / viewers), append-only audit log of every platform / vendor mutation, admin TOTP 2FA and login-session management (T11.5); ESLint, Jest with a Testcontainers harness (see `server/CLAUDE.md`).
@@ -246,26 +246,26 @@ Worked example: **a customer checks out a cart containing items from 2 vendors**
 
 ## 7. Naming conventions
 
-| Scope | Convention | Example |
-| --- | --- | --- |
-| File | kebab-case | `product-card.tsx`, `vendor-payout.service.ts` |
-| React component | PascalCase export | `export function ProductCard()` |
-| React hook | `useXxx` | `useCartQuery`, `useCurrentVendor` |
-| Zod schema | `XxxSchema` | `CheckoutSchema`, `VendorApplicationSchema` |
-| Type from schema | `Xxx = z.infer<typeof XxxSchema>` | `type Checkout = z.infer<typeof CheckoutSchema>` |
-| NestJS class | `XxxController` / `XxxService` / `XxxModule` / `XxxRepository` | `OrdersService` |
-| Prisma model | PascalCase, **singular** | `Product`, `Order`, `OrderItem`, `SubOrder` |
-| DB table (physical) | snake_case, **plural** via `@@map` | `@@map("order_items")` |
-| Enum (Prisma + TS) | SCREAMING_SNAKE_CASE values | `OrderStatus.AWAITING_PAYMENT` |
-| API route | kebab-case, plural noun, versioned | `POST /v1/vendor-applications` |
-| Env var | SCREAMING_SNAKE_CASE | `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_ID` |
-| i18n key | dot-namespaced; namespaces + error codes kebab, UI leaf keys camelCase | `checkout.error.out-of-stock`, `common.addToCart` |
-| Branch | `feat/`, `fix/`, `chore/`, `refactor/` | `feat/vendor-payout-cron` |
-| Commit | Conventional Commits | `feat(orders): split multi-vendor cart into sub-orders` |
-| Workspace package | `@apps/<n>` (UI), `@server/<n>` (backend), `@workers/<n>` (background), `@repo/<n>` (shared) | `@apps/web`, `@server/api`, `@workers/jobs`, `@repo/core` |
-| ID | ULID (text), brand type per entity | `type OrderId = Brand<string, 'OrderId'>` |
-| Boolean | `is/has/can/should` prefix | `isActive`, `hasShipped`, `canRefund` |
-| Money field | suffix `_amount` + `_currency` | `subtotal_amount`, `subtotal_currency` |
+| Scope               | Convention                                                                                   | Example                                                   |
+| ------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| File                | kebab-case                                                                                   | `product-card.tsx`, `vendor-payout.service.ts`            |
+| React component     | PascalCase export                                                                            | `export function ProductCard()`                           |
+| React hook          | `useXxx`                                                                                     | `useCartQuery`, `useCurrentVendor`                        |
+| Zod schema          | `XxxSchema`                                                                                  | `CheckoutSchema`, `VendorApplicationSchema`               |
+| Type from schema    | `Xxx = z.infer<typeof XxxSchema>`                                                            | `type Checkout = z.infer<typeof CheckoutSchema>`          |
+| NestJS class        | `XxxController` / `XxxService` / `XxxModule` / `XxxRepository`                               | `OrdersService`                                           |
+| Prisma model        | PascalCase, **singular**                                                                     | `Product`, `Order`, `OrderItem`, `SubOrder`               |
+| DB table (physical) | snake_case, **plural** via `@@map`                                                           | `@@map("order_items")`                                    |
+| Enum (Prisma + TS)  | SCREAMING_SNAKE_CASE values                                                                  | `OrderStatus.AWAITING_PAYMENT`                            |
+| API route           | kebab-case, plural noun, versioned                                                           | `POST /v1/vendor-applications`                            |
+| Env var             | SCREAMING_SNAKE_CASE                                                                         | `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_ID`                  |
+| i18n key            | dot-namespaced; namespaces + error codes kebab, UI leaf keys camelCase                       | `checkout.error.out-of-stock`, `common.addToCart`         |
+| Branch              | `feat/`, `fix/`, `chore/`, `refactor/`                                                       | `feat/vendor-payout-cron`                                 |
+| Commit              | Conventional Commits                                                                         | `feat(orders): split multi-vendor cart into sub-orders`   |
+| Workspace package   | `@apps/<n>` (UI), `@server/<n>` (backend), `@workers/<n>` (background), `@repo/<n>` (shared) | `@apps/web`, `@server/api`, `@workers/jobs`, `@repo/core` |
+| ID                  | ULID (text), brand type per entity                                                           | `type OrderId = Brand<string, 'OrderId'>`                 |
+| Boolean             | `is/has/can/should` prefix                                                                   | `isActive`, `hasShipped`, `canRefund`                     |
+| Money field         | suffix `_amount` + `_currency`                                                               | `subtotal_amount`, `subtotal_currency`                    |
 
 ---
 
@@ -387,21 +387,21 @@ Never rename or drop in a single migration:
 
 ### Actors and roles
 
-| Role | Owns | Can do |
-| --- | --- | --- |
-| `GUEST` | nothing | Browse, search, view product, view category, view vendor page, manage a guest cart in `localStorage` |
-| `CUSTOMER` | `User`, `Address[]`, `Cart`, `Order[]` | All of GUEST + checkout, manage addresses, apply coupons, view order history, write reviews, apply to become a vendor |
-| `VENDOR_OWNER` | `Vendor` + products + sub-orders + payouts of that vendor | Manage own catalog, fulfill sub-orders, view payouts, invite `VENDOR_STAFF` |
-| `VENDOR_STAFF` | scoped to vendor | Subset of `VENDOR_OWNER`, no payout access |
-| `PLATFORM_STAFF` | global, mostly read | Review vendor applications, moderate products, inspect orders/disputes |
-| `PLATFORM_ADMIN` | everything | `PLATFORM_STAFF` + change platform settings, manage roles, issue refunds |
+| Role             | Owns                                                      | Can do                                                                                                                |
+| ---------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `GUEST`          | nothing                                                   | Browse, search, view product, view category, view vendor page, manage a guest cart in `localStorage`                  |
+| `CUSTOMER`       | `User`, `Address[]`, `Cart`, `Order[]`                    | All of GUEST + checkout, manage addresses, apply coupons, view order history, write reviews, apply to become a vendor |
+| `VENDOR_OWNER`   | `Vendor` + products + sub-orders + payouts of that vendor | Manage own catalog, fulfill sub-orders, view payouts, invite `VENDOR_STAFF`                                           |
+| `VENDOR_STAFF`   | scoped to vendor                                          | Subset of `VENDOR_OWNER`, no payout access                                                                            |
+| `PLATFORM_STAFF` | global, mostly read                                       | Review vendor applications, moderate products, inspect orders/disputes                                                |
+| `PLATFORM_ADMIN` | everything                                                | `PLATFORM_STAFF` + change platform settings, manage roles, issue refunds                                              |
 
 ### Where each role lives (workspace mapping)
 
-| Role | Primary surface |
-| --- | --- |
-| `GUEST`, `CUSTOMER` | `apps/web` (storefront) |
-| `VENDOR_OWNER`, `VENDOR_STAFF` | `apps/admin` → `/vendor/*` routes |
+| Role                               | Primary surface                     |
+| ---------------------------------- | ----------------------------------- |
+| `GUEST`, `CUSTOMER`                | `apps/web` (storefront)             |
+| `VENDOR_OWNER`, `VENDOR_STAFF`     | `apps/admin` → `/vendor/*` routes   |
 | `PLATFORM_STAFF`, `PLATFORM_ADMIN` | `apps/admin` → `/platform/*` routes |
 
 `server/` (HTTP, package `@server/api`) serves all roles via REST; webhooks (payment, OAuth callback, Cloudflare Stream) terminate here. Async work (outbox dispatch, emails, payment sessions, provider refunds; scheduled payment expiry, auto-complete and payouts) and live-session side effects run in `workers/jobs` (`@workers/jobs`) — not nested inside `server/`.
@@ -581,17 +581,17 @@ pnpm services:logs
 
 ### Ports
 
-| Service | Port | Notes |
-| --- | --- | --- |
-| `@apps/web` | 3000 | Next.js storefront |
-| `@server/api` | 3001 | NestJS + Fastify, prefix `/v1` |
-| `@apps/admin` | 5173 | Vite dev server |
-| `workers/*` | — | No HTTP port: `@workers/jobs` and `@workers/zalo` talk to Postgres + Redis only |
-| `e2e` | 4100–4104 | Test-only ports (web / API / admin / fake gateway / SMTP sink); see `e2e/CLAUDE.md` |
-| Postgres | 5432 | DBs: `ecommerce`, `ecommerce_shadow` (created by `docker/postgres-init.sql`) |
-| Redis | 6379 | Cache + BullMQ |
-| RustFS (S3) | 9000 / 9001 | S3 API / web console (local `rustfsadmin` / `rustfsadmin`); buckets `kyc` (private), `media` (public read) |
-| Mailhog | 1025 / 8025 | SMTP / web UI |
+| Service       | Port        | Notes                                                                                                      |
+| ------------- | ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `@apps/web`   | 3000        | Next.js storefront                                                                                         |
+| `@server/api` | 3001        | NestJS + Fastify, prefix `/v1`                                                                             |
+| `@apps/admin` | 5173        | Vite dev server                                                                                            |
+| `workers/*`   | —           | No HTTP port: `@workers/jobs` and `@workers/zalo` talk to Postgres + Redis only                            |
+| `e2e`         | 4100–4104   | Test-only ports (web / API / admin / fake gateway / SMTP sink); see `e2e/CLAUDE.md`                        |
+| Postgres      | 5432        | DBs: `ecommerce`, `ecommerce_shadow` (created by `docker/postgres-init.sql`)                               |
+| Redis         | 6379        | Cache + BullMQ                                                                                             |
+| RustFS (S3)   | 9000 / 9001 | S3 API / web console (local `rustfsadmin` / `rustfsadmin`); buckets `kyc` (private), `media` (public read) |
+| Mailhog       | 1025 / 8025 | SMTP / web UI                                                                                              |
 
 ### First-time setup
 

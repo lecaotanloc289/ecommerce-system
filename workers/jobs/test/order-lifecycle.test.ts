@@ -20,7 +20,7 @@ import {
 } from './support/market';
 
 const SHIPPED_BACKFILL_MIGRATION = new URL(
-  '../../../packages/db/prisma/migrations/20261130120000_backfill_shipped_sub_orders_sla_clock/migration.sql',
+  '../../../packages/db/prisma/migrations/20261130110500_backfill_shipped_sub_orders_sla_clock/migration.sql',
   import.meta.url,
 );
 const HOUR = 3_600;
