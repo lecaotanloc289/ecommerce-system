@@ -76,6 +76,7 @@ Each deploy workflow:
 - Branch-based env selection: `${{ github.ref_name }}` is already `dev` or `prod`, used directly as the secret suffix and Fly app suffix.
 - Concurrency group `deploy-${{ github.workflow }}-${{ github.ref }}` w/ `cancel-in-progress: true`.
 - pnpm + Turbo cache restored from `actions/cache` keyed on `pnpm-lock.yaml` + `turbo.json`.
+- Every `uses:` is pinned to a full commit SHA with the version in a comment (`actions/checkout@<sha> # v4.4.0`), never a movable tag or branch — these jobs hold `FLY_API_TOKEN` / `CLOUDFLARE_API_TOKEN`. `.github/dependabot.yml` (github-actions, weekly) proposes the bumps; the CI step "Workflow actions pinned to commit SHAs" fails on any `uses:` that is not a 40-hex SHA. Every workflow declares `permissions:` (`contents: read`, plus `deployments: write` where Pages/Workers deploys need it).
 
 ### Edits
 
