@@ -588,6 +588,7 @@ function rng(seed: number): () => number {
 }
 
 describe('priceOrder properties (seeded random)', () => {
+  // 3000 seeded orders: ~0.3 s locally, but a loaded CI runner has blown the 5 s default.
   it('holds all invariants over 3000 random orders', () => {
     const rand = rng(20261123);
     const int = (lo: number, hi: number): number => lo + Math.floor(rand() * (hi - lo + 1));
@@ -645,5 +646,5 @@ describe('priceOrder properties (seeded random)', () => {
       expect(redeemed).toBe(r.discountTotal.amount);
       expect(equals(r.grandTotal, vnd(paidSum))).toBe(true);
     }
-  });
+  }, 30_000);
 });
