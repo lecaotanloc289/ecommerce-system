@@ -93,11 +93,36 @@
 
 ---
 
-## Đợt 12 — Thanh toán & vận chuyển nội địa, hậu mãi (khung)
+## Đợt 12 — Thanh toán & vận chuyển nội địa, hậu mãi
 
-- **T12.1 Địa chỉ VN 2 cấp + phí ship theo vùng / cân nặng (G12):** dữ liệu tỉnh / phường-xã, form địa chỉ chọn từ danh sách, cân nặng / kích thước sản phẩm, bảng phí theo vùng + cân nặng + ngưỡng free-ship theo shop.
-- **T12.2 GHN + GHTK (G1):** package `@repo/shipping` (adapter + fake), báo giá, tạo vận đơn từ portal shop, in nhãn, webhook trạng thái → SHIPPED / DELIVERED / giao thất bại, timeline theo dõi cho khách.
-- **T12.3 MoMo + ZaloPay (G14):** adapter + webhook / IPN + đối soát refund, lựa chọn ở checkout.
+**Pha A** (T12.1–T12.3) chạy song song với đợt 11, tách nhánh từ `w11/plan` — ít đụng code đợt 11. **Pha B** (T12.4–T12.5) chỉ bắt đầu khi đợt 11 đã gộp (cần luồng refund / `Notification.type` mới của T11.1–T11.2).
+
+### T12.1 — Địa chỉ VN 2 cấp + phí ship theo vùng / cân nặng (G12) · `w12/address-rates` · migration `20261130200000_add_vn_divisions_and_shipping_rates`
+
+- **Dữ liệu hành chính:** danh mục chính thức sau sắp xếp 2025 (34 tỉnh / thành → phường / xã, mã chính thức) lấy từ nguồn công khai đáng tin cậy, đóng gói JSON trong repo (vd. `@repo/core` hoặc `packages/db` seed) kèm nguồn + ngày lấy trong docs. Không bịa dữ liệu: không lấy được nguồn thì báo `blocked`. Bảng tỉnh / phường-xã trong DB (seed idempotent) + `GET /v1/divisions/provinces`, `GET /v1/divisions/provinces/:code/wards` (public, cache dài).
+- **Địa chỉ (2 pha):** `Address` + snapshot địa chỉ trên `SubOrder` thêm `provinceCode`, `wardCode` (nullable cho dữ liệu cũ); `district` thành nullable, không xoá. Địa chỉ mới bắt buộc mã hợp lệ; tên tỉnh / xã lưu kèm để hiển thị. Form địa chỉ storefront chọn tỉnh → phường / xã (tìm kiếm được).
+- **Cân nặng:** `ProductVariant.weightGrams` (+ kích thước tuỳ chọn), bắt buộc khi publish sản phẩm mới; form sản phẩm admin.
+- **Phí ship:** `ShippingMethod` có kiểu `FLAT` (như cũ) hoặc `TABLE`: bảng giá theo vùng (nội tỉnh / nội vùng / liên vùng — vùng suy từ tỉnh kho của shop và tỉnh nhận) × bậc cân nặng; ngưỡng free-ship theo shop (tuỳ chọn). Shop khai báo tỉnh gửi hàng. `GET /v1/cart/shipping-options` và checkout tính phí theo địa chỉ + tổng cân nặng bằng hàm thuần trong `@repo/core` (cùng một hàm cho hiển thị và checkout). Phương thức kiểu `CARRIER` (báo giá hãng) để T12.2 cắm vào: định nghĩa interface, chưa gọi hãng.
+- **Xong khi:** test hàm phí (biên bậc cân, free-ship, vùng), test tích hợp (địa chỉ mã sai → 422, checkout = giá hiển thị), test form; docs (`apps/client/CLAUDE.md` bỏ mô tả "rate calculator" cũ không tồn tại, thay bằng thực tế).
+
+### T12.2 — GHN + GHTK (G1) · `w12/carriers` · migration `20261130210000_add_shipments`
+
+- **Package mới `@repo/shipping`** (pure, như `@repo/payments`): interface `ShippingCarrier` (báo giá, tạo vận đơn, huỷ, lấy nhãn in, tra trạng thái, xác thực + phân tích webhook) + adapter GHN, GHTK theo tài liệu API **hiện hành** của hãng (kiểm tra cách hãng nhận địa chỉ sau sắp xếp 2025 — nếu hãng còn dùng mã quận/phường riêng thì làm bước ánh xạ qua API master-data của hãng, có cache + bảng ghi đè thủ công) + adapter fake cho dev / e2e. Cấu hình bằng tham số factory (tài khoản của sàn, G1), `fetch` tiêm được, timeout. Test với HTTP giả.
+- **Server:** model `Shipment` (sub-order, hãng, mã vận đơn, trạng thái chuẩn hoá, phí, COD = 0 ở đợt này, lịch sử sự kiện). Shop tạo vận đơn cho đơn con `PROCESSING` (`POST /v1/vendor/sub-orders/:id/shipments`, `@Idempotent()`, cân nặng từ dòng hàng) → SHIPPED; huỷ vận đơn khi hãng cho phép; `GET` nhãn in. Webhook `POST /v1/webhooks/shipping/:carrier` (xác thực theo hãng, replay an toàn) → DELIVERED / giao thất bại (lưu sự kiện; trạng thái thất bại hiển thị, chưa đổi state machine ngoài những gì T11.2 có) qua outbox như webhook thanh toán. Ship thủ công (nhập mã) vẫn giữ.
+- **Admin + storefront:** nút "Tạo vận đơn" + in nhãn ở chi tiết đơn của shop; timeline vận chuyển trên trang đơn của khách (link tra cứu của hãng).
+- **Env:** `SHIPPING_PROVIDER` (`fake` mặc định dev / test, cấm `fake` ở production như live), khoá GHN / GHTK, secret webhook — cập nhật `.env.example`, `docs/ci-cd-plan.md`.
+- **Xong khi:** test adapter (ký / xác thực webhook, ánh xạ trạng thái, lỗi hãng), test tích hợp (tạo vận đơn sai trạng thái → 409, IDOR, webhook giả chữ ký → 401, replay không nhân đôi, DELIVERED đúng transition); docs package mới + `server` + `CLAUDE.md` gốc (map monorepo).
+
+### T12.3 — MoMo + ZaloPay (G14) · `w12/wallets` · migration `20261130220000_add_momo_zalopay_providers`
+
+- **`@repo/payments`:** adapter MoMo (cổng thanh toán v2: tạo giao dịch, IPN + chữ ký HMAC, refund, tra cứu giao dịch / refund) và ZaloPay (v2: tạo đơn, callback + MAC, refund, tra cứu) theo tài liệu hiện hành; chỉ VND; test với HTTP giả + vector chữ ký từ tài liệu.
+- **Server / worker:** enum `PaymentProvider` thêm `MOMO`, `ZALOPAY`; webhook / IPN như VNPay (xác thực, idempotent, ledger escrow IN khi CONFIRMED); handler `payment.requested` + `refund.requested` + `reconcile-pending-refunds` hỗ trợ hai provider mới; return URL.
+- **Storefront:** lựa chọn MoMo / ZaloPay ở checkout (chỉ giỏ VND), trang chờ thanh toán như hiện có.
+- **Env:** khoá sandbox / production của từng cổng, `.env.example`, `docs/ci-cd-plan.md` (URL IPN cần khai báo với cổng).
+- **Xong khi:** test adapter (chữ ký đúng / sai, ánh xạ trạng thái), test tích hợp IPN (chữ ký sai → bị từ chối, replay, số tiền lệch → không xác nhận), test handler worker; docs `packages/payments`, `server`, `workers/jobs`.
+
+### Pha B (viết chi tiết sau khi đợt 11 gộp)
+
 - **T12.4 Hậu mãi:** yêu cầu đổi trả sau giao (trong `refundWindowDays`), shop duyệt / từ chối, khách gửi trả, hoàn một phần theo dòng hàng / phí ship, thu hồi sau payout (G4), tranh chấp (khách → sàn phân xử), webhook dispute của Stripe.
 - **T12.5 Chat khách ↔ shop + ticket hỗ trợ:** hội thoại theo shop / đơn, realtime SSE như live chat, đính kèm ảnh, ticket gửi sàn.
 
