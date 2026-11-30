@@ -53,7 +53,8 @@ async function main(): Promise<void> {
     .overrideProvider(PrismaService)
     .useValue({ client: {} })
     .overrideProvider(REDIS)
-    .useValue({ quit: () => Promise.resolve('OK') })
+    // Never connected (`end`): on `app.close()` RedisModule's `closeRedisClient` only drops it.
+    .useValue({ status: 'end', disconnect: () => undefined })
     .compile();
 
   const app = moduleRef.createNestApplication(new FastifyAdapter());
