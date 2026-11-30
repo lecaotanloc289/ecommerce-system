@@ -3490,7 +3490,10 @@ export interface components {
                 alt: string | null;
                 key: string;
             })[];
-            /** @default null */
+            /**
+             * @description Per-customer purchase limit of the product, all variants together (1..999); null = no limit. PUT replaces the whole product: omitting this field CLEARS a stored limit — send the current value to keep it.
+             * @default null
+             */
             maxPerCustomer: number | null;
             /**
              * @default DRAFT

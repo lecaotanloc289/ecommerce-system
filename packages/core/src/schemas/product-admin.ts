@@ -70,7 +70,12 @@ export const ProductUpsertSchema = z
     variants: z.array(ProductVariantInputSchema).min(1).max(MAX_VARIANTS),
     images: z.array(ProductImageInputSchema).max(MAX_IMAGES).default([]),
     categoryIds: z.array(CategoryIdSchema).min(1).max(MAX_CATEGORIES),
-    maxPerCustomer: MaxPerCustomerSchema.nullable().default(null),
+    maxPerCustomer: MaxPerCustomerSchema.nullable()
+      .default(null)
+      .describe(
+        'Per-customer purchase limit of the product, all variants together (1..999); null = no limit. ' +
+          'PUT replaces the whole product: omitting this field CLEARS a stored limit — send the current value to keep it.',
+      ),
   })
   .refine((p) => isUnique(p.translations.map((t) => t.locale)), {
     message: 'Provide exactly one translation per locale (VI and EN)',
