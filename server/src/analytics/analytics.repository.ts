@@ -134,16 +134,22 @@ export class AnalyticsRepository {
         SELECT ((${range.from}::date)::timestamp AT TIME ZONE ${ANALYTICS_TIME_ZONE}) AT TIME ZONE 'UTC' AS lo,
                ((${range.to}::date + 1)::timestamp AT TIME ZONE ${ANALYTICS_TIME_ZONE}) AT TIME ZONE 'UTC' AS hi
       ), r AS (
+        -- The first refund row of each sub-order, found from the rows written in the range
+        -- (index refunds(created_at)); a row with an earlier one for the same sub-order is a retry.
         SELECT so.subtotal_amount + so.shipping_amount - so.discount_amount AS sales,
-               (SELECT MIN(rf.created_at) FROM refunds rf WHERE rf.sub_order_id = so.id) AS refunded_at
-        FROM sub_orders so
-        WHERE so.status = 'REFUNDED'
+               rf.created_at AS refunded_at
+        FROM refunds rf JOIN sub_orders so ON so.id = rf.sub_order_id, b
+        WHERE rf.created_at >= b.lo AND rf.created_at < b.hi
+          AND NOT EXISTS (
+            SELECT 1 FROM refunds e
+            WHERE e.sub_order_id = rf.sub_order_id
+              AND (e.created_at < rf.created_at OR (e.created_at = rf.created_at AND e.id < rf.id)))
+          AND so.status = 'REFUNDED'
           AND so.currency = ${currency}::"Currency"
           AND (${vendorId}::text IS NULL OR so.vendor_id = ${vendorId}::text)
       )
       SELECT COALESCE(SUM(r.sales), 0)::bigint AS refunds, COUNT(*)::int AS refunded
-      FROM r, b
-      WHERE r.refunded_at >= b.lo AND r.refunded_at < b.hi`;
+      FROM r`;
     return first(rows);
   }
 
@@ -196,18 +202,24 @@ export class AnalyticsRepository {
         SELECT ((${range.from}::date)::timestamp AT TIME ZONE ${ANALYTICS_TIME_ZONE}) AT TIME ZONE 'UTC' AS lo,
                ((${range.to}::date + 1)::timestamp AT TIME ZONE ${ANALYTICS_TIME_ZONE}) AT TIME ZONE 'UTC' AS hi
       ), r AS (
+        -- The first refund row of each sub-order, found from the rows written in the range
+        -- (index refunds(created_at)); a row with an earlier one for the same sub-order is a retry.
         SELECT so.subtotal_amount + so.shipping_amount - so.discount_amount AS sales,
-               (SELECT MIN(rf.created_at) FROM refunds rf WHERE rf.sub_order_id = so.id) AS refunded_at
-        FROM sub_orders so
-        WHERE so.status = 'REFUNDED'
+               rf.created_at AS refunded_at
+        FROM refunds rf JOIN sub_orders so ON so.id = rf.sub_order_id, b
+        WHERE rf.created_at >= b.lo AND rf.created_at < b.hi
+          AND NOT EXISTS (
+            SELECT 1 FROM refunds e
+            WHERE e.sub_order_id = rf.sub_order_id
+              AND (e.created_at < rf.created_at OR (e.created_at = rf.created_at AND e.id < rf.id)))
+          AND so.status = 'REFUNDED'
           AND so.currency = ${currency}::"Currency"
           AND (${vendorId}::text IS NULL OR so.vendor_id = ${vendorId}::text)
       )
       SELECT to_char((r.refunded_at AT TIME ZONE 'UTC') AT TIME ZONE ${ANALYTICS_TIME_ZONE}, 'YYYY-MM-DD')
                AS day,
              SUM(r.sales)::bigint AS refunds
-      FROM r, b
-      WHERE r.refunded_at >= b.lo AND r.refunded_at < b.hi
+      FROM r
       GROUP BY 1`;
   }
 
@@ -228,19 +240,27 @@ export class AnalyticsRepository {
       GROUP BY 1`;
   }
 
-  /** Customers whose first paid order (any currency) was placed in the range. */
+  /**
+   * Customers whose first paid order on the platform (any currency — a platform-wide count, not
+   * money) was placed in the range. Bounded by the range: candidates come from the range's paid
+   * orders (index orders(created_at)), and a candidate with an earlier paid order is dropped
+   * (index orders(customer_id)).
+   */
   async newCustomers(range: AnalyticsRange): Promise<number> {
     const rows = await this.db.$queryRaw<{ customers: number }[]>`
       WITH b AS (
         SELECT ((${range.from}::date)::timestamp AT TIME ZONE ${ANALYTICS_TIME_ZONE}) AT TIME ZONE 'UTC' AS lo,
                ((${range.to}::date + 1)::timestamp AT TIME ZONE ${ANALYTICS_TIME_ZONE}) AT TIME ZONE 'UTC' AS hi
-      ), f AS (
-        SELECT o.customer_id, MIN(o.created_at) AS first_at
-        FROM orders o
-        WHERE o.status IN ('PAID', 'PARTIALLY_REFUNDED', 'REFUNDED', 'COMPLETED')
-        GROUP BY o.customer_id
       )
-      SELECT COUNT(*)::int AS customers FROM f, b WHERE f.first_at >= b.lo AND f.first_at < b.hi`;
+      SELECT COUNT(DISTINCT o.customer_id)::int AS customers
+      FROM orders o, b
+      WHERE o.status IN ('PAID', 'PARTIALLY_REFUNDED', 'REFUNDED', 'COMPLETED')
+        AND o.created_at >= b.lo AND o.created_at < b.hi
+        AND NOT EXISTS (
+          SELECT 1 FROM orders p
+          WHERE p.customer_id = o.customer_id
+            AND p.status IN ('PAID', 'PARTIALLY_REFUNDED', 'REFUNDED', 'COMPLETED')
+            AND p.created_at < b.lo)`;
     return first(rows).customers;
   }
 
@@ -347,18 +367,26 @@ export class AnalyticsRepository {
   /**
    * Refund targets (sub-order, or payment for an order-level refund) whose every refund row
    * FAILED: each one waits for an admin retry. A FAILED row followed by a successful retry is
-   * history, not work.
+   * history, not work. Sub-orders and payments are counted apart (two id namespaces), each probe
+   * served by refunds(sub_order_id) / refunds(payment_id).
    */
   async failedRefundTargets(): Promise<number> {
     const rows = await this.db.$queryRaw<{ targets: number }[]>`
-      SELECT COUNT(DISTINCT COALESCE(r.sub_order_id, r.payment_id))::int AS targets
-      FROM refunds r
-      WHERE r.status = 'FAILED'
-        AND NOT EXISTS (
-          SELECT 1 FROM refunds a
-          WHERE a.status <> 'FAILED'
-            AND ((r.sub_order_id IS NOT NULL AND a.sub_order_id = r.sub_order_id)
-              OR (r.sub_order_id IS NULL AND a.sub_order_id IS NULL AND a.payment_id = r.payment_id)))`;
+      SELECT (
+        (SELECT COUNT(DISTINCT r.sub_order_id)
+         FROM refunds r
+         WHERE r.status = 'FAILED' AND r.sub_order_id IS NOT NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM refunds a
+             WHERE a.sub_order_id = r.sub_order_id AND a.status <> 'FAILED'))
+        + (SELECT COUNT(DISTINCT r.payment_id)
+           FROM refunds r
+           WHERE r.status = 'FAILED' AND r.sub_order_id IS NULL
+             AND NOT EXISTS (
+               SELECT 1 FROM refunds a
+               WHERE a.payment_id = r.payment_id AND a.sub_order_id IS NULL
+                 AND a.status <> 'FAILED'))
+      )::int AS targets`;
     return first(rows).targets;
   }
 }

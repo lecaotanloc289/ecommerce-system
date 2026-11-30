@@ -510,6 +510,95 @@ describe('analytics (Testcontainers)', () => {
       ]);
     });
 
+    it('counts a refund on its first row only, even when the retry falls in the range', async () => {
+      const w = await world();
+      const sale = await makeSale(t.db, {
+        customerId: w.c1.id,
+        vendorId: w.a.vendor.id,
+        variantId: w.va,
+        at: vn('2026-10-01T10:00'),
+        status: 'REFUNDED',
+      });
+      // Failed in October, retried in November: the refund belongs to October.
+      await makeRefund(t.db, sale, {
+        at: vn('2026-10-31T23:50'),
+        requestedById: w.staff.id,
+        status: 'FAILED',
+      });
+      await makeRefund(t.db, sale, { at: vn('2026-11-02T09:00'), requestedById: w.staff.id });
+      // A sub-order whose refund rows share one timestamp still counts once.
+      const twin = await makeSale(t.db, {
+        customerId: w.c2.id,
+        vendorId: w.b.vendor.id,
+        variantId: w.vb,
+        at: vn('2026-10-01T10:00'),
+        subtotal: 70_000,
+        shipping: 0,
+        status: 'REFUNDED',
+      });
+      const same = vn('2026-11-03T08:00');
+      await makeRefund(t.db, twin, { at: same, requestedById: w.staff.id, status: 'FAILED' });
+      await makeRefund(t.db, twin, { at: same, requestedById: w.staff.id });
+
+      const summary = (from: string, to: string) =>
+        get(`/v1/platform/analytics/summary?from=${from}&to=${to}`, w.staffH).then((res) =>
+          PlatformAnalyticsSummarySchema.parse(res.json()),
+        );
+      expect(await summary('2026-11-01', '2026-11-30')).toMatchObject({
+        refunds: { amount: 70_000, currency: 'VND' },
+        refundedSubOrders: 1,
+      });
+      expect(await summary('2026-10-31', '2026-10-31')).toMatchObject({
+        refunds: { amount: 230_000, currency: 'VND' },
+        refundedSubOrders: 1,
+      });
+      const series = PlatformAnalyticsTimeseriesSchema.parse(
+        (
+          await get('/v1/platform/analytics/timeseries?from=2026-11-01&to=2026-11-03', w.staffH)
+        ).json(),
+      );
+      expect(series.points.map((p) => p.refunds.amount)).toEqual([0, 0, 70_000]);
+    });
+
+    it('new customers: first paid order of the range, an earlier unpaid order does not count', async () => {
+      const w = await world();
+      // c1: cancelled in October, first paid in November → new. c2: paid in October → not new.
+      for (const [customerId, at, status] of [
+        [w.c1.id, vn('2026-10-10T10:00'), 'CANCELLED'],
+        [w.c1.id, vn('2026-11-04T10:00'), 'PAID'],
+        [w.c1.id, vn('2026-11-06T10:00'), 'PAID'],
+        [w.c2.id, vn('2026-10-12T10:00'), 'PAID'],
+        [w.c2.id, vn('2026-11-05T10:00'), 'PAID'],
+      ] as const) {
+        await makeSale(t.db, { customerId, vendorId: w.a.vendor.id, variantId: w.va, at, status });
+      }
+      const res = await get(
+        '/v1/platform/analytics/summary?from=2026-11-01&to=2026-11-30',
+        w.staffH,
+      );
+      expect(PlatformAnalyticsSummarySchema.parse(res.json()).newCustomers).toBe(1);
+    });
+
+    it('has range indexes for the report scans', async () => {
+      const rows = await t.db.$queryRaw<{ indexname: string }[]>`
+        SELECT indexname FROM pg_indexes
+        WHERE schemaname = current_schema() AND indexname = ANY(${[
+          'orders_created_at_idx',
+          'sub_orders_created_at_idx',
+          'sub_orders_vendor_id_created_at_idx',
+          'ledger_entries_account_created_at_idx',
+          'refunds_created_at_idx',
+        ]}::text[])
+        ORDER BY indexname`;
+      expect(rows.map((row) => row.indexname)).toEqual([
+        'ledger_entries_account_created_at_idx',
+        'orders_created_at_idx',
+        'refunds_created_at_idx',
+        'sub_orders_created_at_idx',
+        'sub_orders_vendor_id_created_at_idx',
+      ]);
+    });
+
     it('caches a report for a short time (same answer until the key expires)', async () => {
       const w = await world();
       const url = '/v1/platform/analytics/summary?from=2026-11-01&to=2026-11-30';
@@ -609,13 +698,39 @@ describe('analytics (Testcontainers)', () => {
       const retried = await sale();
       await makeRefund(t.db, retried, { at, requestedById: by, status: 'FAILED' });
       await makeRefund(t.db, retried, { at, requestedById: by, status: 'SUCCEEDED' });
+      // A failed order-level refund (duplicate payment) is its own target, even when its payment
+      // id happens to equal the stuck sub-order's id (different tables, different namespaces).
+      const duplicate = await sale('PAID');
+      await t.db.payment.create({
+        data: {
+          id: stuck.subOrderId,
+          orderId: duplicate.orderId,
+          provider: 'VNPAY',
+          status: 'CONFIRMED',
+          amount: 230_000n,
+          currency: 'VND',
+          attemptNo: 2,
+        },
+      });
+      await t.db.refund.create({
+        data: {
+          id: ulid(),
+          orderId: duplicate.orderId,
+          paymentId: stuck.subOrderId,
+          amount: 230_000n,
+          currency: 'VND',
+          status: 'FAILED',
+          reason: 'test',
+          requestedById: by,
+        },
+      });
 
       const res = await get('/v1/platform/analytics/queues', w.staffH);
       expect(res.statusCode).toBe(200);
       expect(PlatformQueueCountsSchema.parse(res.json())).toEqual({
         pendingApplications: 101,
         pendingRefunds: 1,
-        failedRefunds: 1,
+        failedRefunds: 2, // the stuck sub-order + the failed duplicate-payment refund
       });
     });
   });
