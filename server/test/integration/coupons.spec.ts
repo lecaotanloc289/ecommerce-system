@@ -198,6 +198,54 @@ describe('coupon management (Testcontainers, T11.3)', () => {
       expect(row.discountValue).toBe(1500n);
     });
 
+    it('lets a used legacy coupon be extended when its currency is only implicit', async () => {
+      const a = await admin();
+      // A bare PERCENT coupon stored with a currency (like the seed's VENDORA5), and a FIXED one
+      // stored without any (shown in the platform default currency).
+      const bare = await makeCoupon(t.db, { code: 'BARE5', discountValue: 500, currency: 'VND' });
+      const legacy = await makeCoupon(t.db, {
+        code: 'LEGACY',
+        discountType: 'FIXED',
+        discountValue: 20_000,
+        currency: null,
+      });
+      await redeem(bare.id);
+      await redeem(legacy.id);
+      const window = { startsAt: bare.startsAt.toISOString(), endsAt: iso(90) };
+
+      const extended = await call(a, 'PUT', `/platform/coupons/${bare.id}`, {
+        code: 'BARE5',
+        discountType: 'PERCENT',
+        discountBps: 500,
+        ...window,
+      });
+      expect(extended.status).toBe(200);
+      expect((await t.db.coupon.findUniqueOrThrow({ where: { id: bare.id } })).currency).toBe(
+        'VND',
+      );
+
+      const fixed = await call(a, 'PUT', `/platform/coupons/${legacy.id}`, {
+        code: 'LEGACY',
+        discountType: 'FIXED',
+        discount: { amount: 20_000, currency: 'VND' },
+        startsAt: legacy.startsAt.toISOString(),
+        endsAt: iso(90),
+      });
+      expect(fixed.status).toBe(200);
+      // A real currency change is still refused.
+      const usd = await call(a, 'PUT', `/platform/coupons/${legacy.id}`, {
+        code: 'LEGACY',
+        discountType: 'FIXED',
+        discount: { amount: 20_000, currency: 'USD' },
+        startsAt: legacy.startsAt.toISOString(),
+        endsAt: iso(90),
+      });
+      expect(asError(usd.body)).toMatchObject({
+        errorCode: 'coupon.error.in-use',
+        params: { field: 'currency' },
+      });
+    });
+
     it('is admin only for writes; staff read; vendor coupons are not reachable here', async () => {
       const staff = await makeUser(t.db, { roles: ['PLATFORM_STAFF'] });
       const { vendor } = await makeVendor(t.db);

@@ -207,8 +207,16 @@ export class CouponsService {
       const current = await lockCoupon(tx, owner, id);
       const used = await tx.couponRedemption.count({ where: { couponId: id } });
       if (used > 0) {
-        const changed = FROZEN_WHEN_USED.find((field) => !sameValue(current[field], data[field]));
+        const fallback = await defaultCurrency(tx);
+        const changed = FROZEN_WHEN_USED.find((field) =>
+          field === 'currency'
+            ? decisiveCurrency(current, fallback) !== decisiveCurrency(data, fallback)
+            : !sameValue(current[field], data[field]),
+        );
         if (changed) throw new DomainError('coupon.error.in-use', { id, field: changed });
+        // Same effective currency: keep the stored column (a legacy NULL, or the currency of a
+        // bare PERCENT coupon, is not rewritten by an edit of the end date / limits).
+        data.currency = current.currency;
       }
       await assertCurrency(tx, owner, data.currency);
       if (data.code.toUpperCase() !== current.code.toUpperCase()) {
@@ -302,6 +310,20 @@ function toCouponAdmin(
     updatedAt: row.updatedAt.toISOString(),
     ...discount,
   });
+}
+
+/**
+ * The currency that shapes a coupon's value: FIXED amounts and minimum spends are priced in it (a
+ * legacy row without one is shown in the platform default — `fallback`); a PERCENT coupon without
+ * a minimum spend applies to any order currency, so it has none.
+ */
+function decisiveCurrency(
+  row: Pick<CouponData, 'discountType' | 'minSpendAmount' | 'currency'>,
+  fallback: Currency,
+): Currency | null {
+  return row.discountType === 'FIXED' || row.minSpendAmount !== null
+    ? (row.currency ?? fallback)
+    : null;
 }
 
 function sameValue(a: unknown, b: unknown): boolean {
