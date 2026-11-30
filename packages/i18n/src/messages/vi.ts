@@ -119,6 +119,7 @@ export const vi: Messages = {
     variant: 'Phân loại',
     stockLeft: 'Còn {count} sản phẩm',
     maxPerCustomer: 'Mỗi khách tối đa {count} sản phẩm',
+    limitReached: 'Giỏ hàng đã có số lượng tối đa cửa hàng bán cho mỗi khách ({count} sản phẩm).',
     added: 'Đã thêm vào giỏ',
     noRating: 'Chưa có đánh giá',
     reviewsCount: '{count} đánh giá',
@@ -176,6 +177,13 @@ export const vi: Messages = {
     free: 'Miễn phí',
   },
   checkout: {
+    purchaseLimit: {
+      lower: '“{product}”: mỗi khách chỉ được mua tối đa {limit} sản phẩm. Vui lòng giảm số lượng.',
+      remaining:
+        '“{product}”: mỗi khách chỉ được mua tối đa {limit} sản phẩm, các đơn khác của bạn đã có {ordered}, nên bạn chỉ thêm được {remaining}. Vui lòng giảm số lượng.',
+      reached:
+        '“{product}”: mỗi khách chỉ được mua tối đa {limit} sản phẩm và các đơn khác của bạn đã đủ số này. Hãy xóa sản phẩm khỏi giỏ để tiếp tục.',
+    },
     customerData: 'Thông tin khách hàng',
     fullName: 'Họ và tên',
     firstName: 'Tên',

@@ -40,6 +40,12 @@ describe('formatDateTime', () => {
     expect(plain(formatDateTime('2026-11-18T18:30:00Z', 'en'))).toBe('Nov 19, 2026, 01:30');
     expect(plain(formatDateTime('2026-11-18T18:30:00Z', 'vi'))).toBe('01:30 19 thg 11, 2026');
   });
+
+  it('names the zone on request', () => {
+    const at = '2026-11-18T18:30:00Z';
+    expect(plain(formatDateTime(at, 'en', { withZone: true }))).toBe('Nov 19, 2026, 01:30 GMT+7');
+    expect(plain(formatDateTime(at, 'vi', { withZone: true }))).toBe('01:30 GMT+7 19 thg 11, 2026');
+  });
 });
 
 describe('formatCompact', () => {

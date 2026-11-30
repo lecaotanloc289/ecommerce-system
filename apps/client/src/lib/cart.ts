@@ -72,6 +72,66 @@ export function maxQtyFor(stockAvailable: number, maxPerCustomer: number | null 
   return Math.max(0, Math.min(stockAvailable, maxPerCustomer ?? MAX_LINE_QTY, MAX_LINE_QTY));
 }
 
+/**
+ * How many more units of `item` fit into a cart holding `lines`: `stock` = what the variant's stock
+ * (and the per-line ceiling) leaves beside its own line; `limit` = what the product's per-customer
+ * limit leaves beside ALL its lines (every variant counts), null = no limit. Both floored at 0 —
+ * a line above a lowered stock / limit gives 0, never a negative "add" that would lower it.
+ */
+export function roomFor(
+  lines: readonly { variantId: string; productId: string; quantity: number }[],
+  item: {
+    variantId: string;
+    productId: string;
+    stockAvailable: number;
+    maxPerCustomer: number | null;
+  },
+): { stock: number; limit: number | null } {
+  const own = lines.find((l) => l.variantId === item.variantId)?.quantity ?? 0;
+  const product = lines
+    .filter((l) => l.productId === item.productId)
+    .reduce((sum, l) => sum + l.quantity, 0);
+  return {
+    stock: Math.max(0, maxQtyFor(item.stockAvailable) - own),
+    limit: item.maxPerCustomer === null ? null : Math.max(0, item.maxPerCustomer - product),
+  };
+}
+
+/**
+ * Sets each line's `maxQty` (its quantity picker's ceiling): the variant's stock, and the product's
+ * per-customer limit minus what its OTHER variants' lines hold. May be below `quantity` when stock or
+ * the limit dropped under it — lowering stays possible, raising does not.
+ */
+export function withLineMax<T extends Omit<CartLineView, 'maxQty'>>(
+  lines: readonly T[],
+): (T & { maxQty: number })[] {
+  return lines.map((line) => {
+    const others = lines
+      .filter((l) => l.productId === line.productId && l.variantId !== line.variantId)
+      .reduce((sum, l) => sum + l.quantity, 0);
+    const limitLeft =
+      line.maxPerCustomer === null ? MAX_LINE_QTY : Math.max(0, line.maxPerCustomer - others);
+    return { ...line, maxQty: Math.min(maxQtyFor(line.stockAvailable), limitLeft) };
+  });
+}
+
+/** Units of `item` a shopper can still add: the smaller of the two `roomFor` bounds. */
+export function addableQty(room: { stock: number; limit: number | null }): number {
+  return Math.min(room.stock, room.limit ?? room.stock);
+}
+
+/**
+ * Why nothing more of `item` can be added (the limit first: it is what the shopper can act on by
+ * buying another product), or null when at least one unit fits.
+ */
+export function roomBlocker(room: {
+  stock: number;
+  limit: number | null;
+}): 'limit-reached' | 'out-of-stock' | null {
+  if (room.limit !== null && room.limit < 1) return 'limit-reached';
+  return room.stock < 1 ? 'out-of-stock' : null;
+}
+
 /** "M / black" from `{ size: 'M', color: 'black' }`; '' when there are no attributes. */
 export function attributesLabel(attributes: ProductVariant['attributes']): string {
   return Object.values(attributes)

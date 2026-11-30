@@ -5,8 +5,8 @@ import { Link, useRouter } from '@/i18n/navigation';
 import { Check, ShoppingCart } from 'lucide-react';
 import { Button } from '@repo/ui';
 import type { ProductSummary } from '@repo/core';
-import { formatMoney, translateError } from '@repo/i18n';
-import { describeError } from '../../lib/api/error-message';
+import { formatMoney } from '@repo/i18n';
+import { describeAddRefusal, describeError } from '../../lib/api/error-message';
 import { StarRating } from './star-rating';
 import { ProductImage } from './product-image';
 import { useLocale } from '../../i18n/use-locale';
@@ -143,11 +143,7 @@ export function QuickAdd({ product, label }: { product: ProductSummary; label: s
         return;
       }
       setState('error');
-      setMessage(
-        result === 'currency-mismatch'
-          ? translateError(locale, 'checkout.error.currency-mismatch')
-          : t('product.outOfStock'),
-      );
+      setMessage(describeAddRefusal(locale, result, detail.maxPerCustomer));
     } catch (e) {
       setState('error');
       setMessage(describeError(locale, e));

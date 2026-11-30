@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { ProductDetailSchema, type ProductDetail } from '@repo/core';
 import {
+  addableQty,
   attributesLabel,
   computeTotals,
   defaultVariant,
   maxQtyFor,
   MAX_LINE_QTY,
+  roomBlocker,
+  roomFor,
   toCartSnapshot,
   variantLabel,
+  withLineMax,
   type CartItemSnapshot,
 } from '../src/lib/cart';
 import {
@@ -265,5 +269,90 @@ describe('per-customer purchase limit (decision H12)', () => {
     const limited = product({ maxPerCustomer: 1 });
     const next = applyRefresh(cart, [{ slug: 'basic-tee', ok: true, product: limited }]);
     expect(cartViews(next)[0]).toMatchObject({ quantity: 1, maxQty: 1, maxPerCustomer: 1 });
+  });
+
+  const twoSizes = (maxPerCustomer: number | null) =>
+    product({
+      maxPerCustomer,
+      variants: [
+        { id: 11, price: 1, stock: 9, size: 'M' },
+        { id: 12, price: 1, stock: 9, size: 'L' },
+      ],
+    });
+
+  it('counts every variant of the product: limit-reached, and the cart is left as it was', () => {
+    const p = twoSizes(3);
+    let cart = addItem(EMPTY_CART, snapshot(p, 0), 2);
+    cart = addItem(cart, snapshot(p, 1), 5);
+    expect(cart.lines).toEqual([
+      { variantId: ulid(11), quantity: 2 },
+      { variantId: ulid(12), quantity: 1 },
+    ]);
+    expect(addBlocker(cart, snapshot(p, 0))).toBe('limit-reached');
+    expect(addBlocker(cart, snapshot(p, 1))).toBe('limit-reached');
+    expect(addItem(cart, snapshot(p, 1), 1)).toBe(cart);
+    // Each line's picker leaves room for the other size.
+    expect(cartViews(cart).map((v) => v.maxQty)).toEqual([2, 1]);
+  });
+
+  it('never lowers a line when the shop lowered the limit; refresh does the clamping', () => {
+    const cart = addItem(EMPTY_CART, snapshot(twoSizes(5)), 4);
+    const lowered = snapshot(twoSizes(2));
+    expect(addBlocker(cart, lowered)).toBe('limit-reached');
+    expect(addItem(cart, lowered, 1).lines).toEqual([{ variantId: ulid(11), quantity: 4 }]);
+  });
+
+  it('a line already holding every unit left is out-of-stock, not "added"', () => {
+    const item = snapshot(product({ variants: [{ id: 11, price: 1, stock: 2 }] }));
+    const cart = addItem(EMPTY_CART, item, 2);
+    expect(addBlocker(cart, item)).toBe('out-of-stock');
+    expect(addItem(cart, item, 1)).toBe(cart);
+  });
+
+  it('sanitize / refresh clamp per product across variants (earlier lines first)', () => {
+    const p = twoSizes(3);
+    const stored = {
+      lines: [
+        { variantId: ulid(11), quantity: 2 },
+        { variantId: ulid(12), quantity: 2 },
+      ],
+      items: [snapshot(p, 0), snapshot(p, 1)],
+    };
+    expect(sanitizeCart(stored).lines).toEqual([
+      { variantId: ulid(11), quantity: 2 },
+      { variantId: ulid(12), quantity: 1 },
+    ]);
+    const one = applyRefresh(sanitizeCart(stored), [
+      { slug: 'basic-tee', ok: true, product: twoSizes(2) },
+    ]);
+    expect(one.lines).toEqual([{ variantId: ulid(11), quantity: 2 }]);
+  });
+
+  it('roomFor / addableQty / roomBlocker: what still fits beside the cart, floored at 0', () => {
+    const item = { variantId: 'a', productId: 'p', stockAvailable: 5, maxPerCustomer: 4 };
+    const lines = [
+      { variantId: 'a', productId: 'p', quantity: 1 },
+      { variantId: 'b', productId: 'p', quantity: 2 },
+      { variantId: 'c', productId: 'q', quantity: 9 },
+    ];
+    expect(roomFor(lines, item)).toEqual({ stock: 4, limit: 1 });
+    expect(addableQty(roomFor(lines, item))).toBe(1);
+    expect(roomFor(lines, { ...item, maxPerCustomer: 2 })).toEqual({ stock: 4, limit: 0 });
+    expect(roomBlocker(roomFor(lines, { ...item, maxPerCustomer: 2 }))).toBe('limit-reached');
+    expect(roomFor(lines, { ...item, maxPerCustomer: null })).toEqual({ stock: 4, limit: null });
+    expect(roomBlocker({ stock: 0, limit: null })).toBe('out-of-stock');
+    expect(roomBlocker({ stock: 1, limit: 1 })).toBeNull();
+  });
+
+  it('withLineMax gives each server line the room its product’s other lines leave', () => {
+    const p = twoSizes(4);
+    const view = (index: number, quantity: number) => ({
+      ...snapshot(p, index),
+      quantity,
+      unavailable: false,
+    });
+    expect(withLineMax([view(0, 1), view(1, 2)]).map((l) => l.maxQty)).toEqual([2, 3]);
+    // Over a lowered limit: each line can only go down to fit beside the other.
+    expect(withLineMax([view(0, 3), view(1, 3)]).map((l) => l.maxQty)).toEqual([1, 1]);
   });
 });

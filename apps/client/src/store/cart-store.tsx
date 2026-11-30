@@ -6,10 +6,13 @@ import { toast } from '@repo/ui';
 import { createTranslator, type AppLocale } from '@repo/i18n';
 import type { Cart } from '@repo/core';
 import {
+  addableQty,
   cartItemCount,
   maxQtyFor,
   mixesCurrency,
   payableLines,
+  roomBlocker,
+  roomFor,
   type CartItemSnapshot,
   type CartLineView,
 } from '../lib/cart';
@@ -244,11 +247,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       const existing = serverCartRef.current ? cartToViews(serverCartRef.current) : [];
       if (maxQtyFor(item.stockAvailable) < 1) return 'out-of-stock';
       if (mixesCurrency(payableLines(existing), item)) return 'currency-mismatch';
+      // Only ever raises the line: at the limit / stock nothing is sent and the caller says why.
+      const room = roomFor(existing, item);
+      const blocker = roomBlocker(room);
+      if (blocker) return blocker;
       const current = existing.find((l) => l.variantId === item.variantId)?.quantity ?? 0;
-      const next = Math.min(
-        current + Math.max(1, quantity),
-        maxQtyFor(item.stockAvailable, item.maxPerCustomer),
-      );
+      const next = current + Math.min(Math.max(1, quantity), addableQty(room));
       // Throws ApiError: the caller shows the translated message.
       const cart = await enqueue(() => putCartItem(item.variantId, next, localeRef.current));
       setServerCart(cart);

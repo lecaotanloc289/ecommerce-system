@@ -119,6 +119,8 @@ export const en = {
     variant: 'Option',
     stockLeft: '{count} in stock',
     maxPerCustomer: 'Limit {count} per customer',
+    limitReached:
+      'Your cart already holds the most this shop sells per customer ({count}) of this product.',
     added: 'Added to cart',
     noRating: 'No ratings yet',
     reviewsCount: '{count} reviews',
@@ -176,6 +178,13 @@ export const en = {
     free: 'Free',
   },
   checkout: {
+    purchaseLimit: {
+      lower: '“{product}”: the shop sells at most {limit} per customer. Please lower its quantity.',
+      remaining:
+        '“{product}”: the shop sells at most {limit} per customer and your other orders already have {ordered}, so you can add {remaining} more. Please lower its quantity.',
+      reached:
+        '“{product}”: the shop sells at most {limit} per customer and your other orders already have that many. Remove it from your cart to continue.',
+    },
     customerData: 'Add Customer data',
     fullName: 'Full name',
     firstName: 'First name',

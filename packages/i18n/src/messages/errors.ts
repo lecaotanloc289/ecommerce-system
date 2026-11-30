@@ -48,7 +48,7 @@ export const errorsEn: ErrorMessages = {
   'checkout.error.too-many-recent-unpaid-orders':
     'You can place at most {limit} orders without paying within 24 hours. Pay an order that is waiting for payment, or place a new order after {retryAt}.',
   'checkout.error.purchase-limit-exceeded':
-    'The shop sells at most {limit} of a product in your cart per customer, counting the {alreadyOrdered} already in your other orders. Please lower its quantity.',
+    'A product in your cart is over its shop’s limit of {limit} per customer (your other orders count too). Please lower its quantity.',
   'coupon.error.not-found': 'This voucher code does not exist.',
   'coupon.error.not-started': 'This voucher is not active yet.',
   'coupon.error.expired': 'This voucher has expired.',
@@ -166,7 +166,7 @@ export const errorsVi: ErrorMessages = {
   'checkout.error.too-many-recent-unpaid-orders':
     'Trong 24 giờ, bạn chỉ có thể đặt tối đa {limit} đơn hàng không thanh toán. Hãy thanh toán một đơn đang chờ, hoặc đặt đơn mới sau {retryAt}.',
   'checkout.error.purchase-limit-exceeded':
-    'Cửa hàng chỉ bán tối đa {limit} sản phẩm cho mỗi khách đối với một sản phẩm trong giỏ, đã tính cả {alreadyOrdered} sản phẩm trong các đơn khác của bạn. Vui lòng giảm số lượng.',
+    'Một sản phẩm trong giỏ vượt giới hạn {limit} sản phẩm mỗi khách của cửa hàng (tính cả các đơn khác của bạn). Vui lòng giảm số lượng.',
   'coupon.error.not-found': 'Mã giảm giá không tồn tại.',
   'coupon.error.not-started': 'Mã giảm giá chưa đến thời gian sử dụng.',
   'coupon.error.expired': 'Mã giảm giá đã hết hạn.',

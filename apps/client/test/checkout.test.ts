@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { CartShippingOptionsSchema } from '@repo/core';
 import { formatDateTime } from '@repo/i18n';
-import { describeError, displayParams } from '../src/lib/api/error-message';
+import {
+  checkoutNoticeText,
+  describeAddRefusal,
+  describeError,
+  displayParams,
+} from '../src/lib/api/error-message';
 import { ApiError } from '../src/lib/api/errors';
 import { CartItemSnapshotSchema, type CartLineView } from '../src/lib/cart';
 import {
@@ -277,10 +282,11 @@ describe('describeError', () => {
   });
 
   it.each(['en', 'vi'] as const)(
-    'shows the rolling-cap refusal with retryAt formatted by the i18n formatter (%s)',
+    'shows the rolling-cap refusal with retryAt formatted with its zone (%s)',
     (locale) => {
       const text = describeError(locale, capped);
-      expect(text).toContain(formatDateTime(retryAt, locale));
+      expect(text).toContain(formatDateTime(retryAt, locale, { withZone: true }));
+      expect(text).toContain('GMT+7');
       expect(text).toContain('5');
       expect(text).not.toContain(retryAt);
       expect(text).not.toMatch(/\{\w+\}/);
@@ -293,8 +299,59 @@ describe('describeError', () => {
       limit: 3,
       alreadyOrdered: 2,
     });
-    expect(describeError('en', limited)).toMatch(/at most 3 .* the 2 already/);
+    const text = describeError('en', limited);
+    expect(text).toContain('limit of 3 per customer');
+    expect(text).not.toMatch(/\{\w+\}/);
     expect(displayParams('en', { retryAt: 'soon' })).toEqual({ retryAt: 'soon' });
     expect(displayParams('en', undefined)).toBeUndefined();
+  });
+});
+
+describe('checkoutNoticeText (purchase limit names the product)', () => {
+  const lines = [line(1, V1, { productName: 'Áo thun' })];
+  const productId = lines[0]?.productId ?? '';
+  const notice = (alreadyOrdered: number, limit = 3) => ({
+    errorCode: 'checkout.error.purchase-limit-exceeded',
+    params: { productId, limit, alreadyOrdered },
+  });
+
+  it('says nothing about other orders when none hold the product', () => {
+    const text = checkoutNoticeText('en', notice(0), lines);
+    expect(text).toBe(
+      '“Áo thun”: the shop sells at most 3 per customer. Please lower its quantity.',
+    );
+    expect(checkoutNoticeText('vi', notice(0), lines)).not.toContain('0');
+  });
+
+  it('says how many more fit beside the other orders', () => {
+    expect(checkoutNoticeText('en', notice(1), lines)).toContain(
+      'your other orders already have 1, so you can add 2 more',
+    );
+    expect(checkoutNoticeText('vi', notice(1), lines)).toContain('chỉ thêm được 2');
+  });
+
+  it('asks to remove the product once the other orders hold the whole limit', () => {
+    expect(checkoutNoticeText('en', notice(3), lines)).toContain('Remove it from your cart');
+  });
+
+  it('falls back to the translated error for an unknown product or another code', () => {
+    const other = { ...notice(0), params: { productId: ulid(999), limit: 3, alreadyOrdered: 0 } };
+    expect(checkoutNoticeText('en', other, lines)).toContain('limit of 3 per customer');
+    const capped = {
+      errorCode: 'checkout.error.too-many-recent-unpaid-orders',
+      params: { limit: 5, retryAt: '2026-12-01T03:04:00.000Z' },
+    };
+    const text = checkoutNoticeText('en', capped, lines);
+    expect(text).toContain('GMT+7');
+    expect(text).not.toContain('2026-12-01T03:04');
+  });
+});
+
+describe('describeAddRefusal', () => {
+  it('names the limit, the stock or the currency rule', () => {
+    expect(describeAddRefusal('en', 'limit-reached', 2)).toContain('(2)');
+    expect(describeAddRefusal('vi', 'limit-reached', 2)).toContain('2 sản phẩm');
+    expect(describeAddRefusal('en', 'out-of-stock', null)).toBe('Out of stock');
+    expect(describeAddRefusal('en', 'currency-mismatch', null)).not.toBe('Out of stock');
   });
 });

@@ -7,14 +7,14 @@ Depends on `@repo/core` (Money, Locale, ErrorCode types); never on apps or serve
 
 ## Layout
 
-| File                     | What                                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------------------- |
-| `src/messages/en.ts`     | English catalog — **the shape source**. `Messages` type is derived from it.                 |
-| `src/messages/vi.ts`     | Vietnamese catalog, typed `Messages` (a missing/extra key is a compile error).              |
-| `src/messages/errors.ts` | `errorsEn` / `errorsVi`: `Record<ErrorCode, string>` for every core error code.             |
-| `src/translator.ts`      | `MessageKey` (dot paths), `createTranslator(locale)`, `interpolate`, `translateError`.      |
-| `src/format.ts`          | `formatMoney`, `formatDate` / `formatDateTime` (fixed `Asia/Ho_Chi_Minh`), `formatCompact`. |
-| `src/locale.ts`          | `AppLocale`, `DEFAULT_LOCALE`, `isAppLocale`, `toCoreLocale` / `fromCoreLocale`.            |
+| File                     | What                                                                                                                        |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `src/messages/en.ts`     | English catalog — **the shape source**. `Messages` type is derived from it.                                                 |
+| `src/messages/vi.ts`     | Vietnamese catalog, typed `Messages` (a missing/extra key is a compile error).                                              |
+| `src/messages/errors.ts` | `errorsEn` / `errorsVi`: `Record<ErrorCode, string>` for every core error code.                                             |
+| `src/translator.ts`      | `MessageKey` (dot paths), `createTranslator(locale)`, `interpolate`, `translateError`.                                      |
+| `src/format.ts`          | `formatMoney`, `formatDate` / `formatDateTime` (fixed `Asia/Ho_Chi_Minh`; `{ withZone }` appends "GMT+7"), `formatCompact`. |
+| `src/locale.ts`          | `AppLocale`, `DEFAULT_LOCALE`, `isAppLocale`, `toCoreLocale` / `fromCoreLocale`.                                            |
 
 Root export only (`@repo/i18n`), built by tsup to `dist/`.
 
@@ -29,9 +29,11 @@ Root export only (`@repo/i18n`), built by tsup to `dist/`.
   `errorsVi` (compile error + test). Error messages carry no `{params}` until the server guarantees them:
   only the codes listed in `GUARANTEED_PARAMS` (`test/catalog.test.ts`) may interpolate, and only those
   params (today the decision-H12 refusals: `cart.error.purchase-limit-exceeded {limit}`,
-  `checkout.error.purchase-limit-exceeded {limit, alreadyOrdered}`,
+  `checkout.error.purchase-limit-exceeded {limit}` (`alreadyOrdered` / `productId` are sent too; the
+  storefront's `checkout.purchaseLimit.*` UI text uses them with the product name),
   `checkout.error.too-many-recent-unpaid-orders {limit, retryAt}` — `retryAt` is an ISO instant the
-  storefront formats with `formatDateTime` before interpolating). vi and en use the same placeholders.
+  storefront formats with `formatDateTime(…, { withZone: true })` before interpolating). vi and en use
+  the same placeholders.
 - **Missing keys:** `t()` returns the key itself, so a gap is visible rather than blank.
 - **Money:** `formatMoney` takes core `Money` (integer minor units), throws on non-integers, and divides
   USD cents by 100 only at the `Intl` boundary. Do money math with `@repo/core/money`, not here.
