@@ -121,6 +121,9 @@ export const en = {
     description: 'Description',
     variant: 'Option',
     stockLeft: '{count} in stock',
+    maxPerCustomer: 'Limit {count} per customer',
+    limitReached:
+      'Your cart already holds the most this shop sells per customer ({count}) of this product.',
     added: 'Added to cart',
     noRating: 'No ratings yet',
     reviewsCount: '{count} reviews',
@@ -155,7 +158,8 @@ export const en = {
     loadFailed: 'We couldn’t load your cart.',
     merge: {
       adjustedTitle: 'We adjusted your cart',
-      clamped: '{count} item(s) were reduced to the available stock.',
+      clamped:
+        '{count} item(s) were reduced to the available stock or the shop’s limit per customer.',
       unavailable: '{count} item(s) are no longer available and were skipped.',
       failed: 'We couldn’t add your saved cart to your account',
     },
@@ -177,6 +181,13 @@ export const en = {
     free: 'Free',
   },
   checkout: {
+    purchaseLimit: {
+      lower: '“{product}”: the shop sells at most {limit} per customer. Please lower its quantity.',
+      remaining:
+        '“{product}”: the shop sells at most {limit} per customer and your other orders already have {ordered}, so you can add {remaining} more. Please lower its quantity.',
+      reached:
+        '“{product}”: the shop sells at most {limit} per customer and your other orders already have that many. Remove it from your cart to continue.',
+    },
     customerData: 'Add Customer data',
     fullName: 'Full name',
     firstName: 'First name',

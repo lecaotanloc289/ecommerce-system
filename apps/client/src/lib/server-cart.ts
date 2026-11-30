@@ -1,14 +1,15 @@
 import type { Cart } from '@repo/core';
-import { maxQtyFor, type CartLineView } from './cart';
+import { withLineMax, type CartLineView } from './cart';
 
 /**
  * Flatten the server cart (lines grouped by vendor) into the same `CartLineView`s the guest
- * cart renders — group fields (`vendorName`, `vendorSlug`) are copied onto each line.
+ * cart renders — group fields (`vendorName`, `vendorSlug`) are copied onto each line; `maxQty`
+ * counts the product's other variants against its per-customer limit (`withLineMax`).
  */
 export function cartToViews(cart: Cart): CartLineView[] {
-  return cart.groups.flatMap((group) =>
-    group.lines.map(
-      (line): CartLineView => ({
+  return withLineMax(
+    cart.groups.flatMap((group) =>
+      group.lines.map((line) => ({
         variantId: line.variantId,
         productId: line.productId,
         vendorId: line.vendorId,
@@ -20,10 +21,10 @@ export function cartToViews(cart: Cart): CartLineView[] {
         stockAvailable: line.stockAvailable,
         vendorName: group.vendorName,
         vendorSlug: group.vendorSlug,
+        maxPerCustomer: line.maxPerCustomer,
         quantity: line.quantity,
         unavailable: line.unavailable,
-        maxQty: maxQtyFor(line.stockAvailable),
-      }),
+      })),
     ),
   );
 }

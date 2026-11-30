@@ -4,7 +4,7 @@ import { ProductIdSchema, VendorIdSchema } from '../ids';
 import { CategorySchema } from './category';
 import { HttpUrlSchema, PageQuerySchema, PageSchema, SlugSchema } from './common';
 import { NonNegativeMoneySchema } from './money';
-import { ProductSchema } from './product';
+import { MaxPerCustomerSchema, ProductSchema } from './product';
 import { RatingSummarySchema } from './review';
 import { VendorPublicSchema } from './vendor';
 
@@ -101,10 +101,14 @@ export type ProductSummary = z.infer<typeof ProductSummarySchema>;
 export const ProductSummaryPageSchema = PageSchema(ProductSummarySchema);
 export type ProductSummaryPage = z.infer<typeof ProductSummaryPageSchema>;
 
-/** `GET /v1/products/:slug`. */
+/**
+ * `GET /v1/products/:slug`. `maxPerCustomer` = the shop's per-customer purchase limit of this
+ * product (all variants together, orders not cancelled / refunded included), `null` = no limit.
+ */
 export const ProductDetailSchema = ProductSchema.extend({
   vendor: VendorPublicSchema,
   rating: RatingSummarySchema,
+  maxPerCustomer: MaxPerCustomerSchema.nullable(),
 });
 export type ProductDetail = z.infer<typeof ProductDetailSchema>;
 

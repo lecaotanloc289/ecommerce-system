@@ -14,7 +14,7 @@ Depends on `@repo/core` (Money, Locale, ErrorCode types); never on apps or serve
 | `src/messages/admin-{en,vi}.ts` | `adminEn` / `adminVi`: the `admin.*` namespace (`AdminMessages`, shaped by `adminEn`).                                                                                                            |
 | `src/messages/errors.ts`        | `errorsEn` / `errorsVi`: `Record<ErrorCode, string>` for every core error code.                                                                                                                   |
 | `src/translator.ts`             | `Messages` (whole tree), `MessageKey` / `WebMessageKey` (dot paths), `createTranslator(locale)` (every namespace), `createWebTranslator(locale)` (no `admin.*`), `interpolate`, `translateError`. |
-| `src/format.ts`                 | `formatMoney`, `formatDate` / `formatDateTime` (fixed `Asia/Ho_Chi_Minh`), `formatCompact`.                                                                                                       |
+| `src/format.ts`                 | `formatMoney`, `formatDate` / `formatDateTime` (fixed `Asia/Ho_Chi_Minh`; `{ withZone }` appends "GMT+7"), `formatCompact`.                                                                       |
 | `src/locale.ts`                 | `AppLocale`, `DEFAULT_LOCALE`, `isAppLocale`, `toCoreLocale` / `fromCoreLocale`.                                                                                                                  |
 
 Root export only (`@repo/i18n`), built by tsup to `dist/`.
@@ -32,7 +32,14 @@ Root export only (`@repo/i18n`), built by tsup to `dist/`.
 - **Adding text:** add the key to `en.ts` (or `admin-en.ts`), then `vi.ts` (`admin-vi.ts`) — the compiler forces it. Interpolate with
   `{name}` placeholders; `test/catalog.test.ts` fails if vi and en use different placeholders.
 - **Error codes:** a new code in core's `ERROR_CODES` must get a message in both `errorsEn` and
-  `errorsVi` (compile error + test). Error messages carry no `{params}` until the server guarantees them.
+  `errorsVi` (compile error + test). Error messages carry no `{params}` until the server guarantees them:
+  only the codes listed in `GUARANTEED_PARAMS` (`test/catalog.test.ts`) may interpolate, and only those
+  params (today the decision-H12 refusals: `cart.error.purchase-limit-exceeded {limit}`,
+  `checkout.error.purchase-limit-exceeded {limit}` (`alreadyOrdered` / `productId` are sent too; the
+  storefront's `checkout.purchaseLimit.*` UI text uses them with the product name),
+  `checkout.error.too-many-recent-unpaid-orders {limit, retryAt}` — `retryAt` is an ISO instant the
+  storefront formats with `formatDateTime(…, { withZone: true })` before interpolating). vi and en use
+  the same placeholders.
 - **Missing keys:** `t()` returns the key itself, so a gap is visible rather than blank.
 - **Money:** `formatMoney` takes core `Money` (integer minor units), throws on non-integers, and divides
   USD cents by 100 only at the `Intl` boundary. Do money math with `@repo/core/money`, not here.

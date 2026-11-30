@@ -399,6 +399,9 @@ model Product {
   basePriceCurrency Currency      @default(VND) @map("base_price_currency")
   primaryImageUrl   String?       @map("primary_image_url")
   blockedReason     String?       @map("blocked_reason")
+  /// Vendor-set purchase limit per customer, all variants together (decision H12); null = none.
+  /// 1..999, DB CHECK `products_max_per_customer_check` (hand-written in the migration).
+  maxPerCustomer    Int?          @map("max_per_customer")
   createdAt         DateTime      @default(now()) @map("created_at")
   updatedAt         DateTime      @updatedAt @map("updated_at")
 

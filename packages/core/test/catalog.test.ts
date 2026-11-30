@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   CategoryNodeSchema,
+  ProductDetailSchema,
   ProductListQuerySchema,
   RatingSummarySchema,
   SearchQuerySchema,
+  VendorProductSchema,
 } from '../src';
 
 const ulid = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
@@ -20,6 +22,17 @@ describe('catalog schemas', () => {
     expect(ProductListQuerySchema.safeParse({ minPrice: '9', maxPrice: '1' }).success).toBe(false);
     expect(ProductListQuerySchema.safeParse({ cursor: 'nope' }).success).toBe(false);
     expect(ProductListQuerySchema.safeParse({ cursor: ulid }).success).toBe(true);
+  });
+
+  it('product reads carry the per-customer purchase limit: required, null = none, 1..999', () => {
+    for (const field of [
+      ProductDetailSchema.shape.maxPerCustomer,
+      VendorProductSchema.shape.maxPerCustomer,
+    ]) {
+      expect(field.parse(null)).toBeNull();
+      expect(field.parse(999)).toBe(999);
+      for (const bad of [undefined, 0, 1000, 1.5]) expect(field.safeParse(bad).success).toBe(false);
+    }
   });
 
   it('search needs a non-blank q', () => {

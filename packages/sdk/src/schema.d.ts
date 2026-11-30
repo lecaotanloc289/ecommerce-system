@@ -2427,6 +2427,7 @@ export interface components {
                         /** @enum {string} */
                         currency: "VND" | "USD";
                     };
+                    maxPerCustomer: number | null;
                     productId: string;
                     productName: string;
                     productSlug: string;
@@ -2483,6 +2484,7 @@ export interface components {
                             /** @enum {string} */
                             currency: "VND" | "USD";
                         };
+                        maxPerCustomer: number | null;
                         productId: string;
                         productName: string;
                         productSlug: string;
@@ -3412,6 +3414,7 @@ export interface components {
                 /** Format: uri */
                 url: string;
             }[];
+            maxPerCustomer: number | null;
             name: string;
             primaryImageUrl: string | null;
             rating: {
@@ -3487,6 +3490,11 @@ export interface components {
                 alt: string | null;
                 key: string;
             })[];
+            /**
+             * @description Per-customer purchase limit of the product, all variants together (1..999); null = no limit. PUT replaces the whole product: omitting this field CLEARS a stored limit — send the current value to keep it.
+             * @default null
+             */
+            maxPerCustomer: number | null;
             /**
              * @default DRAFT
              * @enum {string}
@@ -4074,6 +4082,7 @@ export interface components {
                 /** Format: uri */
                 url: string;
             }[];
+            maxPerCustomer: number | null;
             primaryImageUrl: string | null;
             /** @enum {string} */
             status: "DRAFT" | "ACTIVE" | "ARCHIVED" | "BLOCKED";

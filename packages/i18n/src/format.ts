@@ -38,9 +38,14 @@ export function formatDate(iso: string, locale: AppLocale): string {
 
 /**
  * Format an ISO date-time with the time of day (e.g. deadlines in emails), same fixed
- * `Asia/Ho_Chi_Minh` zone as `formatDate`, 24-hour clock.
+ * `Asia/Ho_Chi_Minh` zone as `formatDate`, 24-hour clock. `withZone` appends the zone
+ * ("GMT+7") for a moment a viewer abroad must act on (e.g. a retry time).
  */
-export function formatDateTime(iso: string, locale: AppLocale): string {
+export function formatDateTime(
+  iso: string,
+  locale: AppLocale,
+  options: { withZone?: boolean } = {},
+): string {
   return new Intl.DateTimeFormat(intlLocale(locale), {
     day: '2-digit',
     month: 'short',
@@ -49,6 +54,7 @@ export function formatDateTime(iso: string, locale: AppLocale): string {
     minute: '2-digit',
     hourCycle: 'h23',
     timeZone: 'Asia/Ho_Chi_Minh',
+    ...(options.withZone && { timeZoneName: 'short' }),
   }).format(new Date(iso));
 }
 

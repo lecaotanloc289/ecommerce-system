@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { VendorProductSchema } from '@repo/core';
 import {
   emptyProductForm,
   emptyVariant,
+  fromProduct,
   parseAttributes,
+  parseMaxPerCustomer,
   parseStock,
   slugify,
+  toRequestBody,
   validateProduct,
   type ProductFormState,
 } from '@/pages/vendor/product-form-model';
@@ -123,6 +127,47 @@ describe('validateProduct', () => {
     expect(errors.categoryIds).toBeDefined();
   });
 
+  it('sends the max per customer: empty = no limit (null), 1..999 as a number', () => {
+    const ok = (maxPerCustomer: string) => {
+      const result = validateProduct({ ...valid(), maxPerCustomer });
+      if (!result.ok) throw new Error(JSON.stringify(result.errors));
+      return toRequestBody(result.value).maxPerCustomer;
+    };
+    expect(ok('')).toBeNull();
+    expect(ok('  ')).toBeNull();
+    expect(ok(' 3 ')).toBe(3);
+    expect(ok('999')).toBe(999);
+  });
+
+  it.each(['0', '1000', '2.5', '-1', 'abc', '1e2'])('rejects max per customer %j', (text) => {
+    const error = errorsOf({ ...valid(), maxPerCustomer: text }).maxPerCustomer;
+    expect(error).toEqual({ key: 'admin.vendor.form.error.maxPerCustomer', params: { max: 999 } });
+  });
+
+  it('loads the stored limit into the form (null → empty)', () => {
+    const product = VendorProductSchema.parse({
+      id: id('P1'),
+      vendorId: id('S1'),
+      status: 'ACTIVE',
+      blockedReason: null,
+      translations: [
+        { locale: 'VI', name: 'Áo thun', slug: 'ao-thun', description: null },
+        { locale: 'EN', name: 'T-shirt', slug: 't-shirt', description: null },
+      ],
+      basePrice: { amount: 1000, currency: 'VND' },
+      primaryImageUrl: null,
+      images: [],
+      categoryIds: [CATEGORY],
+      maxPerCustomer: 4,
+      variants: [],
+      createdAt: '2026-11-30T00:00:00.000Z',
+      updatedAt: '2026-11-30T00:00:00.000Z',
+    });
+    expect(fromProduct(product).maxPerCustomer).toBe('4');
+    expect(fromProduct({ ...product, maxPerCustomer: null }).maxPerCustomer).toBe('');
+    expect(emptyProductForm('VND').maxPerCustomer).toBe('');
+  });
+
   it('sends existing images by id and new uploads by key only', () => {
     const state = valid();
     state.images = [
@@ -151,5 +196,11 @@ describe('helpers', () => {
   it('parses stock', () => {
     expect(parseStock(' 12 ')).toBe(12);
     expect(parseStock('1e3')).toBeNull();
+  });
+  it('parses max per customer', () => {
+    expect(parseMaxPerCustomer('')).toBeNull();
+    expect(parseMaxPerCustomer('1')).toBe(1);
+    expect(parseMaxPerCustomer('0')).toBeUndefined();
+    expect(parseMaxPerCustomer('1000')).toBeUndefined();
   });
 });

@@ -96,5 +96,46 @@ describe('<ProductForm>', () => {
     renderForm({ readOnly: true });
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.getByLabelText('Stock on hand').hasAttribute('disabled')).toBe(true);
+    expect(screen.getByLabelText('Max per customer').hasAttribute('disabled')).toBe(true);
+  });
+
+  it('explains the max per customer: empty = no limit, unpaid orders count, cancelled do not', () => {
+    renderForm();
+    expect(screen.getByText(/leave empty for no limit/)).toBeTruthy();
+    expect(
+      screen.getByText(/unpaid ones included; cancelled or refunded orders do not/),
+    ).toBeTruthy();
+    // The hint is the field's accessible description, the error replaces it once shown.
+    const field = screen.getByLabelText('Max per customer');
+    expect(screen.getByRole('textbox', { description: /leave empty for no limit/ })).toBe(field);
+  });
+
+  it('announces the max per customer error with the field', async () => {
+    renderForm();
+    await userEvent.type(screen.getByLabelText('Max per customer'), '0');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Enter a whole number from 1 to 999, or leave it empty.');
+    const field = screen.getByLabelText('Max per customer');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(
+      screen.getByRole('textbox', {
+        description: 'Enter a whole number from 1 to 999, or leave it empty.',
+      }),
+    ).toBe(field);
+  });
+
+  it('submits the max per customer and refuses one out of range', async () => {
+    const onSubmit = renderForm();
+    const field = screen.getByLabelText('Max per customer');
+    await userEvent.type(field, '1000');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText('Enter a whole number from 1 to 999, or leave it empty.'),
+    ).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+    await userEvent.clear(field);
+    await userEvent.type(field, '2');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ maxPerCustomer: 2 }));
   });
 });

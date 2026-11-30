@@ -10,8 +10,8 @@ import type {
   ProductSummary,
   ReviewPage,
 } from '@repo/core';
-import { formatMoney, translateError } from '@repo/i18n';
-import { describeError } from '../../lib/api/error-message';
+import { formatMoney } from '@repo/i18n';
+import { describeAddRefusal, describeError } from '../../lib/api/error-message';
 import { Container } from '../layout/container';
 import { Breadcrumb } from '../common/breadcrumb';
 import { SectionHeading } from '../common/section-heading';
@@ -22,7 +22,14 @@ import { useReviewSubOrderId } from '../review/review-entry';
 import { StarRating } from './star-rating';
 import { QuantityStepper } from '../checkout/quantity-stepper';
 import { useLocale, type WebMessageKey } from '../../i18n/use-locale';
-import { defaultVariant, maxQtyFor, toCartSnapshot, variantLabel } from '../../lib/cart';
+import {
+  addableQty,
+  defaultVariant,
+  maxQtyFor,
+  roomFor,
+  toCartSnapshot,
+  variantLabel,
+} from '../../lib/cart';
 import { cn } from '../../lib/utils';
 import { useCart } from '../../store/cart-store';
 
@@ -50,7 +57,7 @@ export function ProductDetail({
 }) {
   const { locale, t } = useLocale();
   const router = useRouter();
-  const { add } = useCart();
+  const { add, lines } = useCart();
   const ids = React.useId();
 
   const gallery = React.useMemo(() => {
@@ -66,8 +73,21 @@ export function ProductDetail({
 
   const [variantId, setVariantId] = React.useState(() => defaultVariant(product)?.id);
   const selected = product.variants.find((v) => v.id === variantId);
-  const maxQty = selected ? maxQtyFor(selected.stockAvailable) : 0;
-  const canBuy = maxQty > 0;
+  // The stock label answers "is it sold out"; the stepper offers only what still fits beside the
+  // cart: the variant's stock minus its line, the shop's per-customer limit (null = none) minus
+  // every line of this product.
+  const limit = product.maxPerCustomer;
+  const canBuy = selected ? maxQtyFor(selected.stockAvailable) > 0 : false;
+  const roomOf = (v: { id: string; stockAvailable: number }) =>
+    addableQty(
+      roomFor(lines, {
+        variantId: v.id,
+        productId: product.id,
+        stockAvailable: v.stockAvailable,
+        maxPerCustomer: limit,
+      }),
+    );
+  const maxQty = selected ? roomOf(selected) : 0;
   const [qty, setQty] = React.useState(1);
   const [message, setMessage] = React.useState<{ tone: 'success' | 'error'; text: string } | null>(
     null,
@@ -100,13 +120,7 @@ export function ProductDetail({
       setMessage({ tone: 'success', text: t('product.added') });
       return true;
     }
-    setMessage({
-      tone: 'error',
-      text:
-        result === 'currency-mismatch'
-          ? translateError(locale, 'checkout.error.currency-mismatch')
-          : t('product.outOfStock'),
-    });
+    setMessage({ tone: 'error', text: describeAddRefusal(locale, result, limit) });
     return false;
   };
 
@@ -230,7 +244,7 @@ export function ProductDetail({
                         disabled={soldOut}
                         onClick={() => {
                           setVariantId(v.id);
-                          setQty((q) => Math.max(1, Math.min(q, maxQtyFor(v.stockAvailable))));
+                          setQty((q) => Math.max(1, Math.min(q, roomOf(v))));
                           setMessage(null);
                         }}
                         className={cn(
@@ -272,6 +286,11 @@ export function ProductDetail({
                   ? t('product.stockLeft', { count: selected?.stockAvailable ?? 0 })
                   : t('product.outOfStock')}
               </span>
+              {limit !== null ? (
+                <span className="pb-2 text-body-s text-text-muted">
+                  {t('product.maxPerCustomer', { count: limit })}
+                </span>
+              ) : null}
             </div>
 
             {/* Actions */}

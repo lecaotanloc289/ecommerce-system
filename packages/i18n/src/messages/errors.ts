@@ -34,6 +34,8 @@ export const errorsEn: ErrorMessages = {
   'product.error.variant-not-found': 'This product option is no longer available.',
   'cart.error.quantity-exceeds-stock': 'Not enough stock for the quantity you chose.',
   'cart.error.too-many-lines': 'Your cart has too many different items.',
+  'cart.error.purchase-limit-exceeded':
+    'This shop sells at most {limit} of this product per customer.',
   'checkout.error.empty-cart': 'Your cart is empty.',
   'checkout.error.out-of-stock': 'Some items are out of stock. Please review your cart.',
   'checkout.error.price-changed': 'Some prices have changed. Please review your order.',
@@ -43,6 +45,10 @@ export const errorsEn: ErrorMessages = {
   'checkout.error.currency-mismatch': 'All items in an order must use the same currency.',
   'checkout.error.too-many-unpaid-orders':
     'You have too many unpaid orders. Pay or cancel one of them before placing a new order.',
+  'checkout.error.too-many-recent-unpaid-orders':
+    'You can place at most {limit} orders without paying within 24 hours. Pay an order that is waiting for payment, or place a new order after {retryAt}.',
+  'checkout.error.purchase-limit-exceeded':
+    'A product in your cart is over its shop’s limit of {limit} per customer (your other orders count too). Please lower its quantity.',
   'coupon.error.not-found': 'This voucher code does not exist.',
   'coupon.error.not-started': 'This voucher is not active yet.',
   'coupon.error.expired': 'This voucher has expired.',
@@ -146,6 +152,8 @@ export const errorsVi: ErrorMessages = {
   'product.error.variant-not-found': 'Phân loại sản phẩm này không còn được bán.',
   'cart.error.quantity-exceeds-stock': 'Không đủ hàng cho số lượng bạn chọn.',
   'cart.error.too-many-lines': 'Giỏ hàng có quá nhiều sản phẩm khác nhau.',
+  'cart.error.purchase-limit-exceeded':
+    'Cửa hàng chỉ bán tối đa {limit} sản phẩm này cho mỗi khách hàng.',
   'checkout.error.empty-cart': 'Giỏ hàng của bạn đang trống.',
   'checkout.error.out-of-stock': 'Một số sản phẩm đã hết hàng. Vui lòng kiểm tra lại giỏ hàng.',
   'checkout.error.price-changed':
@@ -157,6 +165,10 @@ export const errorsVi: ErrorMessages = {
   'checkout.error.currency-mismatch': 'Các sản phẩm trong một đơn hàng phải cùng loại tiền tệ.',
   'checkout.error.too-many-unpaid-orders':
     'Bạn có quá nhiều đơn hàng chưa thanh toán. Hãy thanh toán hoặc hủy một đơn trước khi đặt đơn mới.',
+  'checkout.error.too-many-recent-unpaid-orders':
+    'Trong 24 giờ, bạn chỉ có thể đặt tối đa {limit} đơn hàng không thanh toán. Hãy thanh toán một đơn đang chờ, hoặc đặt đơn mới sau {retryAt}.',
+  'checkout.error.purchase-limit-exceeded':
+    'Một sản phẩm trong giỏ vượt giới hạn {limit} sản phẩm mỗi khách của cửa hàng (tính cả các đơn khác của bạn). Vui lòng giảm số lượng.',
   'coupon.error.not-found': 'Mã giảm giá không tồn tại.',
   'coupon.error.not-started': 'Mã giảm giá chưa đến thời gian sử dụng.',
   'coupon.error.expired': 'Mã giảm giá đã hết hạn.',

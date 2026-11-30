@@ -68,15 +68,33 @@ describe('error catalogs', () => {
     expect(Object.keys(errorMessages[locale]).filter((code) => !known.has(code))).toEqual([]);
   });
 
+  // The only codes whose params the server always sends (decision H12; asserted by
+  // server/test/integration/purchase-limits.spec.ts). Every other message must stay free of
+  // {placeholders}: an unfilled one would be shown to the user verbatim.
+  const GUARANTEED_PARAMS: Readonly<Record<string, readonly string[]>> = {
+    'cart.error.purchase-limit-exceeded': ['limit'],
+    'checkout.error.purchase-limit-exceeded': ['alreadyOrdered', 'limit'],
+    'checkout.error.too-many-recent-unpaid-orders': ['limit', 'retryAt'],
+  };
+
   it.each(APP_LOCALES)(
-    '%s error messages have no {placeholders} (no params are guaranteed yet)',
+    '%s error messages only use {placeholders} the server guarantees for that code',
     (locale) => {
-      const withParams = Object.entries(errorMessages[locale]).filter(
-        ([, text]) => placeholders(text).length > 0,
+      const unguaranteed = Object.entries(errorMessages[locale]).filter(([code, text]) =>
+        placeholders(text).some((name) => !(GUARANTEED_PARAMS[code] ?? []).includes(name)),
       );
-      expect(withParams.map(([code]) => code)).toEqual([]);
+      expect(unguaranteed.map(([code]) => code)).toEqual([]);
     },
   );
+
+  it('vi and en error messages use the same {placeholders}', () => {
+    const mismatched = ERROR_CODES.filter(
+      (code) =>
+        JSON.stringify(placeholders(errorMessages.en[code])) !==
+        JSON.stringify(placeholders(errorMessages.vi[code])),
+    );
+    expect(mismatched).toEqual([]);
+  });
 });
 
 describe('seasonal event copy', () => {

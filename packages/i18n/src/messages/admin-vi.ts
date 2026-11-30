@@ -881,6 +881,9 @@ export const adminVi: AdminMessages = {
       addVariant: 'Thêm phân loại',
       images: 'Hình ảnh',
       categories: 'Danh mục',
+      maxPerCustomer: 'Tối đa mỗi khách',
+      maxPerCustomerHint:
+        'Không bắt buộc — để trống nếu không giới hạn. Tính mọi phân loại của sản phẩm trong các đơn của một khách, kể cả đơn chưa thanh toán; đơn đã hủy hoặc đã hoàn tiền không được tính.',
       create: 'Tạo sản phẩm',
       save: 'Lưu',
       created: 'Đã tạo sản phẩm ở trạng thái nháp.',
@@ -895,6 +898,7 @@ export const adminVi: AdminMessages = {
         attributes: 'Dùng dạng khóa=giá trị, cách nhau bằng dấu phẩy.',
         price: 'Nhập giá chính xác, không thừa số thập phân.',
         stock: 'Nhập số nguyên từ 0 trở lên.',
+        maxPerCustomer: 'Nhập số nguyên từ 1 đến {max}, hoặc để trống.',
         stockBelowReserved: 'Tồn kho không được thấp hơn {reserved} sản phẩm đang được giữ.',
         slug: 'Dùng chữ thường không dấu, số và một dấu gạch ngang giữa các từ.',
         invalid: 'Một số thông tin chưa hợp lệ. Vui lòng kiểm tra lại.',

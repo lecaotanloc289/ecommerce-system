@@ -40,7 +40,11 @@ const ITEM_ARGS = {
 type CartItemRow = Prisma.CartItemGetPayload<typeof ITEM_ARGS>;
 
 const VARIANT_ARGS = {
-  include: { product: { select: { status: true, vendor: { select: { status: true } } } } },
+  include: {
+    product: {
+      select: { status: true, maxPerCustomer: true, vendor: { select: { status: true } } },
+    },
+  },
 } satisfies Prisma.ProductVariantDefaultArgs;
 
 type VariantRow = Prisma.ProductVariantGetPayload<typeof VARIANT_ARGS>;
@@ -83,14 +87,17 @@ export class CartService {
         where: { cartId_variantId: { cartId, variantId } },
         select: { quantity: true },
       });
-      // Lowering a line is always allowed (stock may have dropped under it); only raising is checked.
-      if (quantity > (line?.quantity ?? 0) && quantity > available) {
+      // Lowering a line is always allowed (stock or the limit may have dropped under it); only
+      // raising is checked.
+      const raising = quantity > (line?.quantity ?? 0);
+      if (raising && quantity > available) {
         throw new DomainError('cart.error.quantity-exceeds-stock', {
           variantId,
           requested: quantity,
           available,
         });
       }
+      if (raising) await this.assertWithinPurchaseLimit(tx, cartId, variant, quantity);
 
       if (!line) await this.assertRoomForNewLine(tx, cartId, 1);
       await tx.cartItem.upsert({
@@ -108,9 +115,11 @@ export class CartService {
   }
 
   /**
-   * Guest-cart merge. Quantities add to existing lines and are clamped to the available stock (and
-   * the per-line ceiling); a merge never lowers an existing line. Unknown / unsellable variants are
-   * dropped. Not naturally idempotent: callers rely on `@Idempotent()` for retries.
+   * Guest-cart merge. Quantities add to existing lines and are clamped to the available stock, the
+   * per-line ceiling and what the product's `maxPerCustomer` leaves beside its other lines in the
+   * cart (all variants of a product count together); a merge never lowers an existing line. Unknown
+   * / unsellable variants are dropped. Not naturally idempotent: callers rely on `@Idempotent()` for
+   * retries.
    */
   async merge(
     userId: string,
@@ -128,7 +137,10 @@ export class CartService {
       await tx.$queryRaw`SELECT id FROM carts WHERE id = ${cartId} FOR UPDATE`;
 
       const [existing, variants] = await Promise.all([
-        tx.cartItem.findMany({ where: { cartId } }),
+        tx.cartItem.findMany({
+          where: { cartId },
+          select: { variantId: true, quantity: true, variant: { select: { productId: true } } },
+        }),
         tx.productVariant.findMany({
           where: { id: { in: [...incoming.keys()] } },
           ...VARIANT_ARGS,
@@ -136,6 +148,12 @@ export class CartService {
       ]);
       const existingQty = new Map(existing.map((i) => [i.variantId, i.quantity]));
       const variantById = new Map(variants.map((v) => [v.id, v]));
+      // Quantity per product over all its lines: the per-customer limit counts every variant.
+      const productQty = new Map<string, number>();
+      for (const item of existing) {
+        const { productId } = item.variant;
+        productQty.set(productId, (productQty.get(productId) ?? 0) + item.quantity);
+      }
 
       const result: CartMergeAdjustment[] = [];
       for (const [variantId, add] of incoming) {
@@ -151,7 +169,13 @@ export class CartService {
         }
         const current = existingQty.get(variantId) ?? 0;
         const total = current + add;
-        const cap = Math.min(MAX_CART_LINE_QUANTITY, stockAvailable(variant));
+        const limit = variant.product.maxPerCustomer;
+        const otherLines = (productQty.get(variant.productId) ?? 0) - current;
+        const cap = Math.min(
+          MAX_CART_LINE_QUANTITY,
+          stockAvailable(variant),
+          limit === null ? MAX_CART_LINE_QUANTITY : limit - otherLines,
+        );
         const applied = Math.max(current, Math.min(total, cap));
         if (applied < total) {
           result.push({
@@ -162,6 +186,7 @@ export class CartService {
           });
         }
         if (applied === current) continue;
+        productQty.set(variant.productId, otherLines + applied);
         if (current === 0) await this.assertRoomForNewLine(tx, cartId, 1);
         await tx.cartItem.upsert({
           where: { cartId_variantId: { cartId, variantId } },
@@ -204,6 +229,33 @@ export class CartService {
           })),
       })),
     };
+  }
+
+  /**
+   * Advisory per-customer purchase limit (decision H12): the product's lines in this cart — every
+   * variant, this one at its new `quantity` — must stay within `maxPerCustomer`, else 409
+   * `cart.error.purchase-limit-exceeded`. Checkout stays authoritative (it also counts the
+   * customer's orders). Runs under the cart-row lock, like the line cap.
+   */
+  private async assertWithinPurchaseLimit(
+    tx: Pick<Prisma.TransactionClient, 'cartItem'>,
+    cartId: string,
+    variant: VariantRow,
+    quantity: number,
+  ): Promise<void> {
+    const limit = variant.product.maxPerCustomer;
+    if (limit === null) return;
+    const others = await tx.cartItem.aggregate({
+      where: { cartId, variantId: { not: variant.id }, variant: { productId: variant.productId } },
+      _sum: { quantity: true },
+    });
+    if ((others._sum.quantity ?? 0) + quantity > limit) {
+      throw new DomainError('cart.error.purchase-limit-exceeded', {
+        variantId: variant.id,
+        productId: variant.productId,
+        limit,
+      });
+    }
   }
 
   private async assertRoomForNewLine(
@@ -265,6 +317,7 @@ function buildCart(items: readonly CartItemRow[], locale: CartLocale): Cart {
       quantity: item.quantity,
       lineTotal: Money.multiply(unitPrice, item.quantity),
       stockAvailable: stockAvailable(variant),
+      maxPerCustomer: product.maxPerCustomer,
       unavailable,
     };
 

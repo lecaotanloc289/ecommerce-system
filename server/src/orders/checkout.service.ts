@@ -7,12 +7,14 @@ import {
   type Currency,
   DomainError,
   MAX_OPEN_UNPAID_ORDERS,
+  MAX_UNPAID_ORDERS_PER_DAY,
   Money,
   ORDER_AGGREGATE_TYPE,
   OrderCreatedEventSchema,
   PaymentRequestedEventSchema,
   type PricingSubOrderInput,
   ShippingAddressSnapshotSchema,
+  UNPAID_ORDERS_WINDOW_MS,
   VendorIdSchema,
   priceOrder,
   providerSupportsCurrency,
@@ -39,6 +41,7 @@ const VARIANT_ARGS = {
         id: true,
         status: true,
         vendorId: true,
+        maxPerCustomer: true,
         vendor: { select: { status: true, commissionBpsOverride: true } },
         categories: { select: { category: { select: { commissionBpsOverride: true } } } },
         translations: { select: { locale: true, name: true } },
@@ -152,9 +155,9 @@ export class CheckoutService {
     const now = new Date();
 
     // 1. Platform settings + the buyer. The buyer row is locked first (before any coupon / variant
-    //    lock) so the buyer's concurrent checkouts serialise on the unpaid-order cap below. NO KEY
-    //    UPDATE: it conflicts with itself and FOR UPDATE, but not with the FK checks (KEY SHARE) of
-    //    rows other transactions insert for this user.
+    //    lock) so the buyer's concurrent checkouts serialise on the unpaid-order caps and the
+    //    purchase limits below. NO KEY UPDATE: it conflicts with itself and FOR UPDATE, but not with
+    //    the FK checks (KEY SHARE) of rows other transactions insert for this user.
     const settings = await tx.platformSettings.findFirst({ orderBy: { createdAt: 'asc' } });
     if (!settings) throw new Error('PlatformSettings row is missing (run the seed)');
     const locked = await tx.$queryRaw<{ id: string }[]>`
@@ -164,6 +167,12 @@ export class CheckoutService {
       where: { id: userId },
       select: { primaryLocale: true },
     });
+
+    // Rolling cap (decision H12) on the unpaid orders created in the last 24 h: still awaiting
+    // payment, or cancelled (by the buyer or the expiry job) without the money ever arriving.
+    // Without it one account renews a hold on the whole stock forever by cancel / expiry + checkout.
+    // Checked first: when both caps are reached, cancelling (the open cap's remedy) would not help.
+    await assertRecentUnpaidOrdersCap(tx, userId, now);
 
     // Unpaid orders hold stock reservations and coupon uses until paid / cancelled / expired: cap
     // how many one buyer holds at once. Overdue ones are about to be released by the expiry job.
@@ -190,6 +199,9 @@ export class CheckoutService {
       }
       return { variant, quantity };
     });
+
+    // 2b. Vendor-set per-customer purchase limits (decision H12), still under the buyer-row lock.
+    await assertPurchaseLimits(tx, userId, lines);
 
     // 3. One order = one currency (D6), and the platform must support it.
     const currencies = new Set(lines.map((l) => l.variant.priceCurrency));
@@ -551,6 +563,82 @@ function groupByVendor(lines: readonly Line[]): VendorGroup[] {
     groups.set(vendorId, group);
   }
   return [...groups.values()];
+}
+
+/**
+ * Rolling cap (decision H12): at most `MAX_UNPAID_ORDERS_PER_DAY` unpaid orders created in the
+ * `UNPAID_ORDERS_WINDOW_MS` before `now` — AWAITING_PAYMENT, or CANCELLED without any CONFIRMED /
+ * REFUNDED payment (a cancelled order the money reached anyway was paid for). Paid orders never
+ * count; payment retries create no order. Past it → 409 `checkout.error.too-many-recent-unpaid-orders
+ * {limit, retryAt}`: `retryAt` is when the `limit`-th newest counted order leaves the window, i.e.
+ * when a checkout passes again (the oldest counted one when exactly `limit` are counted). The caller
+ * holds the buyer-row lock, so the buyer's concurrent checkouts count each other's orders.
+ */
+async function assertRecentUnpaidOrdersCap(tx: Tx, userId: string, now: Date): Promise<void> {
+  const counted = await tx.order.findMany({
+    where: {
+      customerId: userId,
+      createdAt: { gt: new Date(now.getTime() - UNPAID_ORDERS_WINDOW_MS) },
+      OR: [
+        { status: 'AWAITING_PAYMENT' },
+        { status: 'CANCELLED', payments: { none: { status: { in: ['CONFIRMED', 'REFUNDED'] } } } },
+      ],
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: MAX_UNPAID_ORDERS_PER_DAY,
+    select: { createdAt: true },
+  });
+  const leavesLast = counted[MAX_UNPAID_ORDERS_PER_DAY - 1];
+  if (!leavesLast) return;
+  throw new DomainError('checkout.error.too-many-recent-unpaid-orders', {
+    limit: MAX_UNPAID_ORDERS_PER_DAY,
+    retryAt: new Date(leavesLast.createdAt.getTime() + UNPAID_ORDERS_WINDOW_MS).toISOString(),
+  });
+}
+
+/**
+ * Vendor-set per-customer purchase limits (decision H12): for every product of this checkout with a
+ * `maxPerCustomer`, its quantity here (all its variants together) plus what the buyer's orders
+ * already hold of it — sub-orders not CANCELLED / REFUNDED, so unpaid ones count — must stay within
+ * the limit, else 409 `checkout.error.purchase-limit-exceeded {productId, limit, alreadyOrdered}`.
+ * The caller holds the buyer-row lock, so two concurrent checkouts of one buyer cannot both pass;
+ * other buyers are unaffected (the limit is per customer, stock is reserved separately).
+ */
+async function assertPurchaseLimits(tx: Tx, userId: string, lines: readonly Line[]): Promise<void> {
+  const requested = new Map<string, { limit: number; quantity: number }>();
+  for (const { variant, quantity } of lines) {
+    const limit = variant.product.maxPerCustomer;
+    if (limit === null) continue;
+    const productId = variant.product.id;
+    requested.set(productId, {
+      limit,
+      quantity: (requested.get(productId)?.quantity ?? 0) + quantity,
+    });
+  }
+  if (requested.size === 0) return;
+
+  const productIds = [...requested.keys()];
+  const held = await tx.$queryRaw<{ productId: string; quantity: number }[]>`
+    SELECT v.product_id AS "productId", SUM(oi.quantity)::int AS quantity
+    FROM order_items oi
+    JOIN sub_orders so ON so.id = oi.sub_order_id
+    JOIN orders o ON o.id = so.order_id
+    JOIN product_variants v ON v.id = oi.variant_id
+    WHERE o.customer_id = ${userId}
+      AND so.status NOT IN ('CANCELLED', 'REFUNDED')
+      AND v.product_id = ANY(${productIds}::text[])
+    GROUP BY v.product_id`;
+  const heldOf = new Map(held.map((row) => [row.productId, row.quantity]));
+  for (const [productId, { limit, quantity }] of requested) {
+    const alreadyOrdered = heldOf.get(productId) ?? 0;
+    if (alreadyOrdered + quantity > limit) {
+      throw new DomainError('checkout.error.purchase-limit-exceeded', {
+        productId,
+        limit,
+        alreadyOrdered,
+      });
+    }
+  }
 }
 
 /**

@@ -6,6 +6,8 @@ import {
   DuplicatePaymentPageSchema,
   DuplicatePaymentSchema,
   LedgerEntrySchema,
+  MAX_CART_LINE_QUANTITY,
+  MAX_PER_CUSTOMER_LIMIT,
   MeResponseSchema,
   OrderSchema,
   OrderSummarySchema,
@@ -647,6 +649,20 @@ describe('product upsert', () => {
     expect(parsed.status).toBe('DRAFT');
     expect(parsed.translations[1]?.description).toBeUndefined();
     expect(ProductUpsertSchema.parse({ ...upsert, images: undefined }).images).toEqual([]);
+    // No per-customer limit unless one is sent (a PUT without it clears the stored one).
+    expect(parsed.maxPerCustomer).toBeNull();
+  });
+
+  it('takes a per-customer limit of 1..999 or null', () => {
+    for (const maxPerCustomer of [1, 999, null]) {
+      expect(ProductUpsertSchema.parse({ ...upsert, maxPerCustomer }).maxPerCustomer).toBe(
+        maxPerCustomer,
+      );
+    }
+    for (const maxPerCustomer of [0, -1, 1000, 2.5, '3']) {
+      expect(ProductUpsertSchema.safeParse({ ...upsert, maxPerCustomer }).success).toBe(false);
+    }
+    expect(MAX_PER_CUSTOMER_LIMIT).toBe(MAX_CART_LINE_QUANTITY);
   });
 
   it.each([

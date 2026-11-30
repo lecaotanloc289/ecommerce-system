@@ -3,7 +3,7 @@ import { CurrencySchema } from '../enums';
 import { ProductIdSchema, ProductVariantIdSchema, VendorIdSchema } from '../ids';
 import { HttpUrlSchema, SlugSchema } from './common';
 import { NonNegativeMoneySchema } from './money';
-import { VariantAttributesSchema } from './product';
+import { MaxPerCustomerSchema, VariantAttributesSchema } from './product';
 import { ShippingMethodSchema } from './shipping-method';
 
 /** Per-line quantity ceiling — a payload sanity bound, not a stock rule (stock is checked server-side). */
@@ -23,7 +23,9 @@ export type CartLineInput = z.infer<typeof CartLineInputSchema>;
 /** Cart line as returned by the API — current price and stock, resolved to the caller's locale.
  * `unavailable` = the product is no longer ACTIVE or its vendor is no longer ACTIVE: show it greyed
  * out, exclude it from totals, and let the customer remove it (checkout rejects it).
- * `quantity` may exceed `stockAvailable` if stock dropped after the line was added. */
+ * `quantity` may exceed `stockAvailable` if stock dropped after the line was added.
+ * `maxPerCustomer` = the product's per-customer purchase limit (all its variants together; null =
+ * none) — the same value as the product detail, so a quantity picker can cap at it. */
 export const CartLineSchema = z.object({
   variantId: ProductVariantIdSchema,
   productId: ProductIdSchema,
@@ -36,6 +38,7 @@ export const CartLineSchema = z.object({
   quantity: z.number().int().min(1).max(MAX_CART_LINE_QUANTITY),
   lineTotal: NonNegativeMoneySchema,
   stockAvailable: z.number().int().nonnegative(),
+  maxPerCustomer: MaxPerCustomerSchema.nullable(),
   unavailable: z.boolean(),
 });
 export type CartLine = z.infer<typeof CartLineSchema>;
@@ -92,7 +95,8 @@ export type CartMergeAdjustmentReason = z.infer<typeof CartMergeAdjustmentReason
 
 /**
  * A merge line that did not land as sent. `UNAVAILABLE` = unknown or unsellable variant, dropped
- * (`appliedQuantity` 0). `CLAMPED` = existing + incoming quantity was cut to the available stock.
+ * (`appliedQuantity` 0). `CLAMPED` = existing + incoming quantity was cut to the available stock,
+ * or to what the product's `maxPerCustomer` leaves beside its other lines in the cart.
  */
 export const CartMergeAdjustmentSchema = z.object({
   variantId: ProductVariantIdSchema,
