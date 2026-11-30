@@ -197,6 +197,79 @@ describe('auto-complete-sub-orders', () => {
   });
 });
 
+describe('suspended vendors (defence in depth)', () => {
+  const suspend = (vendorId: string) =>
+    prisma.vendor.update({
+      where: { id: vendorId },
+      data: { status: 'SUSPENDED', suspendedReason: 'fraud review' },
+    });
+  const reactivate = (vendorId: string) =>
+    prisma.vendor.update({
+      where: { id: vendorId },
+      data: { status: 'ACTIVE', suspendedReason: null },
+    });
+
+  it("auto-complete leaves a suspended vendor's DELIVERED sub-orders refundable until reactivation", async () => {
+    const { order, subOrders } = await makeMarketOrder({
+      status: 'PAID',
+      subOrders: [{ status: 'DELIVERED' }],
+      payment: { status: 'CONFIRMED', providerTxnId: 'txn-s1' },
+    });
+    const [only] = subOrders;
+    if (!only) throw new Error('fixture');
+    await setSubOrderTime(only.subOrder.id, 'delivered_at', -8 * DAY);
+    await suspend(only.vendor.id);
+
+    expect(await autoCompleteSubOrders(ctx)).toMatchObject({ candidates: 0, done: 0 });
+    // Re-check under the lock too (vendor suspended after the candidate scan).
+    expect(
+      await prisma.$transaction((tx) =>
+        completeSubOrder(tx, { id: only.subOrder.id, orderId: order.id }, 7),
+      ),
+    ).toBe('skipped');
+    expect((await subOrderRow(only.subOrder.id)).status).toBe('DELIVERED');
+    expect(await outboxOf('sub-order.completed')).toHaveLength(0);
+
+    await reactivate(only.vendor.id);
+    expect(await autoCompleteSubOrders(ctx)).toMatchObject({ candidates: 1, done: 1 });
+    expect((await subOrderRow(only.subOrder.id)).status).toBe('COMPLETED');
+  });
+
+  it("release-payouts holds a suspended vendor's payout (no ledger, no wallet credit) and pays after reactivation", async () => {
+    const { order, subOrders } = await makeMarketOrder({
+      status: 'COMPLETED',
+      subOrders: [{ status: 'COMPLETED' }],
+      payment: { status: 'CONFIRMED', providerTxnId: 'txn-s2' },
+    });
+    const [only] = subOrders;
+    if (!only) throw new Error('fixture');
+    await setSubOrderTime(only.subOrder.id, 'completed_at', -8 * DAY);
+    await suspend(only.vendor.id);
+
+    expect(await releasePayouts(ctx)).toMatchObject({ candidates: 0, done: 0 });
+    expect(
+      await prisma.$transaction((tx) =>
+        releasePayout(tx, { id: only.subOrder.id, orderId: order.id }, 7, silentLog),
+      ),
+    ).toBe('skipped');
+    expect((await subOrderRow(only.subOrder.id)).payoutReleasedAt).toBeNull();
+    expect(await ledgerOf()).toHaveLength(0);
+    expect(await outboxOf('payout.released')).toHaveLength(0);
+    expect(
+      (await prisma.wallet.findUniqueOrThrow({ where: { vendorId: only.vendor.id } }))
+        .balanceAmount,
+    ).toBe(0n);
+
+    await reactivate(only.vendor.id);
+    expect(await releasePayouts(ctx)).toMatchObject({ candidates: 1, done: 1 });
+    expect((await subOrderRow(only.subOrder.id)).payoutReleasedAt).not.toBeNull();
+    expect(
+      (await prisma.wallet.findUniqueOrThrow({ where: { vendorId: only.vendor.id } }))
+        .balanceAmount,
+    ).toBe(115_500n);
+  });
+});
+
 describe('Zalo messages (roadmap D16)', () => {
   /** Opted-in order whose vendors all have an ACTIVE Zalo account. */
   async function optIn(orderId: string, vendorIds: string[]) {

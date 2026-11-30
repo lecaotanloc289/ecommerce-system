@@ -6,6 +6,7 @@ import {
   CouponSchema,
   type Currency,
   DomainError,
+  MAX_OPEN_UNPAID_ORDERS,
   Money,
   ORDER_AGGREGATE_TYPE,
   OrderCreatedEventSchema,
@@ -150,14 +151,30 @@ export class CheckoutService {
   ): Promise<string> {
     const now = new Date();
 
-    // 1. Platform settings + the buyer.
+    // 1. Platform settings + the buyer. The buyer row is locked first (before any coupon / variant
+    //    lock) so the buyer's concurrent checkouts serialise on the unpaid-order cap below. NO KEY
+    //    UPDATE: it conflicts with itself and FOR UPDATE, but not with the FK checks (KEY SHARE) of
+    //    rows other transactions insert for this user.
     const settings = await tx.platformSettings.findFirst({ orderBy: { createdAt: 'asc' } });
     if (!settings) throw new Error('PlatformSettings row is missing (run the seed)');
-    const user = await tx.user.findUnique({
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM users WHERE id = ${userId} FOR NO KEY UPDATE`;
+    if (locked.length === 0) throw new DomainError('common.error.unauthorized');
+    const user = await tx.user.findUniqueOrThrow({
       where: { id: userId },
       select: { primaryLocale: true },
     });
-    if (!user) throw new DomainError('common.error.unauthorized');
+
+    // Unpaid orders hold stock reservations and coupon uses until paid / cancelled / expired: cap
+    // how many one buyer holds at once. Overdue ones are about to be released by the expiry job.
+    const openUnpaid = await tx.order.count({
+      where: { customerId: userId, status: 'AWAITING_PAYMENT', paymentDeadlineAt: { gt: now } },
+    });
+    if (openUnpaid >= MAX_OPEN_UNPAID_ORDERS) {
+      throw new DomainError('checkout.error.too-many-unpaid-orders', {
+        limit: MAX_OPEN_UNPAID_ORDERS,
+      });
+    }
 
     // 2. Variants + product + vendor + categories; every line must be sellable.
     const variants = await tx.productVariant.findMany({
