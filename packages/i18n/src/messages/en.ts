@@ -1780,6 +1780,9 @@ export const en = {
         addVariant: 'Add variant',
         images: 'Images',
         categories: 'Categories',
+        maxPerCustomer: 'Max per customer',
+        maxPerCustomerHint:
+          'Optional — leave empty for no limit. Counts every variant of this product in a customer’s orders, unpaid ones included; cancelled or refunded orders do not count.',
         create: 'Create product',
         save: 'Save',
         created: 'Product created as a draft.',
@@ -1794,6 +1797,7 @@ export const en = {
           attributes: 'Use the form key=value, separated by commas.',
           price: 'Enter an exact price without extra decimals.',
           stock: 'Enter a whole number, 0 or more.',
+          maxPerCustomer: 'Enter a whole number from 1 to {max}, or leave it empty.',
           stockBelowReserved: 'Stock cannot be below the {reserved} units reserved.',
           slug: 'Use lowercase letters, digits and single hyphens.',
           invalid: 'Some fields are invalid. Please check and try again.',

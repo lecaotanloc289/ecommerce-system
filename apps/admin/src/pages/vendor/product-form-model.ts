@@ -1,4 +1,5 @@
 import {
+  MAX_PER_CUSTOMER_LIMIT,
   ProductUpsertSchema,
   type Currency,
   type ProductUpsert,
@@ -42,6 +43,8 @@ export interface ProductFormState {
   variants: VariantRow[];
   images: ImageRow[];
   categoryIds: string[];
+  /** Per-customer purchase limit as typed; '' = no limit (see `parseMaxPerCustomer`). */
+  maxPerCustomer: string;
 }
 
 export function emptyVariant(): VariantRow {
@@ -60,6 +63,7 @@ export function emptyProductForm(currency: Currency): ProductFormState {
     variants: [emptyVariant()],
     images: [],
     categoryIds: [],
+    maxPerCustomer: '',
   };
 }
 
@@ -124,6 +128,7 @@ export function fromProduct(product: VendorProduct): ProductFormState {
         alt: image.alt ?? '',
       })),
     categoryIds: [...product.categoryIds],
+    maxPerCustomer: product.maxPerCustomer === null ? '' : String(product.maxPerCustomer),
   };
 }
 
@@ -147,6 +152,18 @@ export function parseStock(text: string): number | null {
   return Number.isSafeInteger(value) && value <= MAX_STOCK ? value : null;
 }
 
+/**
+ * "Max per customer" text → the limit: '' (blank) = `null` (no limit), a whole number
+ * 1..`MAX_PER_CUSTOMER_LIMIT` = that number, anything else = `undefined` (invalid).
+ */
+export function parseMaxPerCustomer(text: string): number | null | undefined {
+  const trimmed = text.trim();
+  if (trimmed === '') return null;
+  if (!/^\d+$/.test(trimmed)) return undefined;
+  const value = Number(trimmed);
+  return value >= 1 && value <= MAX_PER_CUSTOMER_LIMIT ? value : undefined;
+}
+
 export function validateProduct(state: ProductFormState): ValidationResult {
   const errors: FormErrors = {};
   const required = (field: string, value: string) => {
@@ -159,6 +176,13 @@ export function validateProduct(state: ProductFormState): ValidationResult {
   required('slugEn', state.slugEn);
   if (state.categoryIds.length === 0) {
     errors.categoryIds = { key: 'admin.vendor.form.error.categories' };
+  }
+  const maxPerCustomer = parseMaxPerCustomer(state.maxPerCustomer);
+  if (maxPerCustomer === undefined) {
+    errors.maxPerCustomer = {
+      key: 'admin.vendor.form.error.maxPerCustomer',
+      params: { max: MAX_PER_CUSTOMER_LIMIT },
+    };
   }
   if (state.variants.length === 0) errors.variants = { key: 'admin.vendor.form.error.variants' };
 
@@ -234,6 +258,7 @@ export function validateProduct(state: ProductFormState): ValidationResult {
       return image.id ? { id: image.id, alt } : { key: image.key, alt };
     }),
     categoryIds: state.categoryIds,
+    maxPerCustomer: maxPerCustomer ?? null,
   };
 
   const parsed = ProductUpsertSchema.safeParse(candidate);

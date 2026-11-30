@@ -26,7 +26,7 @@ const ALL_CURRENCIES: readonly Currency[] = ['VND', 'USD'];
 
 /**
  * Product editor. Validation lives in `validateProduct` (vi + en required, stock ≥ reserved,
- * exact price parse); `readOnly` is used for BLOCKED products. `onQuickStock` updates one existing
+ * exact price parse, "max per customer" empty or 1..999); `readOnly` is used for BLOCKED products. `onQuickStock` updates one existing
  * variant's stock on its own (`PATCH /v1/vendor/variants/:id/stock`). `currencies` = what a new product
  * may be priced in (only the shop's wallet currency when known, see `useVendorCurrency`).
  */
@@ -298,6 +298,25 @@ export function ProductForm({
           </Button>
         ) : null}
       </section>
+
+      <div className="max-w-xl">
+        <FormField
+          id="maxPerCustomer"
+          label={t('admin.vendor.form.maxPerCustomer')}
+          error={message('maxPerCustomer')}
+          hint={t('admin.vendor.form.maxPerCustomerHint')}
+        >
+          <Input
+            id="maxPerCustomer"
+            inputMode="numeric"
+            className="w-32"
+            value={state.maxPerCustomer}
+            disabled={readOnly}
+            invalid={Boolean(errors.maxPerCustomer)}
+            onChange={(event) => patch({ maxPerCustomer: event.target.value })}
+          />
+        </FormField>
+      </div>
 
       <section className="flex flex-col gap-3" aria-label={t('admin.vendor.form.images')}>
         <h2 className="font-heading text-body-l font-semibold text-text-primary">
