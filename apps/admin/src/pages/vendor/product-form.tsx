@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { Currency, ProductUpsert } from '@repo/core';
 import { Button, Checkbox, Input, Label, Textarea } from '@repo/ui';
-import { FormField } from '@/components/form-field';
+import { FormField, fieldDescribedBy } from '@/components/form-field';
 import { ImageListEditor } from '@/components/image-list-editor';
 import { MoneyInput } from '@/components/money-input';
 import { useT } from '@/i18n/use-locale';
@@ -309,6 +309,11 @@ export function ProductForm({
           <Input
             id="maxPerCustomer"
             inputMode="numeric"
+            pattern="[0-9]*"
+            aria-describedby={fieldDescribedBy('maxPerCustomer', {
+              error: message('maxPerCustomer'),
+              hint: true,
+            })}
             className="w-32"
             value={state.maxPerCustomer}
             disabled={readOnly}

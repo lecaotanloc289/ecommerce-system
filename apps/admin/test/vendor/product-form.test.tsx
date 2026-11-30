@@ -105,6 +105,23 @@ describe('<ProductForm>', () => {
     expect(
       screen.getByText(/unpaid ones included; cancelled or refunded orders do not/),
     ).toBeTruthy();
+    // The hint is the field's accessible description, the error replaces it once shown.
+    const field = screen.getByLabelText('Max per customer');
+    expect(screen.getByRole('textbox', { description: /leave empty for no limit/ })).toBe(field);
+  });
+
+  it('announces the max per customer error with the field', async () => {
+    renderForm();
+    await userEvent.type(screen.getByLabelText('Max per customer'), '0');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Enter a whole number from 1 to 999, or leave it empty.');
+    const field = screen.getByLabelText('Max per customer');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(
+      screen.getByRole('textbox', {
+        description: 'Enter a whole number from 1 to 999, or leave it empty.',
+      }),
+    ).toBe(field);
   });
 
   it('submits the max per customer and refuses one out of range', async () => {
