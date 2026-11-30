@@ -581,8 +581,14 @@ describe('settings page', () => {
 describe('users page: role changes', () => {
   const USERS = {
     items: [
-      { id: 'U2', email: 'ann@example.com', name: 'Ann', roles: ['PLATFORM_ADMIN'] },
-      { id: 'U3', email: 'bob@example.com', name: 'Bob', roles: ['CUSTOMER'] },
+      {
+        id: 'U2',
+        email: 'ann@example.com',
+        name: 'Ann',
+        roles: ['PLATFORM_ADMIN'],
+        status: 'ACTIVE',
+      },
+      { id: 'U3', email: 'bob@example.com', name: 'Bob', roles: ['CUSTOMER'], status: 'BANNED' },
     ],
     nextCursor: null,
   };
@@ -624,6 +630,139 @@ describe('users page: role changes', () => {
     const post = nth(api.posts('POST /v1/platform/users/U3/roles'), 0);
     expect(JSON.parse(await post.text())).toEqual({ role: 'PLATFORM_STAFF' });
     expect(post.headers.get('Idempotency-Key')).toMatch(/^[0-9A-Z]{26}$/);
+  });
+});
+
+describe('users: ban / unban (G7)', () => {
+  const NOW = '2026-11-30T03:00:00.000Z';
+  const detail = (overrides: Record<string, unknown> = {}) => ({
+    id: '01JC0000000000000000000009',
+    email: 'bob@example.com',
+    name: 'Bob',
+    roles: ['CUSTOMER'],
+    createdAt: NOW,
+    status: 'ACTIVE',
+    avatarUrl: null,
+    bannedAt: null,
+    bannedReason: null,
+    bannedById: null,
+    bannedByName: null,
+    deletedAt: null,
+    termsVersion: '2026-11-30',
+    termsAcceptedAt: NOW,
+    orderCount: 3,
+    ownedVendors: [],
+    ...overrides,
+  });
+  const PATH = '/v1/platform/users/01JC0000000000000000000009';
+
+  it('the list shows the status and links to the detail page', async () => {
+    signInAs(['PLATFORM_ADMIN']);
+    fakeApi({
+      'GET /v1/platform/users': () =>
+        json({ items: [{ ...detail(), status: 'BANNED' }], nextCursor: null }),
+      [`GET ${PATH}`]: () => json(detail({ status: 'BANNED' })),
+    });
+    const router = renderAt('/platform/users');
+    const user = ui();
+    expect(await screen.findByText('Banned')).toBeTruthy();
+    await user.click(screen.getByRole('link', { name: 'Bob' }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/platform/users/01JC0000000000000000000009'),
+    );
+  });
+
+  it('bans with a reason and an Idempotency-Key, then shows the ban details', async () => {
+    signInAs(['PLATFORM_ADMIN']);
+    let banned = false;
+    const api = fakeApi({
+      [`GET ${PATH}`]: () =>
+        json(
+          banned
+            ? detail({
+                status: 'BANNED',
+                bannedAt: NOW,
+                bannedReason: 'fraud',
+                bannedByName: 'Lan',
+              })
+            : detail(),
+        ),
+      [`POST ${PATH}/ban`]: () => {
+        banned = true;
+        return json(detail({ status: 'BANNED', bannedAt: NOW, bannedReason: 'fraud' }));
+      },
+    });
+    renderAt('/platform/users/01JC0000000000000000000009');
+    const user = ui();
+
+    expect(await screen.findByText('Version 2026-11-30 on', { exact: false })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Ban user' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox'), 'fraud');
+    await user.click(within(dialog).getByRole('button', { name: 'Ban' }));
+
+    await waitFor(() => expect(api.posts(`POST ${PATH}/ban`)).toHaveLength(1));
+    const post = nth(api.posts(`POST ${PATH}/ban`), 0);
+    expect(JSON.parse(await post.text())).toEqual({ reason: 'fraud' });
+    expect(post.headers.get('Idempotency-Key')).toMatch(/^[0-9A-Z]{26}$/);
+    expect(await screen.findByText('fraud')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Lift ban' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ban user' })).toBeNull();
+  });
+
+  it('lifts a ban after confirming', async () => {
+    signInAs(['PLATFORM_ADMIN']);
+    const api = fakeApi({
+      [`GET ${PATH}`]: () => json(detail({ status: 'BANNED', bannedReason: 'spam' })),
+      [`POST ${PATH}/unban`]: () => json(detail()),
+    });
+    renderAt('/platform/users/01JC0000000000000000000009');
+    const user = ui();
+    await user.click(await screen.findByRole('button', { name: 'Lift ban' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Lift ban' }));
+    await waitFor(() => expect(api.posts(`POST ${PATH}/unban`)).toHaveLength(1));
+  });
+
+  it('offers no ban for a platform admin or a deleted account, and maps the API reasons', async () => {
+    signInAs(['PLATFORM_ADMIN']);
+    fakeApi({
+      [`GET ${PATH}`]: () => json(detail({ roles: ['CUSTOMER', 'PLATFORM_ADMIN'] })),
+    });
+    renderAt('/platform/users/01JC0000000000000000000009');
+    expect(await screen.findByText('bob@example.com')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ban user' })).toBeNull();
+
+    expect(
+      errorMessage(
+        'en',
+        new ApiError(403, 'common.error.forbidden', { reason: 'target-is-admin' }),
+      ),
+    ).toBe('Remove the platform admin role first, then ban the user.');
+    expect(
+      errorMessage('en', new ApiError(403, 'common.error.forbidden', { reason: 'self-ban' })),
+    ).toBe('You cannot ban yourself.');
+    expect(
+      errorMessage('en', new ApiError(409, 'common.error.conflict', { reason: 'account-deleted' })),
+    ).toMatch(/deleted/);
+  });
+
+  it('a deleted account shows the anonymisation notice', async () => {
+    signInAs(['PLATFORM_ADMIN']);
+    fakeApi({
+      [`GET ${PATH}`]: () =>
+        json(detail({ status: 'DELETED', email: null, name: '', roles: [], deletedAt: NOW })),
+    });
+    renderAt('/platform/users/01JC0000000000000000000009');
+    expect(await screen.findByText(/deleted their account/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ban user' })).toBeNull();
+  });
+
+  it('staff are sent back to the dashboard', async () => {
+    signInAs(['PLATFORM_STAFF']);
+    fakeApi();
+    const router = renderAt('/platform/users/01JC0000000000000000000009');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/platform'));
   });
 });
 

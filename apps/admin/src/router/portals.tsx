@@ -37,6 +37,7 @@ import { ProductsPage } from '@/pages/platform/products-page';
 import { RefundsPage } from '@/pages/platform/refunds-page';
 import { SeasonalEventsPage } from '@/pages/platform/seasonal-events-page';
 import { SettingsPage } from '@/pages/platform/settings-page';
+import { UserDetailPage } from '@/pages/platform/user-detail-page';
 import { UsersPage } from '@/pages/platform/users-page';
 import { VendorsPage } from '@/pages/platform/vendors-page';
 import { LivePage as VendorLivePage } from '@/pages/vendor/live-page';
@@ -200,6 +201,7 @@ export const PLATFORM_PORTAL: PortalConfig = {
       element: <UsersPage />,
     },
   ],
+  subRoutes: [{ path: 'users/:id', roles: PLATFORM_ADMIN_ROLES, element: <UserDetailPage /> }],
 };
 
 export const PORTALS: Readonly<Record<Portal, PortalConfig>> = {

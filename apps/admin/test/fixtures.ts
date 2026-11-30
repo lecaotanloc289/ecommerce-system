@@ -14,6 +14,7 @@ export function makeUser(roles: Role[]): MeResponse {
     primaryLocale: 'VI',
     roles,
     vendorId: isVendor ? VENDOR_ID : null,
+    termsAcceptedVersion: null,
   });
 }
 
