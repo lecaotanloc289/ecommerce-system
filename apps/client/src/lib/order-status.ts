@@ -1,4 +1,10 @@
-import type { OrderItem, OrderStatus, SubOrder, SubOrderStatus } from '@repo/core';
+import type {
+  OrderItem,
+  OrderStatus,
+  SubOrder,
+  SubOrderRefundReason,
+  SubOrderStatus,
+} from '@repo/core';
 
 /** Forward path shown as the stepper (a sub-order is PAID once the payment is confirmed). */
 export const TIMELINE_STAGES = ['PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'COMPLETED'] as const;
@@ -124,4 +130,22 @@ export function reviewHref(
 /** "Mark as received" is offered for shipped / delivered sub-orders. */
 export function canConfirmReceived(sub: Pick<SubOrder, 'status'>): boolean {
   return sub.status === 'SHIPPED' || sub.status === 'DELIVERED';
+}
+
+/**
+ * The buyer may cancel a sub-order (whole refund, G5) only while it is PAID — before the shop
+ * accepted it. The API re-checks it (409 otherwise).
+ */
+export function canCancelSubOrder(sub: Pick<SubOrder, 'status'>): boolean {
+  return sub.status === 'PAID';
+}
+
+/** Who ended a refunded sub-order, from its reason code (null = admin refund / no reason). */
+export function refundSource(
+  reason: SubOrderRefundReason | null,
+): 'shop' | 'you' | 'system' | null {
+  if (reason === null) return null;
+  if (reason.startsWith('VENDOR_')) return 'shop';
+  if (reason.startsWith('CUSTOMER_')) return 'you';
+  return 'system';
 }

@@ -14,6 +14,7 @@ import {
   type Order,
   type OrderSummaryPage,
   type PaymentProvider,
+  type SubOrderCancel,
 } from '@repo/core';
 import type { PaymentSessionReply } from '../payment-session';
 import { newIdempotencyKey as newUlid } from '../idempotency';
@@ -123,6 +124,25 @@ export async function confirmReceived(orderId: string, subOrderId: string): Prom
   return parseResult(
     await browserApi().POST('/v1/orders/{orderId}/sub-orders/{id}/confirm-received', {
       params: { path: { orderId, id: subOrderId }, header: idem() },
+    }),
+    OrderSchema,
+  );
+}
+
+/**
+ * `POST /v1/orders/:orderId/sub-orders/:id/cancel` — the buyer cancels a paid sub-order the shop
+ * has not accepted yet; the whole sub-order is refunded (G5). `key` = one per user action.
+ */
+export async function cancelSubOrder(
+  orderId: string,
+  subOrderId: string,
+  body: SubOrderCancel,
+  key: string,
+): Promise<Order> {
+  return parseResult(
+    await browserApi().POST('/v1/orders/{orderId}/sub-orders/{id}/cancel', {
+      params: { path: { orderId, id: subOrderId }, header: idem(key) },
+      body: { reason: body.reason, ...(body.note !== undefined ? { note: body.note } : {}) },
     }),
     OrderSchema,
   );
