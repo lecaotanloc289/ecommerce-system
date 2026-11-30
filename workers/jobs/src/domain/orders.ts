@@ -27,6 +27,20 @@ export async function lockOrder(tx: Tx, orderId: string): Promise<LockedOrder | 
   return rows[0] ?? null;
 }
 
+/**
+ * `SELECT status FROM vendors WHERE id = $1 FOR SHARE` — the vendor re-check of the jobs that move
+ * a vendor's money (auto-complete, payouts), taken AFTER the order lock (same order as the API's
+ * vendor transitions, `assertVendorActive`). The platform suspension updates this row, so the two
+ * serialise: a suspension already in flight makes this wait and then read the committed status; one
+ * that starts later waits for this transaction to commit. The suspension locks only the vendor row,
+ * so the order → vendor order cannot deadlock with it. `null` = no such vendor.
+ */
+export async function lockVendorStatus(tx: Tx, vendorId: string): Promise<string | null> {
+  const rows = await tx.$queryRaw<{ status: string }[]>`
+    SELECT status::text AS status FROM vendors WHERE id = ${vendorId} FOR SHARE`;
+  return rows[0]?.status ?? null;
+}
+
 /** `orders.status = deriveOrderStatus(all sub-orders)` — callers pass the function from core. */
 export async function subOrderStatuses(tx: Tx, orderId: string) {
   const rows = await tx.subOrder.findMany({ where: { orderId }, select: { status: true } });

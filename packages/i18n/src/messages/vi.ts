@@ -1416,7 +1416,7 @@ export const vi: Messages = {
         reactivate: 'Mở lại',
         suspendTitle: 'Tạm khóa cửa hàng',
         suspendDescription:
-          'Sản phẩm của cửa hàng sẽ bị ẩn và không thể đặt hàng mới cho đến khi được mở lại.',
+          'Sản phẩm của cửa hàng sẽ bị ẩn và không thể đặt hàng mới cho đến khi được mở lại. Trong thời gian tạm khóa, các đơn đã giao của cửa hàng không được tự động hoàn tất và khoản chi trả cho cửa hàng bị nền tảng giữ lại; cả hai sẽ tiếp tục khi cửa hàng được mở lại.',
         suspendedReason: 'Lý do tạm khóa',
       },
       products: {
@@ -1469,6 +1469,12 @@ export const vi: Messages = {
           'Khoản thanh toán này đã có yêu cầu hoàn tiền. Nếu yêu cầu thất bại, hãy thử lại trong danh sách hoàn tiền.',
         notDuplicate:
           'Đây không phải thanh toán trùng: khoản này đã dùng để thanh toán đơn hàng, hoặc tiền không do nền tảng đang giữ.',
+      },
+      /** `params.reason` của `common.error.forbidden` trên các route nền tảng (thay cho câu chung). */
+      forbiddenReason: {
+        selfModeration:
+          'Bạn không thể kiểm duyệt cửa hàng mà bạn là thành viên. Hãy nhờ một thành viên khác của nền tảng.',
+        platformRoleRevoked: 'Quyền trên nền tảng của bạn đã bị gỡ — hãy đăng nhập lại.',
       },
       refunds: {
         refund: 'Hoàn tiền',

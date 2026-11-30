@@ -291,6 +291,21 @@ Across machines a slow run may overlap the next one — every job is safe under 
 row lock first + re-check under the lock + conditional `UPDATE … WHERE <from state>`), proven by
 tests that run jobs twice in parallel.
 
+**Vendor suspension vs auto-complete / payouts.** Both jobs leave a non-ACTIVE vendor's rows alone
+(table below). The candidate scan cannot see a suspension that has not committed yet, so under the
+order lock they also lock the VENDOR row (`lockVendorStatus`: `SELECT status FROM vendors WHERE id =
+$1 FOR SHARE`) and re-check ACTIVE on it (the table's "vendor ACTIVE" re-check under the lock): a
+suspension in flight makes the row's transaction wait and then read SUSPENDED (→ `skipped` +
+`warn`), and a suspension that starts later waits until the row's transaction has committed — the
+two serialise, so no completion / payout commits after a suspension that committed first. Deadlock-free: the lock order is order → vendor, as in the API's vendor
+transitions (`assertVendorActive`), and the platform suspend / reactivate transaction
+(`server/src/platform/platform-vendors.service.ts`) locks only that vendor row (`FOR UPDATE`, then
+the UPDATE) and never an order. `FOR SHARE` (not `FOR KEY SHARE`) because a status UPDATE must wait
+too. **Ops:** every run counts the due rows its scan leaves out for a non-ACTIVE vendor (`held` in
+the run summary) and, when there are any, logs one `warn` line `{ held, vendors: [{ vendorId,
+vendorStatus, subOrders }] }` — ids and counts only, never the suspension reason (a row found
+held under the lock logs its own `warn` with `subOrderId`, `vendorId`, `vendorStatus`).
+
 Every job walks due rows by keyset pages of `JOB_BATCH_SIZE` (`run.ts` `forEachCandidate`), **one
 transaction per row** (15 s timeout); a row that throws is logged and retried next run; a run
 visits each row once, so it always ends. All "now" comparisons use the DB clock
@@ -343,7 +358,8 @@ ZONE 'UTC' - interval '8 days'`), or lower `platform_settings.hold_period_days` 
 `refund_window_days` (0 = due at once). Then run the job on demand: `pnpm --filter @workers/jobs
 run-job <job-name>` (`node dist/run-job.js <job-name>`: runs once against `DATABASE_URL`, no Redis
 or BullMQ, exit 1 if a row failed; safe next to the scheduled worker), or set
-`JOB_*_EVERY_MS=1000` on the worker. Each run logs a summary `{candidates, done, skipped, failed}`.
+`JOB_*_EVERY_MS=1000` on the worker. Each run logs a summary `{candidates, done, skipped, failed}`
+(+ `held` for `auto-complete-sub-orders` / `release-payouts`, see above).
 
 ## CRM (vendor CRM, `src/crm/`)
 
@@ -466,7 +482,7 @@ redelivery, retry, dead-letter), email rendering vi + en (payout amount from the
 null-email skip, invitation token scrub; jobs (`test/jobs.test.ts`): expiry = cancel contract
 (stock, redemptions, payments, outbox) + concurrent runs cancel once, auto-complete + boundary
 (−1 s not due, +1 ms due; timestamp(3) rounding), aborted run stops, payout ledger/wallet/outbox, hold boundary ±1 s, concurrent + repeated runs pay once,
-refund blocks payout, wallet currency mismatch skipped, suspended vendor: no auto-complete and no payout (candidate scan and re-check under the lock) until reactivation, books balance (groups sum to 0, wallet =
+refund blocks payout, wallet currency mismatch skipped, suspended vendor: no auto-complete and no payout (candidate scan and re-check under the lock) until reactivation, `held` count + `warn` lines (vendor ids and counts, no suspension reason), the race with a suspension in flight (the row's transaction waits on the vendor row, then holds the row — detected with `pg_blocking_pids`), a status UPDATE waits for a payout that locked the vendor row first, books balance (groups sum to 0, wallet =
 Σ VENDOR_WALLET), retention keeps dead letters; `test/reconcile-pending-refunds.test.ts` (fake
 `lookupRefund`): SUCCEEDED → Refund + Payment REFUNDED with the ledger untouched, age threshold,
 refund left to the handler while its event is pending / retrying and picked up once processed or

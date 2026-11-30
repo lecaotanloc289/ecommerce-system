@@ -1,11 +1,12 @@
 import { ulid } from 'ulid';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoCompleteSubOrders, completeSubOrder } from '../src/jobs/auto-complete-sub-orders';
 import { expireUnpaidOrders } from '../src/jobs/expire-unpaid-orders';
 import { pruneOutbox } from '../src/jobs/outbox-retention';
 import { releasePayout, releasePayouts } from '../src/jobs/release-payouts';
+import type { JobSummary } from '../src/jobs/run';
 import { DEAD_LETTER_AT } from '../src/outbox/dispatcher';
-import { insertEvent, prisma, resetDb, silentLog } from './support/fixtures';
+import { captureLog, insertEvent, prisma, resetDb, silentLog } from './support/fixtures';
 import {
   DAY,
   groupSums,
@@ -185,7 +186,7 @@ describe('auto-complete-sub-orders', () => {
           SET delivered_at = (now() AT TIME ZONE 'UTC') - interval '7 days'
             + make_interval(secs => ${offsetSeconds}::float8)
           WHERE id = ${id}`;
-        return completeSubOrder(tx, { id, orderId: order.id }, 7);
+        return completeSubOrder(tx, { id, orderId: order.id }, 7, silentLog);
       });
 
     expect(await at(1)).toBe('skipped');
@@ -208,6 +209,18 @@ describe('suspended vendors (defence in depth)', () => {
       where: { id: vendorId },
       data: { status: 'ACTIVE', suspendedReason: null },
     });
+  const walletBalance = async (vendorId: string) =>
+    (await prisma.wallet.findUniqueOrThrow({ where: { vendorId } })).balanceAmount;
+  /** The per-run `warn` line: vendor ids and counts only. */
+  const heldLine = (vendorId: string): unknown =>
+    expect.objectContaining({
+      level: 40,
+      held: 1,
+      vendors: [{ vendorId, vendorStatus: 'SUSPENDED', subOrders: 1 }],
+    });
+  /** The `warn` line of a row found held under the lock. */
+  const heldUnderLockLine = (subOrderId: string, vendorId: string): unknown =>
+    expect.objectContaining({ level: 40, subOrderId, vendorId, vendorStatus: 'SUSPENDED' });
 
   it("auto-complete leaves a suspended vendor's DELIVERED sub-orders refundable until reactivation", async () => {
     const { order, subOrders } = await makeMarketOrder({
@@ -219,19 +232,27 @@ describe('suspended vendors (defence in depth)', () => {
     if (!only) throw new Error('fixture');
     await setSubOrderTime(only.subOrder.id, 'delivered_at', -8 * DAY);
     await suspend(only.vendor.id);
+    const { log, lines } = captureLog();
 
-    expect(await autoCompleteSubOrders(ctx)).toMatchObject({ candidates: 0, done: 0 });
+    expect(await autoCompleteSubOrders({ ...ctx, log })).toMatchObject({
+      candidates: 0,
+      done: 0,
+      held: 1,
+    });
+    expect(lines).toContainEqual(heldLine(only.vendor.id));
     // Re-check under the lock too (vendor suspended after the candidate scan).
     expect(
       await prisma.$transaction((tx) =>
-        completeSubOrder(tx, { id: only.subOrder.id, orderId: order.id }, 7),
+        completeSubOrder(tx, { id: only.subOrder.id, orderId: order.id }, 7, log),
       ),
     ).toBe('skipped');
+    expect(lines).toContainEqual(heldUnderLockLine(only.subOrder.id, only.vendor.id));
+    expect(JSON.stringify(lines)).not.toContain('fraud review'); // no suspension reason in logs
     expect((await subOrderRow(only.subOrder.id)).status).toBe('DELIVERED');
     expect(await outboxOf('sub-order.completed')).toHaveLength(0);
 
     await reactivate(only.vendor.id);
-    expect(await autoCompleteSubOrders(ctx)).toMatchObject({ candidates: 1, done: 1 });
+    expect(await autoCompleteSubOrders(ctx)).toMatchObject({ candidates: 1, done: 1, held: 0 });
     expect((await subOrderRow(only.subOrder.id)).status).toBe('COMPLETED');
   });
 
@@ -245,28 +266,170 @@ describe('suspended vendors (defence in depth)', () => {
     if (!only) throw new Error('fixture');
     await setSubOrderTime(only.subOrder.id, 'completed_at', -8 * DAY);
     await suspend(only.vendor.id);
+    const { log, lines } = captureLog();
 
-    expect(await releasePayouts(ctx)).toMatchObject({ candidates: 0, done: 0 });
+    expect(await releasePayouts({ ...ctx, log })).toMatchObject({
+      candidates: 0,
+      done: 0,
+      held: 1,
+    });
+    expect(lines).toContainEqual(heldLine(only.vendor.id));
     expect(
       await prisma.$transaction((tx) =>
-        releasePayout(tx, { id: only.subOrder.id, orderId: order.id }, 7, silentLog),
+        releasePayout(tx, { id: only.subOrder.id, orderId: order.id }, 7, log),
       ),
     ).toBe('skipped');
+    expect(lines).toContainEqual(heldUnderLockLine(only.subOrder.id, only.vendor.id));
+    expect(JSON.stringify(lines)).not.toContain('fraud review'); // no suspension reason in logs
     expect((await subOrderRow(only.subOrder.id)).payoutReleasedAt).toBeNull();
     expect(await ledgerOf()).toHaveLength(0);
     expect(await outboxOf('payout.released')).toHaveLength(0);
-    expect(
-      (await prisma.wallet.findUniqueOrThrow({ where: { vendorId: only.vendor.id } }))
-        .balanceAmount,
-    ).toBe(0n);
+    expect(await walletBalance(only.vendor.id)).toBe(0n);
 
     await reactivate(only.vendor.id);
-    expect(await releasePayouts(ctx)).toMatchObject({ candidates: 1, done: 1 });
+    expect(await releasePayouts(ctx)).toMatchObject({ candidates: 1, done: 1, held: 0 });
     expect((await subOrderRow(only.subOrder.id)).payoutReleasedAt).not.toBeNull();
-    expect(
-      (await prisma.wallet.findUniqueOrThrow({ where: { vendorId: only.vendor.id } }))
-        .balanceAmount,
-    ).toBe(115_500n);
+    expect(await walletBalance(only.vendor.id)).toBe(115_500n);
+  });
+
+  /**
+   * A suspension as the platform runs it (`PlatformVendorsService.transition`: vendor row `FOR
+   * UPDATE`, then the UPDATE), left uncommitted until `commit()`. `pid` = its backend.
+   */
+  async function suspensionInFlight(vendorId: string) {
+    let commit = () => {};
+    const committing = new Promise<void>((resolve) => {
+      commit = resolve;
+    });
+    let locked: (pid: number) => void = () => {};
+    let failed: (error: unknown) => void = () => {};
+    const pid = new Promise<number>((resolve, reject) => {
+      locked = resolve;
+      failed = reject;
+    });
+    const done = prisma.$transaction(
+      async (tx) => {
+        const [backend] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+        await tx.$queryRaw`SELECT status::text FROM vendors WHERE id = ${vendorId} FOR UPDATE`;
+        await tx.vendor.update({
+          where: { id: vendorId },
+          data: { status: 'SUSPENDED', suspendedReason: 'fraud review' },
+        });
+        locked(backend?.pid ?? -1);
+        await committing;
+      },
+      { timeout: 30_000 },
+    );
+    done.catch(failed); // a transaction that fails before locking surfaces here, not as a hang
+    return { pid: await pid, commit, done };
+  }
+
+  /** How many backends are waiting for a lock that backend `pid` holds. */
+  async function waitingOn(pid: number): Promise<number> {
+    const [row] = await prisma.$queryRaw<{ waiting: number }[]>`
+      SELECT count(*)::int AS waiting FROM pg_stat_activity
+      WHERE ${pid}::int = ANY (pg_blocking_pids(pid))`;
+    return row?.waiting ?? 0;
+  }
+
+  /**
+   * Runs a job while a suspension of `vendorId` is in flight: the candidate scan cannot see the
+   * uncommitted suspension, so the row is picked. Only once the job's transaction waits on the
+   * suspension (the vendor row lock) is the suspension committed. Without that lock the job would
+   * act on the vendor and never wait, and the `waitFor` fails.
+   */
+  async function runDuringSuspension(vendorId: string, job: () => Promise<JobSummary>) {
+    const suspension = await suspensionInFlight(vendorId);
+    const run = job();
+    try {
+      await vi.waitFor(async () => expect(await waitingOn(suspension.pid)).toBeGreaterThan(0), {
+        timeout: 10_000,
+        interval: 20,
+      });
+    } finally {
+      suspension.commit();
+      await suspension.done;
+    }
+    return run;
+  }
+
+  it('race closed: auto-complete waits for a suspension in flight and leaves the sub-order DELIVERED', async () => {
+    const { subOrders } = await makeMarketOrder({
+      status: 'PAID',
+      subOrders: [{ status: 'DELIVERED' }],
+      payment: { status: 'CONFIRMED', providerTxnId: 'txn-r1' },
+    });
+    const [only] = subOrders;
+    if (!only) throw new Error('fixture');
+    await setSubOrderTime(only.subOrder.id, 'delivered_at', -8 * DAY);
+
+    expect(await runDuringSuspension(only.vendor.id, () => autoCompleteSubOrders(ctx))).toEqual({
+      candidates: 1,
+      done: 0,
+      skipped: 1,
+      failed: 0,
+      held: 0,
+    });
+    expect((await subOrderRow(only.subOrder.id)).status).toBe('DELIVERED');
+    expect(await outboxOf('sub-order.completed')).toHaveLength(0);
+  });
+
+  it('race closed: a payout waits for a suspension in flight and the money stays in escrow', async () => {
+    const { subOrders } = await makeMarketOrder({
+      status: 'COMPLETED',
+      subOrders: [{ status: 'COMPLETED' }],
+      payment: { status: 'CONFIRMED', providerTxnId: 'txn-r2' },
+    });
+    const [only] = subOrders;
+    if (!only) throw new Error('fixture');
+    await setSubOrderTime(only.subOrder.id, 'completed_at', -8 * DAY);
+
+    expect(await runDuringSuspension(only.vendor.id, () => releasePayouts(ctx))).toEqual({
+      candidates: 1,
+      done: 0,
+      skipped: 1,
+      failed: 0,
+      held: 0,
+    });
+    expect((await subOrderRow(only.subOrder.id)).payoutReleasedAt).toBeNull();
+    expect(await ledgerOf()).toHaveLength(0);
+    expect(await outboxOf('payout.released')).toHaveLength(0);
+    expect(await walletBalance(only.vendor.id)).toBe(0n);
+  });
+
+  it('a suspension that reaches the vendor row after a payout locked it waits for the payout to commit', async () => {
+    const { order, subOrders } = await makeMarketOrder({
+      status: 'COMPLETED',
+      subOrders: [{ status: 'COMPLETED' }],
+      payment: { status: 'CONFIRMED', providerTxnId: 'txn-r3' },
+    });
+    const [only] = subOrders;
+    if (!only) throw new Error('fixture');
+    await setSubOrderTime(only.subOrder.id, 'completed_at', -8 * DAY);
+
+    let suspended: Promise<unknown> = Promise.resolve();
+    await prisma.$transaction(
+      async (tx) => {
+        const ref = { id: only.subOrder.id, orderId: order.id };
+        expect(await releasePayout(tx, ref, 7, silentLog)).toBe('done');
+        const [backend] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+        // A plain status UPDATE (FOR NO KEY UPDATE) must wait too — FOR KEY SHARE would let it in.
+        suspended = suspend(only.vendor.id).then(() => 'suspended');
+        await vi.waitFor(
+          async () => expect(await waitingOn(backend?.pid ?? -1)).toBeGreaterThan(0),
+          { timeout: 10_000, interval: 20 },
+        );
+      },
+      { timeout: 30_000 },
+    );
+    expect(await suspended).toBe('suspended');
+
+    // Serialised: paid while the vendor was ACTIVE, suspended afterwards.
+    expect((await subOrderRow(only.subOrder.id)).payoutReleasedAt).not.toBeNull();
+    expect(await walletBalance(only.vendor.id)).toBe(115_500n);
+    expect((await prisma.vendor.findUniqueOrThrow({ where: { id: only.vendor.id } })).status).toBe(
+      'SUSPENDED',
+    );
   });
 });
 

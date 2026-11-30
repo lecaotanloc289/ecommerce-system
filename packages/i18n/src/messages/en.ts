@@ -1430,7 +1430,7 @@ export const en = {
         reactivate: 'Reactivate',
         suspendTitle: 'Suspend shop',
         suspendDescription:
-          'The shop’s products are hidden and new checkouts are refused until it is reactivated.',
+          'The shop’s products are hidden and new checkouts are refused until it is reactivated. While it is suspended, its delivered orders are not auto-completed and its payouts are held by the platform; both resume when it is reactivated.',
         suspendedReason: 'Suspension reason',
       },
       products: {
@@ -1481,6 +1481,11 @@ export const en = {
           'A refund already exists for this payment. If it failed, retry it in the refunds list.',
         notDuplicate:
           'This payment is not a duplicate: it paid for the order, or its money is not held by the platform.',
+      },
+      /** `common.error.forbidden` `params.reason` on platform routes (replaces the generic text). */
+      forbiddenReason: {
+        selfModeration: 'You cannot moderate a shop you belong to. Ask another platform member.',
+        platformRoleRevoked: 'Your platform role was removed — sign in again.',
       },
       refunds: {
         refund: 'Refund',

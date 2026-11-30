@@ -248,7 +248,7 @@ admin-only rows below (sidebar + route guard + in-page gating; the API enforces 
 | ------------------------ | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/platform`              | any   | Pending applications / refunds counts (first 100, shown "100+" beyond) + 5 recent orders                                                                                                                                                                                                                        |
 | `/platform/applications` | any   | Masked list + status filter. `?id=` opens the detail dialog: full numbers + KYC links (`target=_blank rel=noopener`), fetched on every open with `gcTime: 0` (60 s presigned URLs, never cached). Approve (name + slug, prefilled from the application (see below), 409 → "slug taken") / Reject (reason ≤ 500) |
-| `/platform/vendors`      | any   | Status filter + search; Suspend (reason) / Reactivate                                                                                                                                                                                                                                                           |
+| `/platform/vendors`      | any   | Status filter + search; Suspend (reason) / Reactivate. The suspend dialog tells the moderator that, while suspended, the shop's delivered orders are not auto-completed and its payouts are held, both resuming on reactivation (worker rule, `workers/jobs/CLAUDE.md`)                                         |
 | `/platform/products`     | any   | Status / shop / search; Block (reason) / Unblock                                                                                                                                                                                                                                                                |
 | `/platform/orders`       | any   | Search by id prefix / customer email + status. `?id=` opens detail: sub-orders + items, payments (no raw payload), ledger, refunds. **ADMIN only:** "Refund sub-order" (reason; server `not-refundable` reason shown)                                                                                           |
 | `/platform/refunds`      | any   | Status filter; links to the order. **ADMIN only:** "Retry refund" on FAILED rows (`POST /v1/platform/refunds/:id/retry`, confirm dialog, `RetryRefundAction` in `retry-refund.tsx`; also on FAILED refunds in the order detail)                                                                                 |
@@ -273,7 +273,11 @@ Reusable widgets in `src/components/`: `status-badge` (enum → translated colou
 reject, refund, live terminate (3), CRM stop (3)), `cursor-table`, `filter-bar` (`FilterSelect`, `SearchForm`, `FilterBar`).
 `errorMessage` (lib/api-error.ts) also turns `refund.error.not-refundable` `params.reason` (incl. the retry's
 `refund-not-failed` and the duplicate-payment reasons `payment-not-confirmed` / `duplicate-refund-exists` /
-`not-duplicate`) into an extra sentence.
+`not-duplicate`) into an extra sentence, and replaces the generic text of `common.error.forbidden` /
+`common.error.conflict` for the role-related `params.reason` values (`ROLE_REASON_KEYS`): the users page ones
+(above), `self-moderation` (suspend / reactivate / block / unblock of a shop the user owns or staffs) and
+`platform-role-revoked` (`PlatformRoleGuard`: the platform role was removed since sign-in — "sign in again"),
+texts under `admin.platform.forbiddenReason.*`. Any page that shows `ErrorAlert` / `errorMessage` gets them.
 
 **Duplicate payments** (`/platform/refunds`, plan 2026-11-26 T8.4): above the refunds list,
 `DuplicatePaymentsSection` (`pages/platform/duplicate-payments.tsx`) shows
@@ -285,7 +289,7 @@ then leaves the section and appears in the refunds list tagged "Duplicate paymen
 where a FAILED one is retried like any other refund. STAFF see the section without the action column.
 
 Tests: `test/platform-lib.test.ts` (bps, slug, settings validation, reason mapping) and
-`test/platform-pages.test.tsx` (approve / reject dialogs, role gating, refund, refund retry, duplicate payments, settings, users, dashboard;
+`test/platform-pages.test.tsx` (approve / reject dialogs, suspend dialog text, forbidden reasons (self-moderation, platform-role-revoked), role gating, refund, refund retry, duplicate payments, settings, users, dashboard;
 global `fetch` faked), `test/platform-seasonal-events.test.tsx` (staff gating, list, edit dialog → PUT body +
 Idempotency-Key, category cap, server error). Signed-in flows need the OAuth round-trip, so they are covered by these tests, not
 exercised in a real browser.
