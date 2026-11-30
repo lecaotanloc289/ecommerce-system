@@ -251,9 +251,10 @@ COPY server server/
 RUN pnpm install --frozen-lockfile --filter "@server/api..." --filter "ecommerce-system"
 RUN pnpm --filter @repo/db generate && pnpm --filter "@server/api..." run build
 
-# Same tree, production dependencies only.
+# Same tree, production dependencies only. The root `prepare` (husky, a devDependency) would
+# fail a --prod install, so it is dropped from the image's package.json first.
 FROM build AS prod
-RUN rm -rf node_modules packages/*/node_modules server/node_modules
+RUN rm -rf node_modules packages/*/node_modules server/node_modules && npm pkg delete scripts.prepare
 RUN pnpm install --frozen-lockfile --prod --filter "@server/api..." && pnpm --filter @repo/db generate
 
 # Root-owned, read-only files; the process runs as `node`.

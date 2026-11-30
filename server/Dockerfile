@@ -27,9 +27,12 @@ RUN pnpm --filter @repo/db generate \
 # ---------- prod ----------
 # Same tree, reinstalled with production dependencies only (no jest, testcontainers, ts-node,
 # nest CLI, typescript, …): pnpm cannot prune a workspace in place, so node_modules is recreated.
-# The Prisma client is generated again into the new node_modules.
+# The Prisma client is generated again into the new node_modules. pnpm runs the root `prepare`
+# script (`husky`, a root devDependency) on every install, so a --prod install fails with
+# `husky: not found` unless that script is dropped from the image's root package.json first.
 FROM build AS prod
-RUN rm -rf node_modules packages/*/node_modules server/node_modules
+RUN rm -rf node_modules packages/*/node_modules server/node_modules \
+    && npm pkg delete scripts.prepare
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --prod --prefer-offline --filter "@server/api..." \
     && pnpm --filter @repo/db generate
