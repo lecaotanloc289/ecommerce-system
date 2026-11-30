@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { Link, useRouter } from '@/i18n/navigation';
 import { ArrowLeft, CreditCard, MapPin, Pencil } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle, Button, Card, Checkbox } from '@repo/ui';
-import type { Address } from '@repo/core';
+import { TERMS_VERSION, type Address } from '@repo/core';
 import { Container } from '@/components/layout/container';
 import { ButtonLink } from '@/components/common/button-link';
 import { AddressLines } from '@/components/address/address-lines';
@@ -19,7 +19,7 @@ import { ProductImage } from '@/components/product/product-image';
 import { useLocale } from '@/i18n/use-locale';
 import { formatMoney } from '@repo/i18n';
 import { placeOrder } from '@/lib/api/commerce';
-import { listAddresses } from '@/lib/api/account';
+import { acceptTerms, listAddresses } from '@/lib/api/account';
 import { ApiError } from '@/lib/api/errors';
 import { describeError, errorCodeOfThrown } from '@/lib/api/error-message';
 import { attributesLabel, lineTotal, payableLines } from '@/lib/cart';
@@ -34,6 +34,9 @@ import {
 } from '@/lib/checkout';
 import { STEP_PATH, stepForError } from '@/lib/checkout-errors';
 import { newIdempotencyKey as newUlid } from '@/lib/idempotency';
+import { LEGAL_PAGES } from '@/lib/legal';
+import { needsTermsAcceptance } from '@/lib/terms';
+import { useAuth } from '@/store/auth-provider';
 import { useCart } from '@/store/cart-store';
 import { useCheckout, useOrderTotals } from '@/store/checkout-store';
 
@@ -74,6 +77,11 @@ export default function CheckoutReviewPage() {
   const router = useRouter();
   const { refresh } = useCart();
   const { choices, reset, setNotice, setZaloOptIn } = useCheckout();
+  const { user, refreshUser } = useAuth();
+  // Decision G7: an order needs the current terms accepted; the box only shows when they are not.
+  const termsNeeded = needsTermsAcceptance(user);
+  const [termsAgreed, setTermsAgreed] = React.useState(false);
+  const termsKeyRef = React.useRef<string | null>(null);
   const [placedOrderId, setPlacedOrderId] = React.useState<string | null>(null);
   // The guard stops once the order exists: the cart and the choices are consumed by then.
   const { ready, shippingOptions } = useCheckoutGuard('review', {
@@ -128,7 +136,7 @@ export default function CheckoutReviewPage() {
   const priceFailed = price.error && !couponRejected ? describeError(locale, price.error) : null;
 
   const onPlace = async () => {
-    if (!body || placing) return;
+    if (!body || placing || (termsNeeded && !termsAgreed)) return;
     const fingerprint = checkoutFingerprint(body);
     const current = keyRef.current;
     if (current.fingerprint !== null && current.fingerprint !== fingerprint) {
@@ -139,6 +147,12 @@ export default function CheckoutReviewPage() {
     setPlacing(true);
     setError(null);
     try {
+      if (termsNeeded) {
+        termsKeyRef.current ??= newUlid();
+        await acceptTerms(TERMS_VERSION, termsKeyRef.current);
+        termsKeyRef.current = null;
+        await refreshUser();
+      }
       const order = await placeOrder(body, keyRef.current.key);
       setPlacedOrderId(order.id);
       reset();
@@ -146,6 +160,8 @@ export default function CheckoutReviewPage() {
       void flow.follow(order.id);
     } catch (e) {
       const code = errorCodeOfThrown(e);
+      // The profile in memory was stale (terms changed meanwhile): re-read it so the box shows.
+      if (code === 'terms.error.not-accepted') void refreshUser();
       const step = stepForError(code);
       if (step && step !== 'review' && code) {
         setNotice({
@@ -341,6 +357,38 @@ export default function CheckoutReviewPage() {
               </span>
             </label>
 
+            {termsNeeded ? (
+              <div className="flex items-start gap-3 rounded-lg border border-border-default bg-bg-elevated p-4">
+                <Checkbox
+                  id="termsAgree"
+                  className="mt-0.5"
+                  checked={termsAgreed}
+                  onCheckedChange={(checked) => setTermsAgreed(checked === true)}
+                />
+                <span className="flex flex-col gap-1">
+                  <label
+                    htmlFor="termsAgree"
+                    className="cursor-pointer text-body-m font-medium text-text-primary"
+                  >
+                    {t('terms.checkoutAgree')}
+                  </label>
+                  <span className="flex flex-wrap gap-x-4 text-body-s">
+                    <Link href={LEGAL_PAGES.terms} className="text-brand-text underline">
+                      {t('legal.nav.terms')}
+                    </Link>
+                    <Link href={LEGAL_PAGES.privacy} className="text-brand-text underline">
+                      {t('legal.nav.privacy')}
+                    </Link>
+                  </span>
+                  {!termsAgreed ? (
+                    <span className="text-body-s text-text-muted">
+                      {t('terms.checkoutRequired')}
+                    </span>
+                  ) : null}
+                </span>
+              </div>
+            ) : null}
+
             <ButtonLink href="/checkout/shipping" variant="outline" size="lg" className="w-fit">
               <ArrowLeft className="size-4" />
               {t('common.back')}
@@ -357,7 +405,7 @@ export default function CheckoutReviewPage() {
                 <Button
                   size="lg"
                   fullWidth
-                  disabled={!body || placing || couponRejected !== null}
+                  disabled={!body || placing || couponRejected !== null || (termsNeeded && !termsAgreed)}
                   aria-busy={placing}
                   onClick={() => void onPlace()}
                 >

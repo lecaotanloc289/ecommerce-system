@@ -17,6 +17,7 @@ import {
   type PricedOrder,
   type PricingSubOrderInput,
   ShippingAddressSnapshotSchema,
+  TERMS_VERSION,
   VendorIdSchema,
   priceOrder,
   providerSupportsCurrency,
@@ -178,8 +179,14 @@ export class CheckoutService {
     if (locked.length === 0) throw new DomainError('common.error.unauthorized');
     const user = await tx.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { primaryLocale: true },
+      select: { primaryLocale: true, status: true, termsVersion: true },
     });
+    // Decision G7: only an ACTIVE account that accepted the current terms may order (the lock
+    // above also orders this against a concurrent account deletion).
+    if (user.status !== 'ACTIVE') throw new DomainError('common.error.unauthorized');
+    if (user.termsVersion !== TERMS_VERSION) {
+      throw new DomainError('terms.error.not-accepted', { current: TERMS_VERSION });
+    }
 
     // Unpaid orders hold stock reservations and coupon uses until paid / cancelled / expired: cap
     // how many one buyer holds at once. Overdue ones are about to be released by the expiry job.

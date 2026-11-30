@@ -6,6 +6,7 @@ import {
   ProductStatusSchema,
   RoleSchema,
   TaxpayerTypeSchema,
+  UserStatusSchema,
   VendorStatusSchema,
 } from '../enums';
 import {
@@ -168,6 +169,8 @@ export const PlatformUserSchema = z.object({
   /** Distinct roles held (a vendor role appears once even when held on several vendors). */
   roles: z.array(RoleSchema),
   createdAt: IsoDateTimeSchema,
+  /** Account state (G7): BANNED users cannot sign in; DELETED ones were anonymised. */
+  status: UserStatusSchema,
 });
 export type PlatformUser = z.infer<typeof PlatformUserSchema>;
 
@@ -177,3 +180,28 @@ export type PlatformUserPage = z.infer<typeof PlatformUserPageSchema>;
 /** Body of `POST /v1/platform/users/:id/roles` (admin only). */
 export const PlatformRoleGrantSchema = z.object({ role: PlatformRoleSchema });
 export type PlatformRoleGrant = z.infer<typeof PlatformRoleGrantSchema>;
+
+/**
+ * `GET /v1/platform/users/:id` (G7): the list row plus ban details, terms acceptance and counts.
+ * `bannedBy*` / `ban*` are null unless the user is BANNED.
+ */
+export const PlatformUserDetailSchema = PlatformUserSchema.extend({
+  avatarUrl: z.string().nullable(),
+  bannedAt: IsoDateTimeSchema.nullable(),
+  bannedReason: z.string().nullable(),
+  bannedById: UserIdSchema.nullable(),
+  bannedByName: z.string().nullable(),
+  deletedAt: IsoDateTimeSchema.nullable(),
+  termsVersion: z.string().nullable(),
+  termsAcceptedAt: IsoDateTimeSchema.nullable(),
+  orderCount: z.number().int().nonnegative(),
+  /** Shops this user owns (any status). */
+  ownedVendors: z.array(
+    z.object({ id: VendorIdSchema, displayName: z.string(), status: VendorStatusSchema }),
+  ),
+});
+export type PlatformUserDetail = z.infer<typeof PlatformUserDetailSchema>;
+
+/** Body of `POST /v1/platform/users/:id/ban` (admin only). */
+export const PlatformUserBanSchema = z.object({ reason: requiredText(500) });
+export type PlatformUserBan = z.infer<typeof PlatformUserBanSchema>;

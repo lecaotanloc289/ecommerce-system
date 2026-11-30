@@ -7,10 +7,12 @@ import {
   Param,
   Patch,
   Post,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { Address, MeResponse } from '@repo/core';
+import type { AccountExport, Address, MeResponse } from '@repo/core';
+import type { FastifyReply } from 'fastify';
 import { ZodResponse } from 'nestjs-zod';
 import { MeResponseDto } from '../auth/auth.dto';
 import type { AuthUser } from '../auth/auth.schemas';
@@ -19,9 +21,14 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Idempotent } from '../common/idempotency/idempotent.decorator';
+import { RateLimit } from '../common/rate-limit';
 import { BEARER_AUTH } from '../openapi/openapi';
+import { AccountService } from './account.service';
 import { AddressesService } from './addresses.service';
 import {
+  AcceptTermsDto,
+  AccountDeleteDto,
+  AccountExportDto,
   AddressDto,
   AddressInputDto,
   AddressListDto,
@@ -41,6 +48,7 @@ export class MeController {
   constructor(
     private readonly me: MeService,
     private readonly addresses: AddressesService,
+    private readonly account: AccountService,
   ) {}
 
   @ApiOperation({ summary: 'Update own profile (name, primaryLocale)' })
@@ -96,5 +104,53 @@ export class MeController {
   @Idempotent()
   setDefault(@CurrentUser() user: AuthUser, @Param() params: AddressParamsDto): Promise<Address> {
     return this.addresses.setDefault(user.id, params.id);
+  }
+
+  @ApiOperation({
+    summary: 'Accept the current terms of service (decision G7)',
+    description:
+      '`version` must be the current `TERMS_VERSION` (409 `terms.error.version-mismatch` otherwise). ' +
+      'Checkout requires it.',
+  })
+  @ZodResponse({
+    status: 200,
+    description: 'Profile with the accepted version',
+    type: MeResponseDto,
+  })
+  @Post('accept-terms')
+  @HttpCode(200)
+  @Idempotent()
+  acceptTerms(@CurrentUser() user: AuthUser, @Body() body: AcceptTermsDto): Promise<MeResponse> {
+    return this.account.acceptTerms(user.id, body.version);
+  }
+
+  @ApiOperation({
+    summary: 'Delete (anonymise) own account (decision G7)',
+    description:
+      'Body `{ confirm: true }`. 409 while orders / refunds are in progress, a shop is owned, a ' +
+      'vendor application is pending or a platform role is held. Orders stay (anonymised owner).',
+  })
+  @ApiNoContentResponse({ description: 'Account deleted; every session ends' })
+  @Post('delete')
+  @HttpCode(204)
+  @RateLimit('strict')
+  @Idempotent()
+  deleteAccount(@CurrentUser() user: AuthUser, @Body() _body: AccountDeleteDto): Promise<void> {
+    return this.account.deleteAccount(user.id);
+  }
+
+  @ApiOperation({ summary: 'Download own personal data as JSON (decision G7)' })
+  @ZodResponse({ status: 200, description: 'Personal data export', type: AccountExportDto })
+  @Get('export')
+  @RateLimit('strict')
+  async exportData(
+    @CurrentUser() user: AuthUser,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<AccountExport> {
+    const data = await this.account.exportData(user.id);
+    void reply
+      .header('content-disposition', `attachment; filename="elma-account-${user.id}.json"`)
+      .header('cache-control', 'no-store');
+    return data;
   }
 }

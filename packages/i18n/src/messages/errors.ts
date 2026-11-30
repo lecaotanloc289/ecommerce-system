@@ -134,6 +134,19 @@ export const errorsEn: ErrorMessages = {
     'This category still has products or subcategories, so it can only be archived.',
   'coupon.error.in-use':
     'This voucher has already been used: only its end date, usage limits and on/off switch can change.',
+  'auth.error.account-banned':
+    'This account has been suspended by the platform. Contact support if you think this is a mistake.',
+  'account.error.open-orders':
+    'You still have orders or refunds in progress. Wait until they are finished, then try again.',
+  'account.error.owns-vendor':
+    'You own a shop on Elma. Contact support to close the shop before deleting your account.',
+  'account.error.pending-vendor-application':
+    'Your seller application is still under review. Wait for the decision, then try again.',
+  'account.error.platform-role':
+    'Platform staff accounts can’t be deleted here. Ask an administrator to remove your role first.',
+  'terms.error.not-accepted': 'Please accept the Terms of Service before placing an order.',
+  'terms.error.version-mismatch':
+    'The terms were updated while this page was open. Reload the page to see the latest version.',
 };
 
 export const errorsVi: ErrorMessages = {
@@ -265,4 +278,17 @@ export const errorsVi: ErrorMessages = {
   'category.error.in-use': 'Danh mục vẫn còn sản phẩm hoặc danh mục con, chỉ có thể lưu trữ.',
   'coupon.error.in-use':
     'Mã giảm giá đã có lượt dùng: chỉ được đổi ngày kết thúc, giới hạn lượt dùng và trạng thái bật / tắt.',
+  'auth.error.account-banned':
+    'Tài khoản này đã bị sàn khoá. Liên hệ bộ phận hỗ trợ nếu bạn cho rằng có nhầm lẫn.',
+  'account.error.open-orders':
+    'Bạn vẫn còn đơn hàng hoặc yêu cầu hoàn tiền đang xử lý. Hãy chờ hoàn tất rồi thử lại.',
+  'account.error.owns-vendor':
+    'Bạn đang sở hữu một shop trên Elma. Liên hệ bộ phận hỗ trợ để đóng shop trước khi xoá tài khoản.',
+  'account.error.pending-vendor-application':
+    'Đơn đăng ký bán hàng của bạn đang được xét duyệt. Hãy chờ kết quả rồi thử lại.',
+  'account.error.platform-role':
+    'Không thể tự xoá tài khoản nhân sự sàn. Hãy nhờ quản trị viên gỡ vai trò của bạn trước.',
+  'terms.error.not-accepted': 'Vui lòng đồng ý Điều khoản sử dụng trước khi đặt hàng.',
+  'terms.error.version-mismatch':
+    'Điều khoản vừa được cập nhật khi trang đang mở. Tải lại trang để xem phiên bản mới nhất.',
 };

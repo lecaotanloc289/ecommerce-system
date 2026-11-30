@@ -6,6 +6,7 @@ import {
   Role,
   type TokenResponse,
   TokenResponseSchema,
+  type UserStatus,
   VendorStatus,
 } from '@repo/core';
 import { ulid } from 'ulid';
@@ -64,6 +65,19 @@ export function scopeClaimsToApp(
   return { sub: claims.sub, roles: claims.roles.filter((role) => role === Role.CUSTOMER) };
 }
 
+interface CurrentClaims {
+  claims: AccessTokenClaimsInput;
+  status: UserStatus;
+}
+
+/**
+ * The account status when it blocks tokens (`BANNED` / `DELETED`), else null. Anything else —
+ * `ACTIVE` — passes.
+ */
+export function blockedStatus(status: UserStatus | undefined): 'BANNED' | 'DELETED' | null {
+  return status === 'BANNED' || status === 'DELETED' ? status : null;
+}
+
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
@@ -94,23 +108,32 @@ export class TokenService {
    * if the user no longer exists.
    */
   async issueAccessToken(userId: string, app: AuthApp): Promise<TokenResponse | null> {
-    const claims = await this.currentClaims(userId);
-    return claims && this.signAccessToken(scopeClaimsToApp(claims, app));
+    const current = await this.currentClaims(userId);
+    if (!current || current.status !== 'ACTIVE') return null;
+    return this.signAccessToken(scopeClaimsToApp(current.claims, app));
   }
 
-  /** The user's unscoped claims from their current UserRole rows; null if the user is gone. */
-  private async currentClaims(userId: string): Promise<AccessTokenClaimsInput | null> {
+  /**
+   * The user's unscoped claims from their current UserRole rows plus the account status (decision
+   * G7: only ACTIVE users may hold tokens); null if the user is gone.
+   */
+  private async currentClaims(userId: string): Promise<CurrentClaims | null> {
     const user = await this.prisma.client.user.findUnique({
       where: { id: userId },
       select: {
         id: true,
+        status: true,
         roles: {
           select: { role: true, vendorId: true, vendor: { select: { status: true } } },
           orderBy: { createdAt: 'asc' },
         },
       },
     });
-    return user && buildClaims(user.id, user.roles);
+    if (!user) return null;
+    return {
+      claims: buildClaims(user.id, user.roles),
+      status: blockedStatus(user.status) ?? 'ACTIVE',
+    };
   }
 
   private async signAccessToken(input: AccessTokenClaimsInput): Promise<TokenResponse> {
@@ -167,7 +190,16 @@ export class TokenService {
 
     // Everything that can fail transiently (DB) happens BEFORE the Redis swap: once the swap
     // commits, the client must receive the new cookie or its next retry would look like reuse.
-    const current = await this.currentClaims(claims.sub);
+    const user = await this.currentClaims(claims.sub);
+    // A banned or deleted account (decision G7) loses the session for good: the family is revoked,
+    // so even an unban needs a fresh sign-in.
+    if (user && user.status !== 'ACTIVE') {
+      await this.store.revokeFamily(claims.fid);
+      throw new DomainError(
+        user.status === 'BANNED' ? 'auth.error.account-banned' : 'auth.error.refresh-revoked',
+      );
+    }
+    const current = user?.claims;
     // A refresh token from before sessions carried `app` cannot say which app holds it, so it is
     // scoped as the storefront. That is lossless for a customer; anyone holding another role is
     // signed out instead (both apps then show their sign-in), because a CUSTOMER-only session

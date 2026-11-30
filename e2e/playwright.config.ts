@@ -22,6 +22,23 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     actionTimeout: 20_000,
     navigationTimeout: 60_000,
+    // A stored cookie choice keeps the storefront's cookie banner (bottom of the viewport) from
+    // covering buttons the flows click. The banner itself is covered by the storefront unit tests.
+    storageState: {
+      cookies: [
+        {
+          name: 'cookie_consent',
+          value: 'essential',
+          domain: 'localhost',
+          path: '/',
+          expires: -1,
+          httpOnly: false,
+          secure: false,
+          sameSite: 'Lax',
+        },
+      ],
+      origins: [],
+    },
     ...devices['Desktop Chrome'],
     ...(channel ? { channel } : {}),
   },

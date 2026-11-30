@@ -135,6 +135,14 @@ export const ERROR_CODES = [
   'category.error.has-active-children',
   'category.error.in-use',
   'coupon.error.in-use',
+  // accounts & legal (G7)
+  'auth.error.account-banned',
+  'account.error.open-orders',
+  'account.error.owns-vendor',
+  'account.error.pending-vendor-application',
+  'account.error.platform-role',
+  'terms.error.not-accepted',
+  'terms.error.version-mismatch',
 ] as const;
 
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
@@ -251,6 +259,14 @@ export const ERROR_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   'category.error.has-active-children': 409,
   'category.error.in-use': 409,
   'coupon.error.in-use': 409,
+  // accounts & legal
+  'auth.error.account-banned': 403,
+  'account.error.open-orders': 409,
+  'account.error.owns-vendor': 409,
+  'account.error.pending-vendor-application': 409,
+  'account.error.platform-role': 409,
+  'terms.error.not-accepted': 409,
+  'terms.error.version-mismatch': 409,
 };
 
 /** Interpolation values for the translated message (e.g. `{ sku, available }`). */

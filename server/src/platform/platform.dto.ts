@@ -20,6 +20,8 @@ import {
   PlatformRoleSchema,
   PlatformSettingsSchema,
   PlatformSettingsUpdateSchema,
+  PlatformUserBanSchema,
+  PlatformUserDetailSchema,
   PlatformUserListQuerySchema,
   PlatformUserPageSchema,
   PlatformUserSchema,
@@ -70,3 +72,5 @@ export class PlatformCategoryCreateDto extends createZodDto(PlatformCategoryCrea
 export class PlatformCategoryUpdateDto extends createZodDto(PlatformCategoryUpdateSchema) {}
 export class PlatformCategoryMoveDto extends createZodDto(PlatformCategoryMoveSchema) {}
 export class PlatformCategoryParamsDto extends createZodDto(z.object({ id: CategoryIdSchema })) {}
+export class PlatformUserDetailDto extends createZodDto(PlatformUserDetailSchema) {}
+export class PlatformUserBanDto extends createZodDto(PlatformUserBanSchema) {}

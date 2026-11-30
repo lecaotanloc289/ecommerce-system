@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { PlatformRole, Role } from '@repo/core';
+import type { PlatformRole, Role, UserStatus } from '@repo/core';
+import { Link } from 'react-router';
 import { Badge, Button } from '@repo/ui';
 import { api } from '@/auth/session';
 import { ROLE_LABEL_KEYS } from '@/auth/roles';
@@ -9,12 +10,19 @@ import { ErrorAlert } from '@/components/error-alert';
 import { FilterBar, SearchForm } from '@/components/filter-bar';
 import { PageHeader } from '@/components/page-header';
 import { useLocale } from '@/i18n/use-locale';
+import { UserStatusPill } from './user-status';
 import { compact } from '@/lib/compact';
 import { unwrap } from '@/lib/api-error';
 import { useApiMutation } from '@/lib/use-api-mutation';
 import { useCursorList } from '@/lib/use-cursor-list';
 
-type UserRow = { id: string; email: string | null; name: string; roles: Role[] };
+type UserRow = {
+  id: string;
+  email: string | null;
+  name: string;
+  roles: Role[];
+  status: UserStatus;
+};
 
 type RoleChange = { id: string; role: PlatformRole; action: 'grant' | 'revoke' };
 
@@ -68,7 +76,21 @@ export function UsersPage() {
   };
 
   const columns: Column<UserRow>[] = [
-    { header: t('admin.platform.users.user'), cell: (u) => u.name },
+    {
+      header: t('admin.platform.users.user'),
+      cell: (u) => (
+        <Link
+          to={`/platform/users/${u.id}`}
+          className="font-medium text-brand-text hover:underline"
+        >
+          {u.name || t('admin.platform.common.none')}
+        </Link>
+      ),
+    },
+    {
+      header: t('admin.platform.users.status'),
+      cell: (u) => <UserStatusPill status={u.status} />,
+    },
     {
       header: t('admin.platform.users.email'),
       cell: (u) => u.email ?? t('admin.platform.common.none'),

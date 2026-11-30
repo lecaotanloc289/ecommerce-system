@@ -10,7 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { PlatformUser, PlatformUserPage } from '@repo/core';
+import type { PlatformUser, PlatformUserDetail, PlatformUserPage } from '@repo/core';
 import { ZodResponse } from 'nestjs-zod';
 import type { AuthUser } from '../auth/auth.schemas';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -22,6 +22,8 @@ import { Idempotent } from '../common/idempotency/idempotent.decorator';
 import { BEARER_AUTH } from '../openapi/openapi';
 import {
   PlatformRoleGrantDto,
+  PlatformUserBanDto,
+  PlatformUserDetailDto,
   PlatformUserDto,
   PlatformUserListQueryDto,
   PlatformUserPageDto,
@@ -82,5 +84,51 @@ export class PlatformUsersController {
     @Param() params: PlatformUserRoleParamsDto,
   ): Promise<PlatformUser> {
     return this.users.revoke(user.id, params.id, params.role);
+  }
+
+  @ApiOperation({ summary: 'One user: status, ban details, terms acceptance, orders, shops' })
+  @ZodResponse({ status: 200, description: 'The user', type: PlatformUserDetailDto })
+  @Get(':id')
+  @Roles('PLATFORM_STAFF', 'PLATFORM_ADMIN')
+  detail(@Param() params: PlatformUserParamsDto): Promise<PlatformUserDetail> {
+    return this.users.detail(params.id);
+  }
+
+  @ApiOperation({
+    summary: 'Ban a user (admin only)',
+    description:
+      'Refuses their OAuth login, refresh and live access tokens (403 `auth.error.account-banned`). ' +
+      'Not yourself (403 `self-ban`), not a PLATFORM_ADMIN (403 `target-is-admin`), not a deleted ' +
+      'account (409 `account-deleted`). Already banned: no-op.',
+  })
+  @ApiHeader(IDEMPOTENCY_HEADER)
+  @ZodResponse({ status: 200, description: 'The user', type: PlatformUserDetailDto })
+  @Post(':id/ban')
+  @HttpCode(200)
+  @Roles('PLATFORM_ADMIN')
+  @Idempotent()
+  ban(
+    @CurrentUser() user: AuthUser,
+    @Param() params: PlatformUserParamsDto,
+    @Body() body: PlatformUserBanDto,
+  ): Promise<PlatformUserDetail> {
+    return this.users.ban(user.id, params.id, body.reason);
+  }
+
+  @ApiOperation({
+    summary: 'Lift a ban (admin only)',
+    description: 'BANNED → ACTIVE; the user signs in again. Not banned: no-op.',
+  })
+  @ApiHeader(IDEMPOTENCY_HEADER)
+  @ZodResponse({ status: 200, description: 'The user', type: PlatformUserDetailDto })
+  @Post(':id/unban')
+  @HttpCode(200)
+  @Roles('PLATFORM_ADMIN')
+  @Idempotent()
+  unban(
+    @CurrentUser() user: AuthUser,
+    @Param() params: PlatformUserParamsDto,
+  ): Promise<PlatformUserDetail> {
+    return this.users.unban(user.id, params.id);
   }
 }

@@ -7,14 +7,14 @@ Depends on `@repo/core` (Money, Locale, ErrorCode types); never on apps or serve
 
 ## Layout
 
-| File                     | What                                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------------------- |
-| `src/messages/en.ts`     | English catalog — **the shape source**. `Messages` type is derived from it.                 |
-| `src/messages/vi.ts`     | Vietnamese catalog, typed `Messages` (a missing/extra key is a compile error).              |
-| `src/messages/errors.ts` | `errorsEn` / `errorsVi`: `Record<ErrorCode, string>` for every core error code.             |
-| `src/translator.ts`      | `MessageKey` (dot paths), `createTranslator(locale)`, `interpolate`, `translateError`.      |
-| `src/format.ts`          | `formatMoney`, `formatDate` / `formatDateTime` (fixed `Asia/Ho_Chi_Minh`), `formatCompact`. |
-| `src/locale.ts`          | `AppLocale`, `DEFAULT_LOCALE`, `isAppLocale`, `toCoreLocale` / `fromCoreLocale`.            |
+| File | What |
+| --- | --- |
+| `src/messages/en.ts` | English catalog — **the shape source**. `Messages` type is derived from it. |
+| `src/messages/vi.ts` | Vietnamese catalog, typed `Messages` (a missing/extra key is a compile error). |
+| `src/messages/errors.ts` | `errorsEn` / `errorsVi`: `Record<ErrorCode, string>` for every core error code. |
+| `src/translator.ts` | `MessageKey` (dot paths), `createTranslator(locale)`, `interpolate`, `translateError`. |
+| `src/format.ts` | `formatMoney`, `formatDate` / `formatDateTime` (fixed `Asia/Ho_Chi_Minh`), `formatCompact`. |
+| `src/locale.ts` | `AppLocale`, `DEFAULT_LOCALE`, `isAppLocale`, `toCoreLocale` / `fromCoreLocale`. |
 
 Root export only (`@repo/i18n`), built by tsup to `dist/`.
 
@@ -44,6 +44,13 @@ Root export only (`@repo/i18n`), built by tsup to `dist/`.
   `/account/preferences` (per-shop switches) and the public `/unsubscribe` page. (`crm.unsubscribe.*` /
   `crm.preferences.*` predate them and are unused: the unsubscribe API returns no shop name.)
 - **`orderLifecycle.*` namespace** (plan 2026-11-30 T11.2): `reason.*` (one label per `@repo/core` `SubOrderRefundReason`; `REFUND_REASON_KEYS` in `src/order-lifecycle.ts` maps the code → key, `test/order-lifecycle.test.ts` checks every code has vi + en text), `notification.*` (ORDER notification titles / bodies the worker renders), `storefront.*` (cancel dialog, refund reason note). Admin text for reject / countdown / bell / SLA settings is `admin.orderLifecycle.*`; the related emails are `email.vendorNewOrder`, `email.subOrderRefunded`, `email.refundSucceeded`.
+- **`legal.*` namespace (decision G8):** long-form copy of the storefront legal / help pages — `legal.<page>.{title,
+description, intro, sections.<id>.{title, body}}` for `terms`, `privacy`, `cookies`, `returnsPolicy`,
+  `shippingPolicy`, `sellerAgreement`, `about`, `contact`, `faq`, plus `legal.nav.*` labels and the draft notice.
+  Section order = key order; a blank line in `body` starts a paragraph; no `{braces}` (tested in `test/legal.test.ts`).
+  **The text is a draft: a lawyer must review it before launch** (contact addresses use the reserved `.example`
+  domain until the company details exist). `cookieConsent.*`, `terms.*` (accept prompt + checkout box) and
+  `accountData.*` (export / delete on `/account`) are the related storefront strings.
 - Transactional email text lives under `email.*` (+ `paymentSession.description`, sent to payment
   providers); `@workers/jobs` renders it in the recipient's `User.primaryLocale` (`fromCoreLocale`).
 

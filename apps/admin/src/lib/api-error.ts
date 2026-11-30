@@ -83,6 +83,10 @@ const ROLE_REASON_KEYS: Readonly<Record<string, MessageKey>> = {
   'last-platform-admin': 'admin.platform.users.lastAdmin',
   'self-demotion': 'admin.platform.users.selfDemotion',
   'not-platform-admin': 'admin.platform.users.notPlatformAdmin',
+  // Ban / unban (decision G7).
+  'self-ban': 'admin.platform.users.selfBan',
+  'target-is-admin': 'admin.platform.users.targetIsAdmin',
+  'account-deleted': 'admin.platform.users.accountDeleted',
 };
 
 /**

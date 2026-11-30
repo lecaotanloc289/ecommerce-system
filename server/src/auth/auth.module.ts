@@ -11,6 +11,7 @@ import { RefreshTokenStore } from './refresh-token.store';
 import { FacebookStrategy } from './strategies/facebook.strategy';
 import { GoogleStrategy } from './strategies/google.strategy';
 import { TokenService } from './token.service';
+import { UserAccessStore } from './user-access.store';
 
 /**
  * Import AuthModule in any feature module that protects routes, then
@@ -24,6 +25,7 @@ import { TokenService } from './token.service';
     AuthService,
     TokenService,
     RefreshTokenStore,
+    UserAccessStore,
     GoogleStrategy,
     FacebookStrategy,
     JwtAuthGuard,
@@ -31,6 +33,13 @@ import { TokenService } from './token.service';
     PlatformRoleGuard,
     OAuthCallbackFilter,
   ],
-  exports: [AuthService, TokenService, JwtAuthGuard, RolesGuard, PlatformRoleGuard],
+  exports: [
+    AuthService,
+    TokenService,
+    UserAccessStore,
+    JwtAuthGuard,
+    RolesGuard,
+    PlatformRoleGuard,
+  ],
 })
 export class AuthModule {}

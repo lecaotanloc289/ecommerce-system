@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { DomainError } from '@repo/core';
 import { TokenService } from '../../src/auth/token.service';
 import { JwtAuthGuard } from '../../src/auth/guards/jwt-auth.guard';
+import { type BlockedAccountState, UserAccessStore } from '../../src/auth/user-access.store';
 import { RolesGuard } from '../../src/auth/guards/roles.guard';
 import { PlatformRoleGuard } from '../../src/auth/guards/platform-role.guard';
 import { PrismaService } from '../../src/prisma/prisma.service';
@@ -31,9 +32,19 @@ function verifierReturning(
 }
 
 describe('JwtAuthGuard', () => {
-  const makeGuard = async (verifier: Pick<TokenService, 'verifyAccessToken'>) => {
+  const makeGuard = async (
+    verifier: Pick<TokenService, 'verifyAccessToken'>,
+    blocked: BlockedAccountState | null = null,
+  ) => {
+    const access: Pick<UserAccessStore, 'blockedState'> = {
+      blockedState: jest.fn(() => Promise.resolve(blocked)),
+    };
     const moduleRef = await Test.createTestingModule({
-      providers: [JwtAuthGuard, { provide: TokenService, useValue: verifier }],
+      providers: [
+        JwtAuthGuard,
+        { provide: TokenService, useValue: verifier },
+        { provide: UserAccessStore, useValue: access },
+      ],
     }).compile();
     return moduleRef.get(JwtAuthGuard);
   };
@@ -69,6 +80,16 @@ describe('JwtAuthGuard', () => {
     await expect(guard.canActivate(httpContext(request))).resolves.toBe(true);
     expect(verifier.verifyAccessToken).toHaveBeenCalledWith('good.token');
     expect(request.user).toEqual({ id: USER_ID, roles: ['VENDOR_OWNER'], vendorId: VENDOR_ID });
+  });
+
+  it.each([
+    ['BANNED', 'auth.error.account-banned'],
+    ['DELETED', 'common.error.unauthorized'],
+  ] as const)('refuses a valid token of a %s user (Redis flag)', async (state, code) => {
+    const guard = await makeGuard(verifierReturning({ sub: USER_ID, roles: ['CUSTOMER'] }), state);
+    const request = fakeRequest({ headers: { authorization: 'Bearer good.token' } });
+    await expect(guard.canActivate(httpContext(request))).rejects.toMatchObject({ code });
+    expect(request.user).toBeUndefined();
   });
 });
 

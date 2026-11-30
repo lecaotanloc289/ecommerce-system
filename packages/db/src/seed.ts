@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { TERMS_VERSION } from '@repo/core';
 import { ulid } from 'ulid';
 import { prisma } from './client.js';
 import { SEED_IDS as IDS } from './seed-ids.js';
@@ -134,6 +135,9 @@ async function main() {
         email: u.email,
         name: u.name,
         primaryLocale: Locale.VI,
+        // Demo accounts start with the current terms accepted (the e2e checkout relies on it).
+        termsVersion: TERMS_VERSION,
+        termsAcceptedAt: new Date(),
         roles: { create: { id: ulid(), role: u.role } },
       },
     });
@@ -164,6 +168,8 @@ async function main() {
         email: `${v.slug}@example.com`,
         name: `${v.name} Owner`,
         primaryLocale: Locale.VI,
+        termsVersion: TERMS_VERSION,
+        termsAcceptedAt: new Date(),
       },
     });
     await prisma.vendor.upsert({

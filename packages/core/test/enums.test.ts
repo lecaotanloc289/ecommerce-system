@@ -57,6 +57,7 @@ const coreEnums: Record<string, z.ZodEnum> = {
   SubOrderRefundReason: enums.SubOrderRefundReasonSchema,
   NotificationType: enums.NotificationTypeSchema,
   NotificationAudience: enums.NotificationAudienceSchema,
+  UserStatus: enums.UserStatusSchema,
 };
 
 describe('enums mirror Prisma', () => {

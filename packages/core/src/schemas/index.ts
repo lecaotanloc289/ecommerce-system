@@ -29,3 +29,4 @@ export * from './seasonal-event';
 export * from './payout';
 export * from './catalog-admin';
 export * from './price-preview';
+export * from './account';

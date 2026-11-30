@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { VendorApplicationSchema, type VendorApplication } from '@repo/core';
+import {
+  SELLER_AGREEMENT_VERSION,
+  VendorApplicationSchema,
+  type VendorApplication,
+} from '@repo/core';
 import { vendorPortalUrl } from '../src/lib/api/config';
 import {
   KYC_MAX_BYTES,
@@ -38,6 +42,7 @@ function application(n: number, overrides: Partial<VendorApplication> = {}): Ven
     reviewedAt: null,
     rejectReason: null,
     createdAt: '2026-11-20T08:00:00.000Z',
+    sellerAgreementVersion: SELLER_AGREEMENT_VERSION,
     ...overrides,
   });
 }
@@ -187,10 +192,26 @@ describe('validateApplication', () => {
     bankName: 'Vietcombank',
     bankAccountNumber: '0123456789',
     accountHolder: 'NGUYEN VAN A',
+    sellerAgreementAccepted: true,
   };
+  const { sellerAgreementAccepted: _accepted, ...sent } = ok;
 
-  it('accepts a complete application', () => {
-    expect(validateApplication(ok)).toEqual({ ok: true, value: ok });
+  it('accepts a complete application and sends the current seller agreement version', () => {
+    expect(validateApplication(ok)).toEqual({
+      ok: true,
+      value: { ...sent, sellerAgreementVersion: SELLER_AGREEMENT_VERSION },
+    });
+  });
+
+  it('requires accepting the Seller Agreement', () => {
+    expect(validateApplication({ ...ok, sellerAgreementAccepted: false })).toEqual({
+      ok: false,
+      errors: { sellerAgreement: 'form.required' },
+    });
+    expect(validateApplication({ ...ok, sellerAgreementAccepted: false, taxId: '' })).toEqual({
+      ok: false,
+      errors: { taxId: 'form.required', sellerAgreement: 'form.required' },
+    });
   });
 
   it('requires both uploaded documents and flags bad fields with translatable keys', () => {

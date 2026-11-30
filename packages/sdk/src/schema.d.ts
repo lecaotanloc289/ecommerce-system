@@ -402,6 +402,26 @@ export interface paths {
         patch: operations["MeController_updateProfile"];
         trace?: never;
     };
+    "/v1/me/accept-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept the current terms of service (decision G7)
+         * @description `version` must be the current `TERMS_VERSION` (409 `terms.error.version-mismatch` otherwise). Checkout requires it.
+         */
+        post: operations["MeController_acceptTerms"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/addresses": {
         parameters: {
             query?: never;
@@ -449,6 +469,43 @@ export interface paths {
         put?: never;
         /** Make an own address the default */
         post: operations["MeController_setDefault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete (anonymise) own account (decision G7)
+         * @description Body `{ confirm: true }`. 409 while orders / refunds are in progress, a shop is owned, a vendor application is pending or a platform role is held. Orders stay (anonymised owner).
+         */
+        post: operations["MeController_deleteAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download own personal data as JSON (decision G7) */
+        get: operations["MeController_exportData"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1086,6 +1143,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/platform/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One user: status, ban details, terms acceptance, orders, shops */
+        get: operations["PlatformUsersController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/users/{id}/ban": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ban a user (admin only)
+         * @description Refuses their OAuth login, refresh and live access tokens (403 `auth.error.account-banned`). Not yourself (403 `self-ban`), not a PLATFORM_ADMIN (403 `target-is-admin`), not a deleted account (409 `account-deleted`). Already banned: no-op.
+         */
+        post: operations["PlatformUsersController_ban"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/platform/users/{id}/roles": {
         parameters: {
             query?: never;
@@ -1121,6 +1215,26 @@ export interface paths {
          * @description An admin cannot remove their own PLATFORM_ADMIN (403 `common.error.forbidden`); the last admin cannot be removed (409 `common.error.conflict`). Not held: no-op.
          */
         delete: operations["PlatformUsersController_revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/users/{id}/unban": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lift a ban (admin only)
+         * @description BANNED → ACTIVE; the user signs in again. Not banned: no-op.
+         */
+        post: operations["PlatformUsersController_unban"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2634,6 +2748,256 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptTermsDto: {
+            version: string;
+        };
+        AccountDeleteDto: {
+            /** @constant */
+            confirm: true;
+        };
+        AccountExportDto_Output: {
+            addresses: {
+                city: string;
+                country: string;
+                district: string;
+                id: string;
+                isDefault: boolean;
+                line1: string;
+                line2: string | null;
+                phone: string;
+                recipientName: string;
+                ward: string;
+            }[];
+            cartItems: {
+                /** Format: date-time */
+                addedAt: string;
+                quantity: number;
+                variantId: string;
+            }[];
+            consentEvents: {
+                /** @enum {string} */
+                action: "MARKETING_OPT_IN" | "MARKETING_OPT_OUT" | "SERVICE_OPT_OUT" | "SERVICE_OPT_IN";
+                /** Format: date-time */
+                createdAt: string;
+                /** @enum {string} */
+                source: "STOREFRONT" | "CHECKOUT" | "UNSUBSCRIBE_LINK" | "ACCOUNT_DELETION";
+                vendorId: string;
+            }[];
+            couponRedemptions: {
+                couponId: string;
+                discount: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                orderId: string | null;
+                /** Format: date-time */
+                redeemedAt: string;
+            }[];
+            /** Format: date-time */
+            exportedAt: string;
+            notifications: {
+                body: string;
+                /** Format: date-time */
+                createdAt: string;
+                id: string;
+                linkPath: string | null;
+                readAt: string | null;
+                title: string;
+                vendorId: string | null;
+            }[];
+            oauthIdentities: {
+                /** Format: date-time */
+                createdAt: string;
+                emailVerified: boolean;
+                /** @enum {string} */
+                provider: "GOOGLE" | "FACEBOOK";
+            }[];
+            orders: {
+                /** Format: date-time */
+                createdAt: string;
+                discountTotal: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                grandTotal: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                id: string;
+                itemsTotal: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                paymentDeadlineAt: string | null;
+                shippingTotal: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                /** @enum {string} */
+                status: "AWAITING_PAYMENT" | "PAID" | "PARTIALLY_REFUNDED" | "REFUNDED" | "CANCELLED" | "COMPLETED";
+                subOrders: {
+                    cancelledAt: string | null;
+                    carrier: string | null;
+                    completedAt: string | null;
+                    /** Format: date-time */
+                    createdAt: string;
+                    deliveredAt: string | null;
+                    id: string;
+                    items: {
+                        attributes: {
+                            [key: string]: string;
+                        };
+                        id: string;
+                        lineTotal: {
+                            amount: number;
+                            /** @enum {string} */
+                            currency: "VND" | "USD";
+                        };
+                        productId: string;
+                        productSlug: string | null;
+                        productTitle: string;
+                        quantity: number;
+                        unitPrice: {
+                            amount: number;
+                            /** @enum {string} */
+                            currency: "VND" | "USD";
+                        };
+                        variantId: string;
+                    }[];
+                    orderId: string;
+                    platformDiscount: {
+                        amount: number;
+                        /** @enum {string} */
+                        currency: "VND" | "USD";
+                    };
+                    shippedAt: string | null;
+                    shipping: {
+                        amount: number;
+                        /** @enum {string} */
+                        currency: "VND" | "USD";
+                    };
+                    shippingAddress: {
+                        city: string;
+                        country: string;
+                        district: string;
+                        line1: string;
+                        line2: string | null;
+                        phone: string;
+                        recipientName: string;
+                        ward: string;
+                    };
+                    shippingMethodName: string | null;
+                    /** @enum {string} */
+                    status: "AWAITING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "COMPLETED" | "REFUNDED" | "CANCELLED";
+                    subtotal: {
+                        amount: number;
+                        /** @enum {string} */
+                        currency: "VND" | "USD";
+                    };
+                    total: {
+                        amount: number;
+                        /** @enum {string} */
+                        currency: "VND" | "USD";
+                    };
+                    trackingNumber: string | null;
+                    vendorDiscount: {
+                        amount: number;
+                        /** @enum {string} */
+                        currency: "VND" | "USD";
+                    };
+                    vendorId: string;
+                    vendorName: string;
+                }[];
+            }[];
+            payments: {
+                amount: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                attemptNo: number;
+                clientIp: string | null;
+                /** Format: date-time */
+                createdAt: string;
+                id: string;
+                orderId: string;
+                /** @enum {string} */
+                provider: "VNPAY" | "STRIPE";
+                /** @enum {string} */
+                status: "PENDING" | "CONFIRMED" | "FAILED" | "REFUNDED";
+            }[];
+            profile: {
+                avatarUrl: string | null;
+                /** Format: date-time */
+                createdAt: string;
+                email: string | null;
+                id: string;
+                name: string;
+                /** @enum {string} */
+                primaryLocale: "VI" | "EN";
+                /** @enum {string} */
+                status: "ACTIVE" | "BANNED" | "DELETED";
+                termsAcceptedAt: string | null;
+                termsVersion: string | null;
+            };
+            refunds: {
+                amount: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                /** Format: date-time */
+                createdAt: string;
+                id: string;
+                paymentId: string;
+                /** @enum {string} */
+                status: "PENDING" | "SUCCEEDED" | "FAILED";
+                subOrderId: string | null;
+            }[];
+            reviews: {
+                body: string | null;
+                /** Format: date-time */
+                createdAt: string;
+                id: string;
+                productId: string;
+                rating: number;
+                subOrderId: string;
+            }[];
+            roles: {
+                /** @enum {string} */
+                role: "GUEST" | "CUSTOMER" | "VENDOR_OWNER" | "VENDOR_STAFF" | "PLATFORM_STAFF" | "PLATFORM_ADMIN";
+                vendorId: string | null;
+            }[];
+            vendorApplications: {
+                accountHolder: string;
+                bankAccountNumberMasked: string;
+                bankName: string;
+                /** Format: date-time */
+                createdAt: string;
+                displayName: string | null;
+                id: string;
+                nationalIdNumberMasked: string;
+                rejectReason: string | null;
+                reviewedAt: string | null;
+                sellerAgreementVersion: string | null;
+                slug: string | null;
+                /** @enum {string} */
+                status: "PENDING" | "APPROVED" | "REJECTED";
+                taxIdMasked: string;
+            }[];
+            vendorPreferences: {
+                marketingOptInAt: string | null;
+                marketingOptOutAt: string | null;
+                serviceOptOutAt: string | null;
+                vendorId: string;
+            }[];
+            zaloOptInOrderIds: string[];
+        };
         AddressDto_Output: {
             city: string;
             country: string;
@@ -3170,6 +3534,7 @@ export interface components {
             /** @enum {string} */
             primaryLocale: "VI" | "EN";
             roles: ("GUEST" | "CUSTOMER" | "VENDOR_OWNER" | "VENDOR_STAFF" | "PLATFORM_STAFF" | "PLATFORM_ADMIN")[];
+            termsAcceptedVersion: string | null;
             vendorId: string | null;
         };
         MuteLiveUserDto: {
@@ -3630,6 +3995,34 @@ export interface components {
             supportedCurrencies?: ("VND" | "USD")[];
             vatWithholdBps?: number;
         };
+        PlatformUserBanDto: {
+            reason: string;
+        };
+        PlatformUserDetailDto_Output: {
+            avatarUrl: string | null;
+            bannedAt: string | null;
+            bannedById: string | null;
+            bannedByName: string | null;
+            bannedReason: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            deletedAt: string | null;
+            email: string | null;
+            id: string;
+            name: string;
+            orderCount: number;
+            ownedVendors: {
+                displayName: string;
+                id: string;
+                /** @enum {string} */
+                status: "PENDING" | "ACTIVE" | "SUSPENDED";
+            }[];
+            roles: ("GUEST" | "CUSTOMER" | "VENDOR_OWNER" | "VENDOR_STAFF" | "PLATFORM_STAFF" | "PLATFORM_ADMIN")[];
+            /** @enum {string} */
+            status: "ACTIVE" | "BANNED" | "DELETED";
+            termsAcceptedAt: string | null;
+            termsVersion: string | null;
+        };
         PlatformUserDto_Output: {
             /** Format: date-time */
             createdAt: string;
@@ -3637,6 +4030,8 @@ export interface components {
             id: string;
             name: string;
             roles: ("GUEST" | "CUSTOMER" | "VENDOR_OWNER" | "VENDOR_STAFF" | "PLATFORM_STAFF" | "PLATFORM_ADMIN")[];
+            /** @enum {string} */
+            status: "ACTIVE" | "BANNED" | "DELETED";
         };
         PlatformUserPageDto_Output: {
             items: {
@@ -3646,6 +4041,8 @@ export interface components {
                 id: string;
                 name: string;
                 roles: ("GUEST" | "CUSTOMER" | "VENDOR_OWNER" | "VENDOR_STAFF" | "PLATFORM_STAFF" | "PLATFORM_ADMIN")[];
+                /** @enum {string} */
+                status: "ACTIVE" | "BANNED" | "DELETED";
             }[];
             nextCursor: string | null;
         };
@@ -4275,6 +4672,7 @@ export interface components {
             displayName: string;
             nationalIdKey: string;
             nationalIdNumber: string;
+            sellerAgreementVersion: string;
             slug: string;
             taxId: string;
         };
@@ -4285,20 +4683,19 @@ export interface components {
             bankAccountNumber: string;
             bankName: string;
             bankVerified: boolean;
-            businessLicenseKey: string;
-            /** Format: uri */
-            businessLicenseUrl: string;
+            businessLicenseKey: string | null;
+            businessLicenseUrl: string | null;
             /** Format: date-time */
             createdAt: string;
             displayName: string | null;
             id: string;
-            nationalIdKey: string;
+            nationalIdKey: string | null;
             nationalIdNumber: string;
-            /** Format: uri */
-            nationalIdUrl: string;
+            nationalIdUrl: string | null;
             rejectReason: string | null;
             reviewedAt: string | null;
             reviewedById: string | null;
+            sellerAgreementVersion: string | null;
             slug: string | null;
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED";
@@ -4348,15 +4745,16 @@ export interface components {
                 bankAccountNumber: string;
                 bankName: string;
                 bankVerified: boolean;
-                businessLicenseKey: string;
+                businessLicenseKey: string | null;
                 /** Format: date-time */
                 createdAt: string;
                 displayName: string | null;
                 id: string;
-                nationalIdKey: string;
+                nationalIdKey: string | null;
                 nationalIdNumber: string;
                 rejectReason: string | null;
                 reviewedAt: string | null;
+                sellerAgreementVersion: string | null;
                 slug: string | null;
                 /** @enum {string} */
                 status: "PENDING" | "APPROVED" | "REJECTED";
@@ -4368,15 +4766,16 @@ export interface components {
                 bankAccountNumber: string;
                 bankName: string;
                 bankVerified: boolean;
-                businessLicenseKey: string;
+                businessLicenseKey: string | null;
                 /** Format: date-time */
                 createdAt: string;
                 displayName: string | null;
                 id: string;
-                nationalIdKey: string;
+                nationalIdKey: string | null;
                 nationalIdNumber: string;
                 rejectReason: string | null;
                 reviewedAt: string | null;
+                sellerAgreementVersion: string | null;
                 slug: string | null;
                 /** @enum {string} */
                 status: "PENDING" | "APPROVED" | "REJECTED";
@@ -4914,7 +5313,7 @@ export interface components {
                 /** Format: date-time */
                 scheduledAt: string;
                 sentAt: string | null;
-                skipReason: ("template-disabled" | "vendor-inactive" | "invalid-phone" | "recipient-not-found" | "account-unavailable" | "order-status-changed") | null;
+                skipReason: ("template-disabled" | "vendor-inactive" | "invalid-phone" | "recipient-not-found" | "account-unavailable" | "order-status-changed" | "customer-deleted") | null;
                 /** @enum {string} */
                 status: "PENDING" | "SENDING" | "SENT" | "SKIPPED" | "FAILED";
                 subOrderId: string;
@@ -5523,6 +5922,30 @@ export interface operations {
             };
         };
     };
+    MeController_acceptTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptTermsDto"];
+            };
+        };
+        responses: {
+            /** @description Profile with the accepted version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeResponseDto_Output"];
+                };
+            };
+        };
+    };
     MeController_list: {
         parameters: {
             query?: never;
@@ -5631,6 +6054,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AddressDto_Output"];
+                };
+            };
+        };
+    };
+    MeController_deleteAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountDeleteDto"];
+            };
+        };
+        responses: {
+            /** @description Account deleted; every session ends */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MeController_exportData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Personal data export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountExportDto_Output"];
                 };
             };
         };
@@ -6513,6 +6978,57 @@ export interface operations {
             };
         };
     };
+    PlatformUsersController_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformUserDetailDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformUsersController_ban: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformUserBanDto"];
+            };
+        };
+        responses: {
+            /** @description The user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformUserDetailDto_Output"];
+                };
+            };
+        };
+    };
     PlatformUsersController_grant: {
         parameters: {
             query?: never;
@@ -6564,6 +7080,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatformUserDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformUsersController_unban: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformUserDetailDto_Output"];
                 };
             };
         };

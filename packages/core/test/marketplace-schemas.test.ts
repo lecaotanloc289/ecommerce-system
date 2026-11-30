@@ -32,6 +32,7 @@ import {
   SubOrderShipSchema,
   TokenResponseSchema,
   UploadKeySchema,
+  SELLER_AGREEMENT_VERSION,
   VendorApplicationCreateSchema,
   VendorApplicationSchema,
   VendorApproveSchema,
@@ -71,6 +72,7 @@ describe('me', () => {
       primaryLocale: 'VI',
       roles: ['CUSTOMER'],
       vendorId: null,
+      termsAcceptedVersion: null,
     };
     expect(MeResponseSchema.safeParse(me).success).toBe(true);
     expect(MeResponseSchema.safeParse({ ...me, id: 'x' }).success).toBe(false);
@@ -122,10 +124,13 @@ describe('vendor', () => {
     bankName: 'Vietcombank',
     bankAccountNumber: '0123456789',
     accountHolder: 'NGUYEN VAN A',
+    sellerAgreementVersion: SELLER_AGREEMENT_VERSION,
   };
 
   it('application create: valid and invalid', () => {
     expect(VendorApplicationCreateSchema.safeParse(create).success).toBe(true);
+    const { sellerAgreementVersion: _version, ...noAgreement } = create;
+    expect(VendorApplicationCreateSchema.safeParse(noAgreement).success).toBe(false);
     expect(
       VendorApplicationCreateSchema.safeParse({ ...create, bankAccountNumber: '12ab' }).success,
     ).toBe(false);
@@ -163,9 +168,23 @@ describe('vendor', () => {
       createdAt: at,
     };
     expect(VendorApplicationSchema.safeParse(app).success).toBe(true);
+    expect(
+      VendorApplicationSchema.safeParse({ ...app, sellerAgreementVersion: null }).success,
+    ).toBe(true);
     // Applications older than the shop fields carry null for both.
     expect(
       VendorApplicationSchema.safeParse({ ...app, displayName: null, slug: null }).success,
+    ).toBe(true);
+    // KYC erased with the applicant's account (G7): no document keys, blank numbers.
+    expect(
+      VendorApplicationSchema.safeParse({
+        ...app,
+        status: 'REJECTED',
+        businessLicenseKey: null,
+        nationalIdKey: null,
+        taxId: '',
+        nationalIdNumber: '',
+      }).success,
     ).toBe(true);
     expect(VendorApplicationSchema.safeParse({ ...app, slug: 'Shop A' }).success).toBe(false);
     expect(VendorApplicationSchema.safeParse({ ...app, status: 'DONE' }).success).toBe(false);

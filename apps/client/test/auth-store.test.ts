@@ -10,6 +10,7 @@ const ME = {
   primaryLocale: 'VI',
   roles: ['CUSTOMER'],
   vendorId: null,
+  termsAcceptedVersion: null,
 };
 
 const json = (status: number, body: unknown) =>
