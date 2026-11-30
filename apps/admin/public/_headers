@@ -1,0 +1,12 @@
+# Cloudflare Pages response headers for the admin SPA (Vite copies public/ into dist/). They apply
+# to the static files only, not to the /v1 Pages Function (the API's own headers pass through).
+# - frame-ancestors / X-Frame-Options: no other site may frame the vendor or platform console.
+# - script-src 'self': only the bundle's own scripts run (an injected script cannot read the
+#   in-memory access token). No default-src: images, fonts, styles and connections stay open
+#   (Google Fonts, R2 media and presigned uploads, OAuth avatars, data: QR codes).
+/*
+  Content-Security-Policy: script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000
