@@ -106,6 +106,117 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/mfa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Own 2FA state and whether this session must still pass it */
+        get: operations["MfaController_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/mfa/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn own 2FA off (needs a valid code) */
+        post: operations["MfaController_disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/mfa/enrollment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start TOTP enrolment (vendor / platform users)
+         * @description Returns a new pending secret + `otpauth://` URI (shown once). Already enabled → 409 `auth.error.mfa-already-enabled`; no key configured → 503 `auth.error.mfa-unavailable`.
+         */
+        post: operations["MfaController_startEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/mfa/enrollment/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm enrolment with a TOTP code
+         * @description Turns the factor on, marks this admin session verified and returns its new access token plus the recovery codes (shown once). Wrong code → 422 `auth.error.mfa-code-invalid`.
+         */
+        post: operations["MfaController_confirmEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/mfa/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue new recovery codes (the old ones stop working) */
+        post: operations["MfaController_regenerateRecoveryCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/mfa/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pass the second factor for this session (TOTP or recovery code)
+         * @description Returns an access token carrying `mfa: verified`; later refreshes of the session keep it. Five wrong codes lock the factor for 15 minutes (429 `auth.error.mfa-locked`).
+         */
+        post: operations["MfaController_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/refresh": {
         parameters: {
             query?: never;
@@ -172,6 +283,26 @@ export interface paths {
          * @description Adds the guest quantities to the existing lines, clamped to stock; unknown or unsellable variants are dropped. Returns the cart plus the adjustments to show the customer. Call it ONCE after login and then clear the guest cart: the same Idempotency-Key replays the first result, a new key adds the quantities again.
          */
         post: operations["CartController_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cart/price-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exact price of a checkout before placing it (no stock held, no coupon used)
+         * @description Same pricing as `POST /v1/orders/checkout` (`priceOrder`, commission rules, coupon eligibility) and the same errors (`coupon.error.*`, `checkout.error.*`, `product.error.*`), so the review step can show final numbers. A concurrent checkout may still change stock or take the last coupon use before the order is placed.
+         */
+        post: operations["CartController_previewPrice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -519,7 +650,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Own notifications, newest first (cursor) */
+        /**
+         * Own notifications, newest first (cursor)
+         * @description `audience=CUSTOMER` (storefront) or `VENDOR` (vendor portal) filters by surface; absent = all.
+         */
         get: operations["NotificationsController_list"];
         put?: never;
         post?: never;
@@ -538,7 +672,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark all own notifications read */
+        /** Mark all own notifications read (optionally of one audience) */
         post: operations["NotificationsController_markAllRead"];
         delete?: never;
         options?: never;
@@ -578,6 +712,63 @@ export interface paths {
          */
         post: operations["NotificationsController_markRead"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Own login sessions, most recently used first (`current` = this one) */
+        get: operations["SessionsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/sessions/revoke-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out of every other session
+         * @description Revokes every session of the caller except the one making the request (end that one with `POST /v1/auth/logout`). Access tokens already issued expire within 15 minutes.
+         */
+        post: operations["SessionsController_revokeAll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign out of one own session
+         * @description Unknown, expired or another user's session → 404 `auth.error.session-not-found`.
+         */
+        delete: operations["SessionsController_revoke"];
         options?: never;
         head?: never;
         patch?: never;
@@ -731,6 +922,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orders/{orderId}/sub-orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a paid sub-order the shop has not accepted yet (PAID → REFUNDED)
+         * @description Fixed reason code (+ note, required for CUSTOMER_OTHER). The whole sub-order is refunded automatically (D12). Only while the sub-order is PAID; otherwise 409 `order.error.invalid-status-transition`. Returns the whole order.
+         */
+        post: operations["OrdersController_cancelSubOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orders/{orderId}/sub-orders/{id}/confirm-received": {
         parameters: {
             query?: never;
@@ -762,6 +973,301 @@ export interface paths {
         get: operations["PlatformSettingsPublicController_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/analytics/queues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exact counts of the staff work queues (applications, refunds pending / failed) */
+        get: operations["PlatformAnalyticsController_queues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/analytics/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * GMV, orders, AOV, refunds, commission + ledger revenue, shops, new customers
+         * @description `from` / `to` = Vietnam calendar days (YYYY-MM-DD, inclusive; default the last 30 days, at most 366); `currency` defaults to the platform default. One currency per response — VND and USD are never added together.
+         */
+        get: operations["PlatformAnalyticsController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/analytics/timeseries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daily GMV, orders, refunds and ledger revenue
+         * @description `from` / `to` = Vietnam calendar days (YYYY-MM-DD, inclusive; default the last 30 days, at most 366); `currency` defaults to the platform default. One currency per response — VND and USD are never added together.
+         */
+        get: operations["PlatformAnalyticsController_timeseries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/analytics/top-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Categories ranked by item sales
+         * @description `from` / `to` = Vietnam calendar days (YYYY-MM-DD, inclusive; default the last 30 days, at most 366); `currency` defaults to the platform default. One currency per response — VND and USD are never added together.
+         */
+        get: operations["PlatformAnalyticsController_topCategories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/analytics/top-vendors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shops ranked by GMV
+         * @description `from` / `to` = Vietnam calendar days (YYYY-MM-DD, inclusive; default the last 30 days, at most 366); `currency` defaults to the platform default. One currency per response — VND and USD are never added together.
+         */
+        get: operations["PlatformAnalyticsController_topVendors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit log, newest first (admin only)
+         * @description Filters: `actorId`, `action` (prefix), `vendorId`, `targetType` + `targetId`, `from` / `to` (inclusive instants). Request bodies in `metadata` are redacted.
+         */
+        get: operations["PlatformAuditLogsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every category incl. archived ones (parents first, siblings by sortOrder) */
+        get: operations["PlatformCategoriesController_list"];
+        put?: never;
+        /**
+         * Create a category (admin)
+         * @description vi + en name and slug (slug unique per locale → 409 `common.error.conflict {field: slug, locale}`), optional commission override; placed last under `parentId`. Unknown parent → 404 `category.error.not-found`; archived parent → 409 `category.error.archived`.
+         */
+        post: operations["PlatformCategoriesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace the translations and commission override (admin) */
+        put: operations["PlatformCategoriesController_update"];
+        post?: never;
+        /**
+         * Delete an empty category (admin)
+         * @description Products or subcategories → 409 `category.error.in-use` (archive it instead).
+         */
+        delete: operations["PlatformCategoriesController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/categories/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive: hide from the storefront, keep product links (admin)
+         * @description Live subcategories → 409 `category.error.has-active-children`.
+         */
+        post: operations["PlatformCategoriesController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/categories/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change parent and / or position among siblings (admin)
+         * @description Under itself or a descendant → 422 `category.error.cycle`; a live category under an archived parent → 409 `category.error.archived`.
+         */
+        post: operations["PlatformCategoriesController_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/categories/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore an archived category (admin)
+         * @description Archived parent → 409 `category.error.archived`.
+         */
+        post: operations["PlatformCategoriesController_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/coupons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Platform coupons, newest first; filter by derived `status`, `q` = code */
+        get: operations["PlatformCouponsController_list"];
+        put?: never;
+        /**
+         * Create a platform coupon (admin)
+         * @description Code used by another platform coupon (case-insensitive) → 409 `common.error.conflict {field: code}`; shop coupons with the same code are allowed (an active platform coupon takes precedence at checkout); currency not supported → 422.
+         */
+        post: operations["PlatformCouponsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/coupons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One platform coupon with its usage statistics */
+        get: operations["PlatformCouponsController_detail"];
+        /**
+         * Replace a platform coupon (admin)
+         * @description Once redeemed, only endsAt / maxRedemptions / perUserLimit / isActive may change → otherwise 409 `coupon.error.in-use {field}`; maxRedemptions below the uses counted → 422.
+         */
+        put: operations["PlatformCouponsController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/coupons/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch a platform coupon on (admin) */
+        post: operations["PlatformCouponsController_activate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/coupons/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch a platform coupon off (admin) */
+        post: operations["PlatformCouponsController_deactivate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1180,6 +1686,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/platform/users/{id}/mfa/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset a user's 2FA and sign them out everywhere (admin only, not yourself)
+         * @description Deletes the factor + recovery codes and revokes every session; the user enrols again at the next sign-in. Audited with the reason. Self → 403 `common.error.forbidden`.
+         */
+        post: operations["PlatformUserMfaController_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/platform/users/{id}/roles": {
         parameters: {
             query?: never;
@@ -1359,6 +1885,26 @@ export interface paths {
          * @description Send the `updatedAt` you checked: a changed account → 409 `withdrawal.error.bank-account-changed`. No account → 404; your own shop → 403.
          */
         post: operations["PlatformPayoutsController_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/vendors/{id}/commission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or clear the vendor's commission override (admin only)
+         * @description `commissionBpsOverride` 0..10000 bps wins over category and platform rates at checkout (`resolveCommissionBps`); `null` = back to the default. Applies to new checkouts only. An admin who owns or staffs the vendor → 403 `common.error.forbidden {reason: self-moderation}`; unknown → 404 `vendor.error.not-found`.
+         */
+        put: operations["PlatformVendorsController_setCommission"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1645,7 +2191,7 @@ export interface paths {
         put?: never;
         /**
          * Presign an upload (PUT to the returned URL with the returned headers)
-         * @description `kyc` requires CUSTOMER; `product-image` / `vendor-logo` require VENDOR_OWNER or VENDOR_STAFF (vendor taken from the access token). The PUT body must be exactly `size` bytes.
+         * @description `kyc` requires CUSTOMER; `product-image` / `vendor-logo` / `vendor-banner` require VENDOR_OWNER or VENDOR_STAFF (vendor taken from the access token). The PUT body must be exactly `size` bytes.
          */
         post: operations["UploadsController_presign"];
         delete?: never;
@@ -1708,6 +2254,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/vendor/analytics/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sales, orders, AOV, units, customers, refunds; earnings (owner only, null for staff)
+         * @description `from` / `to` = Vietnam calendar days (YYYY-MM-DD, inclusive; default the last 30 days, at most 366); `currency` defaults to the shop currency (its wallet currency).
+         */
+        get: operations["VendorAnalyticsController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendor/analytics/timeseries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daily sales, orders and refunds
+         * @description `from` / `to` = Vietnam calendar days (YYYY-MM-DD, inclusive; default the last 30 days, at most 366); `currency` defaults to the shop currency (its wallet currency).
+         */
+        get: operations["VendorAnalyticsController_timeseries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendor/analytics/top-products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Own products ranked by item sales
+         * @description `from` / `to` = Vietnam calendar days (YYYY-MM-DD, inclusive; default the last 30 days, at most 366); `currency` defaults to the shop currency (its wallet currency).
+         */
+        get: operations["VendorAnalyticsController_topProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendor/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit log of the own shop, newest first (owner only)
+         * @description Filters: `actorId`, `action` (prefix), `from` / `to`.
+         */
+        get: operations["VendorAuditLogsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/vendor/bank-account": {
         parameters: {
             query?: never;
@@ -1723,6 +2349,82 @@ export interface paths {
          */
         put: operations["VendorPayoutsController_saveBankAccount"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendor/coupons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Own coupons, newest first; filter by derived `status`, `q` = code */
+        get: operations["VendorCouponsController_list"];
+        put?: never;
+        /**
+         * Create a coupon (owner)
+         * @description Currency = the shop wallet currency (else 422); a code the shop already uses → 409 `common.error.conflict {field: code}`. Platform codes are never revealed here; an active platform coupon with the same code takes precedence at checkout.
+         */
+        post: operations["VendorCouponsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendor/coupons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One own coupon with its usage statistics */
+        get: operations["VendorCouponsController_detail"];
+        /**
+         * Replace an own coupon (owner)
+         * @description Once redeemed, only endsAt / maxRedemptions / perUserLimit / isActive may change → otherwise 409 `coupon.error.in-use {field}`; maxRedemptions below the uses counted → 422.
+         */
+        put: operations["VendorCouponsController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendor/coupons/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch an own coupon on (owner) */
+        post: operations["VendorCouponsController_activate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendor/coupons/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch an own coupon off (owner) */
+        post: operations["VendorCouponsController_deactivate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2315,6 +3017,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/vendor/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shop profile: name, logo, banner, description, policies, support hours */
+        get: operations["VendorProfileController_get"];
+        /**
+         * Replace the shop profile (owner)
+         * @description Texts replace the stored values (blank = cleared). `logoKey` (`vendor-logo` upload) / `bannerKey` (`vendor-banner` upload): omit to keep, `null` to remove; a key that is not this shop’s media upload → 422 `upload.error.invalid-key`. The slug cannot change.
+         */
+        put: operations["VendorProfileController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/vendor/shipping-methods": {
         parameters: {
             query?: never;
@@ -2421,6 +3144,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/vendor/sub-orders/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exact number of own paid sub-orders per status */
+        get: operations["VendorAnalyticsController_subOrderCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/vendor/sub-orders/{id}": {
         parameters: {
             query?: never;
@@ -2469,6 +3209,26 @@ export interface paths {
         put?: never;
         /** Mark as delivered (SHIPPED → DELIVERED) */
         post: operations["VendorSubOrdersController_deliver"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendor/sub-orders/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a paid sub-order (PAID | PROCESSING → REFUNDED, whole sub-order)
+         * @description Owner or staff, with a fixed reason code (+ note, required for VENDOR_OTHER). The buyer is refunded through the D12 path: stock returned, escrow → customer, provider refund queued. Any other status → 409 `order.error.invalid-status-transition`.
+         */
+        post: operations["VendorSubOrdersController_reject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2797,13 +3557,27 @@ export interface components {
             /** Format: date-time */
             exportedAt: string;
             notifications: {
+                /** @enum {string} */
+                audience: "CUSTOMER" | "VENDOR";
                 body: string;
                 /** Format: date-time */
                 createdAt: string;
+                data: {
+                    /** @enum {string} */
+                    event: "ORDER_PAID" | "SUB_ORDER_STATUS" | "NEW_ORDER" | "ACCEPT_DEADLINE_SOON" | "SUB_ORDER_REFUNDED";
+                    orderId?: string;
+                    /** @enum {string} */
+                    reason?: "VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED";
+                    /** @enum {string} */
+                    status?: "AWAITING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "COMPLETED" | "REFUNDED" | "CANCELLED";
+                    subOrderId?: string;
+                } | null;
                 id: string;
                 linkPath: string | null;
                 readAt: string | null;
                 title: string;
+                /** @enum {string} */
+                type: "CRM" | "ORDER" | "PAYOUT" | "SYSTEM";
                 vendorId: string | null;
             }[];
             oauthIdentities: {
@@ -2875,6 +3649,8 @@ export interface components {
                         /** @enum {string} */
                         currency: "VND" | "USD";
                     };
+                    refundNote: string | null;
+                    refundReason: ("VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED") | null;
                     shippedAt: string | null;
                     shipping: {
                         amount: number;
@@ -3045,6 +3821,27 @@ export interface components {
             recipientName?: string;
             ward?: string;
         };
+        AuditLogPageDto_Output: {
+            items: {
+                action: string;
+                actorEmail: string | null;
+                actorId: string | null;
+                actorName: string | null;
+                actorRoles: ("GUEST" | "CUSTOMER" | "VENDOR_OWNER" | "VENDOR_STAFF" | "PLATFORM_STAFF" | "PLATFORM_ADMIN")[];
+                /** Format: date-time */
+                createdAt: string;
+                id: string;
+                ip: string | null;
+                metadata: {
+                    [key: string]: unknown;
+                };
+                requestId: string | null;
+                targetId: string | null;
+                targetType: string | null;
+                vendorId: string | null;
+            }[];
+            nextCursor: string | null;
+        };
         BankAccountVerifyDto: {
             /** Format: date-time */
             updatedAt: string;
@@ -3210,6 +4007,251 @@ export interface components {
             shippingMethodIds: string[];
             /** @default false */
             zaloOptIn: boolean;
+        };
+        CouponAdminDto_Output: {
+            code: string;
+            /** Format: date-time */
+            createdAt: string;
+            discount: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            /** @constant */
+            discountType: "FIXED";
+            /** Format: date-time */
+            endsAt: string;
+            id: string;
+            isActive: boolean;
+            maxRedemptions: number | null;
+            minSpend: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            } | null;
+            perUserLimit: number | null;
+            redemptionCount: number;
+            /** @enum {string} */
+            scope: "PLATFORM" | "VENDOR";
+            /** Format: date-time */
+            startsAt: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "SCHEDULED" | "EXPIRED" | "DISABLED";
+            /** Format: date-time */
+            updatedAt: string;
+            vendorId: string | null;
+        } | {
+            code: string;
+            /** Format: date-time */
+            createdAt: string;
+            discountBps: number;
+            /** @constant */
+            discountType: "PERCENT";
+            /** Format: date-time */
+            endsAt: string;
+            id: string;
+            isActive: boolean;
+            maxRedemptions: number | null;
+            minSpend: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            } | null;
+            perUserLimit: number | null;
+            redemptionCount: number;
+            /** @enum {string} */
+            scope: "PLATFORM" | "VENDOR";
+            /** Format: date-time */
+            startsAt: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "SCHEDULED" | "EXPIRED" | "DISABLED";
+            /** Format: date-time */
+            updatedAt: string;
+            vendorId: string | null;
+        };
+        CouponAdminPageDto_Output: {
+            items: ({
+                code: string;
+                /** Format: date-time */
+                createdAt: string;
+                discount: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                /** @constant */
+                discountType: "FIXED";
+                /** Format: date-time */
+                endsAt: string;
+                id: string;
+                isActive: boolean;
+                maxRedemptions: number | null;
+                minSpend: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                } | null;
+                perUserLimit: number | null;
+                redemptionCount: number;
+                /** @enum {string} */
+                scope: "PLATFORM" | "VENDOR";
+                /** Format: date-time */
+                startsAt: string;
+                /** @enum {string} */
+                status: "ACTIVE" | "SCHEDULED" | "EXPIRED" | "DISABLED";
+                /** Format: date-time */
+                updatedAt: string;
+                vendorId: string | null;
+            } | {
+                code: string;
+                /** Format: date-time */
+                createdAt: string;
+                discountBps: number;
+                /** @constant */
+                discountType: "PERCENT";
+                /** Format: date-time */
+                endsAt: string;
+                id: string;
+                isActive: boolean;
+                maxRedemptions: number | null;
+                minSpend: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                } | null;
+                perUserLimit: number | null;
+                redemptionCount: number;
+                /** @enum {string} */
+                scope: "PLATFORM" | "VENDOR";
+                /** Format: date-time */
+                startsAt: string;
+                /** @enum {string} */
+                status: "ACTIVE" | "SCHEDULED" | "EXPIRED" | "DISABLED";
+                /** Format: date-time */
+                updatedAt: string;
+                vendorId: string | null;
+            })[];
+            nextCursor: string | null;
+        };
+        CouponDetailDto_Output: {
+            coupon: {
+                code: string;
+                /** Format: date-time */
+                createdAt: string;
+                discount: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                /** @constant */
+                discountType: "FIXED";
+                /** Format: date-time */
+                endsAt: string;
+                id: string;
+                isActive: boolean;
+                maxRedemptions: number | null;
+                minSpend: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                } | null;
+                perUserLimit: number | null;
+                redemptionCount: number;
+                /** @enum {string} */
+                scope: "PLATFORM" | "VENDOR";
+                /** Format: date-time */
+                startsAt: string;
+                /** @enum {string} */
+                status: "ACTIVE" | "SCHEDULED" | "EXPIRED" | "DISABLED";
+                /** Format: date-time */
+                updatedAt: string;
+                vendorId: string | null;
+            } | {
+                code: string;
+                /** Format: date-time */
+                createdAt: string;
+                discountBps: number;
+                /** @constant */
+                discountType: "PERCENT";
+                /** Format: date-time */
+                endsAt: string;
+                id: string;
+                isActive: boolean;
+                maxRedemptions: number | null;
+                minSpend: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                } | null;
+                perUserLimit: number | null;
+                redemptionCount: number;
+                /** @enum {string} */
+                scope: "PLATFORM" | "VENDOR";
+                /** Format: date-time */
+                startsAt: string;
+                /** @enum {string} */
+                status: "ACTIVE" | "SCHEDULED" | "EXPIRED" | "DISABLED";
+                /** Format: date-time */
+                updatedAt: string;
+                vendorId: string | null;
+            };
+            stats: {
+                customerCount: number;
+                discountTotals: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                }[];
+                lastRedeemedAt: string | null;
+                redemptionCount: number;
+            };
+        };
+        CouponInputDto: {
+            code: string;
+            discount: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            /** @constant */
+            discountType: "FIXED";
+            /** Format: date-time */
+            endsAt: string;
+            /** @default true */
+            isActive: boolean;
+            /** @default null */
+            maxRedemptions: number | null;
+            /** @default null */
+            minSpend: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            } | null;
+            /** @default null */
+            perUserLimit: number | null;
+            /** Format: date-time */
+            startsAt: string;
+        } | {
+            code: string;
+            discountBps: number;
+            /** @constant */
+            discountType: "PERCENT";
+            /** Format: date-time */
+            endsAt: string;
+            /** @default true */
+            isActive: boolean;
+            /** @default null */
+            maxRedemptions: number | null;
+            /** @default null */
+            minSpend: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            } | null;
+            /** @default null */
+            perUserLimit: number | null;
+            /** Format: date-time */
+            startsAt: string;
         };
         CreateCrmCampaignDto: {
             audience: {
@@ -3537,28 +4579,91 @@ export interface components {
             termsAcceptedVersion: string | null;
             vendorId: string | null;
         };
+        MfaChallengeDto: {
+            code: string;
+        };
+        MfaEnrollmentDto_Output: {
+            /** Format: starts_with */
+            otpauthUri: string;
+            secret: string;
+        };
+        MfaEnrollmentResultDto_Output: {
+            recoveryCodes: string[];
+            token: {
+                accessToken: string;
+                expiresIn: number;
+                /** @constant */
+                tokenType: "Bearer";
+            };
+        };
+        MfaRecoveryCodesDto_Output: {
+            recoveryCodes: string[];
+        };
+        MfaResetDto: {
+            reason: string;
+        };
+        MfaResetResultDto_Output: {
+            revokedSessions: number;
+        };
+        MfaStatusDto_Output: {
+            enabled: boolean;
+            recoveryCodesRemaining: number;
+            required: boolean;
+            verified: boolean;
+        };
+        MfaTotpBodyDto: {
+            code: string;
+        };
         MuteLiveUserDto: {
             userId: string;
         };
         NotificationDto_Output: {
+            /** @enum {string} */
+            audience: "CUSTOMER" | "VENDOR";
             body: string;
             /** Format: date-time */
             createdAt: string;
+            data: {
+                /** @enum {string} */
+                event: "ORDER_PAID" | "SUB_ORDER_STATUS" | "NEW_ORDER" | "ACCEPT_DEADLINE_SOON" | "SUB_ORDER_REFUNDED";
+                orderId?: string;
+                /** @enum {string} */
+                reason?: "VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED";
+                /** @enum {string} */
+                status?: "AWAITING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "COMPLETED" | "REFUNDED" | "CANCELLED";
+                subOrderId?: string;
+            } | null;
             id: string;
             linkPath: string | null;
             readAt: string | null;
             title: string;
+            /** @enum {string} */
+            type: "CRM" | "ORDER" | "PAYOUT" | "SYSTEM";
             vendorId: string | null;
         };
         NotificationPageDto_Output: {
             items: {
+                /** @enum {string} */
+                audience: "CUSTOMER" | "VENDOR";
                 body: string;
                 /** Format: date-time */
                 createdAt: string;
+                data: {
+                    /** @enum {string} */
+                    event: "ORDER_PAID" | "SUB_ORDER_STATUS" | "NEW_ORDER" | "ACCEPT_DEADLINE_SOON" | "SUB_ORDER_REFUNDED";
+                    orderId?: string;
+                    /** @enum {string} */
+                    reason?: "VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED";
+                    /** @enum {string} */
+                    status?: "AWAITING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "COMPLETED" | "REFUNDED" | "CANCELLED";
+                    subOrderId?: string;
+                } | null;
                 id: string;
                 linkPath: string | null;
                 readAt: string | null;
                 title: string;
+                /** @enum {string} */
+                type: "CRM" | "ORDER" | "PAYOUT" | "SYSTEM";
                 vendorId: string | null;
             }[];
             nextCursor: string | null;
@@ -3625,6 +4730,8 @@ export interface components {
                     /** @enum {string} */
                     currency: "VND" | "USD";
                 };
+                refundNote: string | null;
+                refundReason: ("VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED") | null;
                 shippedAt: string | null;
                 shipping: {
                     amount: number;
@@ -3715,6 +4822,164 @@ export interface components {
             taxpayerType: ("HOUSEHOLD" | "INDIVIDUAL" | "COMPANY") | null;
             /** Format: date-time */
             updatedAt: string;
+        };
+        PlatformAnalyticsSummaryDto_Output: {
+            activeVendors: number;
+            averageOrderValue: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            commission: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            /** @enum {string} */
+            currency: "VND" | "USD";
+            /** Format: date */
+            from: string;
+            gmv: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            netGmv: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            newCustomers: number;
+            orders: number;
+            platformDiscount: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            platformRevenue: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            refundedSubOrders: number;
+            refunds: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            sellingVendors: number;
+            /** @constant */
+            timeZone: "Asia/Ho_Chi_Minh";
+            /** Format: date */
+            to: string;
+        };
+        PlatformAnalyticsTimeseriesDto_Output: {
+            /** @enum {string} */
+            currency: "VND" | "USD";
+            /** Format: date */
+            from: string;
+            points: {
+                /** Format: date */
+                date: string;
+                gmv: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                orders: number;
+                platformRevenue: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                refunds: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+            }[];
+            /** @constant */
+            timeZone: "Asia/Ho_Chi_Minh";
+            /** Format: date */
+            to: string;
+        };
+        PlatformCategoryCreateDto: {
+            commissionBpsOverride: number | null;
+            /** @default null */
+            parentId: string | null;
+            translations: {
+                en: {
+                    name: string;
+                    slug: string;
+                };
+                vi: {
+                    name: string;
+                    slug: string;
+                };
+            };
+        };
+        PlatformCategoryDto_Output: {
+            archivedAt: string | null;
+            commissionBpsOverride: number | null;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            parentId: string | null;
+            productCount: number;
+            sortOrder: number;
+            translations: {
+                en: {
+                    name: string;
+                    slug: string;
+                } | null;
+                vi: {
+                    name: string;
+                    slug: string;
+                } | null;
+            };
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        PlatformCategoryListDto_Output: {
+            items: {
+                archivedAt: string | null;
+                commissionBpsOverride: number | null;
+                /** Format: date-time */
+                createdAt: string;
+                id: string;
+                parentId: string | null;
+                productCount: number;
+                sortOrder: number;
+                translations: {
+                    en: {
+                        name: string;
+                        slug: string;
+                    } | null;
+                    vi: {
+                        name: string;
+                        slug: string;
+                    } | null;
+                };
+                /** Format: date-time */
+                updatedAt: string;
+            }[];
+        };
+        PlatformCategoryMoveDto: {
+            parentId: string | null;
+            position: number;
+        };
+        PlatformCategoryUpdateDto: {
+            commissionBpsOverride: number | null;
+            translations: {
+                en: {
+                    name: string;
+                    slug: string;
+                };
+                vi: {
+                    name: string;
+                    slug: string;
+                };
+            };
         };
         PlatformOrderDetailDto_Output: {
             /** Format: date-time */
@@ -3836,6 +5101,8 @@ export interface components {
                     /** @enum {string} */
                     currency: "VND" | "USD";
                 };
+                refundNote: string | null;
+                refundReason: ("VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED") | null;
                 shippedAt: string | null;
                 shipping: {
                     amount: number;
@@ -3938,11 +5205,17 @@ export interface components {
             }[];
             nextCursor: string | null;
         };
+        PlatformQueueCountsDto_Output: {
+            failedRefunds: number;
+            pendingApplications: number;
+            pendingRefunds: number;
+        };
         PlatformRoleGrantDto: {
             /** @enum {string} */
             role: "PLATFORM_STAFF" | "PLATFORM_ADMIN";
         };
         PlatformSettingsDto_Output: {
+            autoDeliverDays: number;
             commissionBps: number;
             crmAtRiskAfterDays: number;
             crmLapsedAfterDays: number;
@@ -3966,6 +5239,8 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             vatWithholdBps: number;
+            vendorAcceptHours: number;
+            vendorShipHours: number;
         };
         PlatformSettingsPublicDto_Output: {
             /** @enum {string} */
@@ -3974,6 +5249,7 @@ export interface components {
             supportedCurrencies: ("VND" | "USD")[];
         };
         PlatformSettingsUpdateDto: {
+            autoDeliverDays?: number;
             commissionBps?: number;
             crmAtRiskAfterDays?: number;
             crmLapsedAfterDays?: number;
@@ -3994,6 +5270,51 @@ export interface components {
             refundWindowDays?: number;
             supportedCurrencies?: ("VND" | "USD")[];
             vatWithholdBps?: number;
+            vendorAcceptHours?: number;
+            vendorShipHours?: number;
+        };
+        PlatformTopCategoriesDto_Output: {
+            /** @enum {string} */
+            currency: "VND" | "USD";
+            /** Format: date */
+            from: string;
+            items: {
+                categoryId: string;
+                itemSales: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                name: string | null;
+                orders: number;
+                slug: string | null;
+                units: number;
+            }[];
+            /** @constant */
+            timeZone: "Asia/Ho_Chi_Minh";
+            /** Format: date */
+            to: string;
+        };
+        PlatformTopVendorsDto_Output: {
+            /** @enum {string} */
+            currency: "VND" | "USD";
+            /** Format: date */
+            from: string;
+            items: {
+                displayName: string;
+                gmv: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                orders: number;
+                slug: string;
+                vendorId: string;
+            }[];
+            /** @constant */
+            timeZone: "Asia/Ho_Chi_Minh";
+            /** Format: date */
+            to: string;
         };
         PlatformUserBanDto: {
             reason: string;
@@ -4057,6 +5378,9 @@ export interface components {
                 verifiedAt: string | null;
                 verifiedById: string | null;
             } | null;
+        };
+        PlatformVendorCommissionDto: {
+            commissionBpsOverride: number | null;
         };
         PlatformVendorDto_Output: {
             /** @enum {string} */
@@ -4168,7 +5492,7 @@ export interface components {
         PresignRequestDto: {
             contentType: string;
             /** @enum {string} */
-            purpose: "kyc" | "product-image" | "vendor-logo";
+            purpose: "kyc" | "product-image" | "vendor-logo" | "vendor-banner";
             size: number;
         };
         PresignResponseDto_Output: {
@@ -4180,6 +5504,78 @@ export interface components {
             key: string;
             /** Format: uri */
             url: string;
+        };
+        PricePreviewDto_Output: {
+            coupons: {
+                code: string;
+                discount: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                /** @enum {string} */
+                scope: "PLATFORM" | "VENDOR";
+                vendorId: string | null;
+            }[];
+            /** @enum {string} */
+            currency: "VND" | "USD";
+            discountTotal: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            grandTotal: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            itemsTotal: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            shippingTotal: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            subOrders: {
+                platformDiscount: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                shipping: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                subtotal: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                total: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                vendorDiscount: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                vendorId: string;
+            }[];
+        };
+        PricePreviewRequestDto: {
+            /** @default [] */
+            couponCodes: string[];
+            items: {
+                quantity: number;
+                variantId: string;
+            }[];
+            shippingMethodIds: string[];
         };
         ProductDetailDto_Output: {
             basePrice: {
@@ -4469,6 +5865,9 @@ export interface components {
                 ];
             };
         };
+        RevokeSessionsResultDto_Output: {
+            revoked: number;
+        };
         ScheduleCrmCampaignDto: {
             scheduledAt: string | null;
         };
@@ -4558,6 +5957,16 @@ export interface components {
             role: "VENDOR_OWNER" | "VENDOR_STAFF";
             userId: string;
         }[];
+        SubOrderCancelDto: {
+            note?: string;
+            /** @enum {string} */
+            reason: "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER";
+        };
+        SubOrderRejectDto: {
+            note?: string;
+            /** @enum {string} */
+            reason: "VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER";
+        };
         SubOrderShipDto: {
             carrier: string;
             trackingNumber: string;
@@ -4661,8 +6070,96 @@ export interface components {
             marketingOptIn?: boolean;
             serviceOptOut?: boolean;
         };
+        UserSessionListDto_Output: {
+            items: {
+                app: ("web" | "admin") | null;
+                createdAt: string | null;
+                current: boolean;
+                id: string;
+                ip: string | null;
+                lastUsedAt: string | null;
+                mfaVerified: boolean;
+                userAgent: string | null;
+            }[];
+        };
         VariantStockUpdateDto: {
             stockOnHand: number;
+        };
+        VendorAnalyticsSummaryDto_Output: {
+            averageOrderValue: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            /** @enum {string} */
+            currency: "VND" | "USD";
+            customers: number;
+            earnings: {
+                commission: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                net: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                paidOut: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+            } | null;
+            /** Format: date */
+            from: string;
+            netSales: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            orders: number;
+            refundedOrders: number;
+            refunds: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            sales: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            /** @constant */
+            timeZone: "Asia/Ho_Chi_Minh";
+            /** Format: date */
+            to: string;
+            unitsSold: number;
+        };
+        VendorAnalyticsTimeseriesDto_Output: {
+            /** @enum {string} */
+            currency: "VND" | "USD";
+            /** Format: date */
+            from: string;
+            points: {
+                /** Format: date */
+                date: string;
+                orders: number;
+                refunds: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                sales: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+            }[];
+            /** @constant */
+            timeZone: "Asia/Ho_Chi_Minh";
+            /** Format: date */
+            to: string;
         };
         VendorApplicationCreateDto: {
             accountHolder: string;
@@ -4820,6 +6317,7 @@ export interface components {
             bankName: string;
         };
         VendorDetailDto_Output: {
+            bannerUrl: string | null;
             description: string | null;
             displayName: string;
             id: string;
@@ -4843,7 +6341,10 @@ export interface components {
                 }[];
                 nextCursor: string | null;
             };
+            returnPolicy: string | null;
+            shippingPolicy: string | null;
             slug: string;
+            supportHours: string | null;
         };
         VendorLiveSessionDto_Output: {
             /** Format: date-time */
@@ -4999,8 +6500,50 @@ export interface components {
             stockOnHand: number;
             stockReserved: number;
         };
+        VendorProfileDto_Output: {
+            bannerUrl: string | null;
+            description: string | null;
+            displayName: string;
+            id: string;
+            logoUrl: string | null;
+            returnPolicy: {
+                en: string | null;
+                vi: string | null;
+            };
+            shippingPolicy: {
+                en: string | null;
+                vi: string | null;
+            };
+            slug: string;
+            supportHours: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        VendorProfileUpdateDto: {
+            bannerKey?: string | null;
+            description: string | null;
+            displayName: string;
+            logoKey?: string | null;
+            returnPolicy: {
+                en: string | null;
+                vi: string | null;
+            };
+            shippingPolicy: {
+                en: string | null;
+                vi: string | null;
+            };
+            supportHours: string | null;
+        };
         VendorRejectDto: {
             reason: string;
+        };
+        VendorSubOrderCountsDto_Output: {
+            COMPLETED: number;
+            DELIVERED: number;
+            PAID: number;
+            PROCESSING: number;
+            REFUNDED: number;
+            SHIPPED: number;
         };
         VendorSubOrderDto_Output: {
             cancelledAt: string | null;
@@ -5047,6 +6590,8 @@ export interface components {
                 /** @enum {string} */
                 currency: "VND" | "USD";
             };
+            refundNote: string | null;
+            refundReason: ("VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED") | null;
             shippedAt: string | null;
             shipping: {
                 amount: number;
@@ -5064,6 +6609,12 @@ export interface components {
                 ward: string;
             };
             shippingMethodName: string | null;
+            slaDeadline: {
+                /** Format: date-time */
+                dueAt: string;
+                /** @enum {string} */
+                kind: "ACCEPT" | "SHIP" | "AUTO_DELIVER";
+            } | null;
             /** @enum {string} */
             status: "AWAITING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "COMPLETED" | "REFUNDED" | "CANCELLED";
             subtotal: {
@@ -5131,6 +6682,8 @@ export interface components {
                     /** @enum {string} */
                     currency: "VND" | "USD";
                 };
+                refundNote: string | null;
+                refundReason: ("VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED") | null;
                 shippedAt: string | null;
                 shipping: {
                     amount: number;
@@ -5148,6 +6701,12 @@ export interface components {
                     ward: string;
                 };
                 shippingMethodName: string | null;
+                slaDeadline: {
+                    /** Format: date-time */
+                    dueAt: string;
+                    /** @enum {string} */
+                    kind: "ACCEPT" | "SHIP" | "AUTO_DELIVER";
+                } | null;
                 /** @enum {string} */
                 status: "AWAITING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "COMPLETED" | "REFUNDED" | "CANCELLED";
                 subtotal: {
@@ -5174,6 +6733,28 @@ export interface components {
         VendorTaxpayerTypeUpdateDto: {
             /** @enum {string} */
             taxpayerType: "HOUSEHOLD" | "INDIVIDUAL" | "COMPANY";
+        };
+        VendorTopProductsDto_Output: {
+            /** @enum {string} */
+            currency: "VND" | "USD";
+            /** Format: date */
+            from: string;
+            items: {
+                name: string | null;
+                orders: number;
+                productId: string;
+                sales: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                slug: string | null;
+                units: number;
+            }[];
+            /** @constant */
+            timeZone: "Asia/Ho_Chi_Minh";
+            /** Format: date */
+            to: string;
         };
         VendorWalletDto_Output: {
             balance: {
@@ -5468,6 +7049,143 @@ export interface operations {
             };
         };
     };
+    MfaController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaStatusDto_Output"];
+                };
+            };
+        };
+    };
+    MfaController_disable: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaChallengeDto"];
+            };
+        };
+        responses: {
+            /** @description Disabled */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MfaController_startEnrollment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending secret */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaEnrollmentDto_Output"];
+                };
+            };
+        };
+    };
+    MfaController_confirmEnrollment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaTotpBodyDto"];
+            };
+        };
+        responses: {
+            /** @description Enabled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaEnrollmentResultDto_Output"];
+                };
+            };
+        };
+    };
+    MfaController_regenerateRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaChallengeDto"];
+            };
+        };
+        responses: {
+            /** @description New codes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaRecoveryCodesDto_Output"];
+                };
+            };
+        };
+    };
+    MfaController_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaChallengeDto"];
+            };
+        };
+        responses: {
+            /** @description Verified access token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponseDto_Output"];
+                };
+            };
+        };
+    };
     AuthController_refresh: {
         parameters: {
             query?: never;
@@ -5593,6 +7311,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CartMergeResultDto_Output"];
+                };
+            };
+        };
+    };
+    CartController_previewPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PricePreviewRequestDto"];
+            };
+        };
+        responses: {
+            /** @description The priced order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PricePreviewDto_Output"];
                 };
             };
         };
@@ -6105,6 +7847,7 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
+                audience?: "CUSTOMER" | "VENDOR";
             };
             header?: never;
             path?: never;
@@ -6125,7 +7868,9 @@ export interface operations {
     };
     NotificationsController_markAllRead: {
         parameters: {
-            query?: never;
+            query?: {
+                audience?: "CUSTOMER" | "VENDOR";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6143,7 +7888,9 @@ export interface operations {
     };
     NotificationsController_unreadCount: {
         parameters: {
-            query?: never;
+            query?: {
+                audience?: "CUSTOMER" | "VENDOR";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6180,6 +7927,72 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["NotificationDto_Output"];
                 };
+            };
+        };
+    };
+    SessionsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sessions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSessionListDto_Output"];
+                };
+            };
+        };
+    };
+    SessionsController_revokeAll: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sessions revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokeSessionsResultDto_Output"];
+                };
+            };
+        };
+    };
+    SessionsController_revoke: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -6387,6 +8200,36 @@ export interface operations {
             };
         };
     };
+    OrdersController_cancelSubOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                orderId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubOrderCancelDto"];
+            };
+        };
+        responses: {
+            /** @description The order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderDto_Output"];
+                };
+            };
+        };
+    };
     OrdersController_confirmReceived: {
         parameters: {
             query?: never;
@@ -6428,6 +8271,487 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatformSettingsPublicDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformAnalyticsController_queues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformQueueCountsDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformAnalyticsController_summary: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                currency?: "VND" | "USD";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAnalyticsSummaryDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformAnalyticsController_timeseries: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                currency?: "VND" | "USD";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One point per day */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAnalyticsTimeseriesDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformAnalyticsController_topCategories: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                currency?: "VND" | "USD";
+                limit?: number;
+                locale?: "vi" | "en";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ranking */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformTopCategoriesDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformAnalyticsController_topVendors: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                currency?: "VND" | "USD";
+                limit?: number;
+                locale?: "vi" | "en";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ranking */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformTopVendorsDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformAuditLogsController_list: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                actorId?: string;
+                action?: string;
+                from?: string;
+                to?: string;
+                vendorId?: string;
+                targetType?: string;
+                targetId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLogPageDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformCategoriesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All categories */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCategoryListDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformCategoriesController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformCategoryCreateDto"];
+            };
+        };
+        responses: {
+            /** @description The category */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCategoryDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformCategoriesController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformCategoryUpdateDto"];
+            };
+        };
+        responses: {
+            /** @description The category */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCategoryDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformCategoriesController_remove: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformCategoriesController_archive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The category */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCategoryDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformCategoriesController_move: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformCategoryMoveDto"];
+            };
+        };
+        responses: {
+            /** @description The category */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCategoryDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformCategoriesController_restore: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The category */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCategoryDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformCouponsController_list: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                status?: "ACTIVE" | "SCHEDULED" | "EXPIRED" | "DISABLED";
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponAdminPageDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformCouponsController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CouponInputDto"];
+            };
+        };
+        responses: {
+            /** @description The coupon */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponAdminDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformCouponsController_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Coupon + stats */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponDetailDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformCouponsController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CouponInputDto"];
+            };
+        };
+        responses: {
+            /** @description The coupon */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponAdminDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformCouponsController_activate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coupon */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponAdminDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformCouponsController_deactivate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coupon */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponAdminDto_Output"];
                 };
             };
         };
@@ -7029,6 +9353,35 @@ export interface operations {
             };
         };
     };
+    PlatformUserMfaController_reset: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaResetDto"];
+            };
+        };
+        responses: {
+            /** @description Reset */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaResetResultDto_Output"];
+                };
+            };
+        };
+    };
     PlatformUsersController_grant: {
         parameters: {
             query?: never;
@@ -7285,6 +9638,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatformVendorBankAccountResponseDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformVendorsController_setCommission: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformVendorCommissionDto"];
+            };
+        };
+        responses: {
+            /** @description The vendor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformVendorDto_Output"];
                 };
             };
         };
@@ -7780,6 +10162,107 @@ export interface operations {
             };
         };
     };
+    VendorAnalyticsController_summary: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                currency?: "VND" | "USD";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorAnalyticsSummaryDto_Output"];
+                };
+            };
+        };
+    };
+    VendorAnalyticsController_timeseries: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                currency?: "VND" | "USD";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One point per day */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorAnalyticsTimeseriesDto_Output"];
+                };
+            };
+        };
+    };
+    VendorAnalyticsController_topProducts: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                currency?: "VND" | "USD";
+                limit?: number;
+                locale?: "vi" | "en";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ranking */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorTopProductsDto_Output"];
+                };
+            };
+        };
+    };
+    VendorAuditLogsController_list: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                actorId?: string;
+                action?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLogPageDto_Output"];
+                };
+            };
+        };
+    };
     VendorPayoutsController_bankAccount: {
         parameters: {
             query?: never;
@@ -7823,6 +10306,159 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VendorBankAccountResponseDto_Output"];
+                };
+            };
+        };
+    };
+    VendorCouponsController_list: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                status?: "ACTIVE" | "SCHEDULED" | "EXPIRED" | "DISABLED";
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponAdminPageDto_Output"];
+                };
+            };
+        };
+    };
+    VendorCouponsController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CouponInputDto"];
+            };
+        };
+        responses: {
+            /** @description The coupon */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponAdminDto_Output"];
+                };
+            };
+        };
+    };
+    VendorCouponsController_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Coupon + stats */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponDetailDto_Output"];
+                };
+            };
+        };
+    };
+    VendorCouponsController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CouponInputDto"];
+            };
+        };
+        responses: {
+            /** @description The coupon */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponAdminDto_Output"];
+                };
+            };
+        };
+    };
+    VendorCouponsController_activate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coupon */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponAdminDto_Output"];
+                };
+            };
+        };
+    };
+    VendorCouponsController_deactivate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coupon */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponAdminDto_Output"];
                 };
             };
         };
@@ -8772,6 +11408,53 @@ export interface operations {
             };
         };
     };
+    VendorProfileController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorProfileDto_Output"];
+                };
+            };
+        };
+    };
+    VendorProfileController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorProfileUpdateDto"];
+            };
+        };
+        responses: {
+            /** @description The profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorProfileDto_Output"];
+                };
+            };
+        };
+    };
     VendorShippingController_list: {
         parameters: {
             query?: never;
@@ -8940,6 +11623,26 @@ export interface operations {
             };
         };
     };
+    VendorAnalyticsController_subOrderCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One count per status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSubOrderCountsDto_Output"];
+                };
+            };
+        };
+    };
     VendorSubOrdersController_get: {
         parameters: {
             query?: never;
@@ -9002,6 +11705,35 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The sub-order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSubOrderDto_Output"];
+                };
+            };
+        };
+    };
+    VendorSubOrdersController_reject: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubOrderRejectDto"];
+            };
+        };
+        responses: {
+            /** @description The refunded sub-order */
             200: {
                 headers: {
                     [name: string]: unknown;

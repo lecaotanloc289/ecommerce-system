@@ -520,7 +520,7 @@ describe('accounts & legal (G7)', () => {
         },
       });
       await t.db.notification.create({
-        data: { id: ulid(), userId: customer.id, title: 'Hi', body: 'There' },
+        data: { id: ulid(), userId: customer.id, type: 'CRM', title: 'Hi', body: 'There' },
       });
       const { orderId, subOrderId } = await makeSubOrder(
         customer.id,

@@ -61,7 +61,6 @@ export function VendorsPage() {
   const [q, setQ] = useState('');
   const [target, setTarget] = useState<Vendor | null>(null);
   const [payoutTarget, setPayoutTarget] = useState<PayoutVendor | null>(null);
-  const isAdmin = useCurrentUser().roles.includes('PLATFORM_ADMIN');
   const [commissionFor, setCommissionFor] = useState<Vendor | null>(null);
   const isAdmin = hasAnyRole(useCurrentUser().roles, PLATFORM_ADMIN_ROLES);
   const parsedStatus = VendorStatusSchema.safeParse(status).data;
