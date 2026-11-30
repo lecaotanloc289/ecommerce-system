@@ -45,6 +45,7 @@ Controllers orchestrate only: middleware (helmet, cors, rate-limit, request-id) 
 - Zalo module (`src/zalo/`) — vendor Zalo automation (account QR login, templates, message log) + the `queueZaloMessages` helper; delivery runs in `workers/zalo`. See "Zalo notifications" below.
 - Live module (`src/live/`, live shopping) — see "Live sessions" below, incl. realtime (SSE, chat, reactions, viewers). Its outbox events (`live_session.*`) are handled by `workers/jobs` (`workers/jobs/CLAUDE.md` "Live shopping").
 - Payouts are released by the worker job `release-payouts` (T3.2, `workers/jobs`), which also runs payment expiry, auto-complete and the `refund.requested` / zero-amount handlers next to the outbox dispatcher (see its CLAUDE.md).
+- Content admin (T11.3): platform categories + vendor commission override (`src/platform/`, see "Platform categories" / "Platform admin"), coupons (`src/coupons/`, see "Coupons"), cart price preview (`POST /v1/cart/price-preview`, see "Cart"), vendor shop profile (`src/vendor/vendor-profile.*`, see "Vendor catalog").
 
 ## Idempotency (Golden Rule #3, roadmap D9)
 
