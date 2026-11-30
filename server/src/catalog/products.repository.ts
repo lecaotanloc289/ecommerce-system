@@ -46,48 +46,55 @@ export class ProductsRepository {
 
   /**
    * Visible (ACTIVE product of ACTIVE vendor) ids in sort order, keyset-paginated by `cursor`
-   * (the last id of the previous page). One static query: `sort_key` is "smaller = earlier"
-   * (0 / price / −price / −avg rating) with id DESC as the tiebreaker (newest first). If the
-   * cursor product has since become hidden, the page is empty.
+   * (the last id of the previous page): newest = id DESC; price_asc / price_desc = base price
+   * then id DESC; rating = average rating rounded to 2 dp (unrated = 0) DESC then id DESC. The
+   * cursor product's key is read without the visibility filter, so paging survives it being
+   * hidden; an unknown cursor gives an empty page.
+   *
+   * One static query whose sort-specific parts are `CASE`s on the bound `sort`. Postgres plans it
+   * per call with the values (custom plan), folds those `CASE`s away and is left with a plain
+   * `ORDER BY` + keyset bound that the partial indexes walk in order — `products_pkey` (newest),
+   * `products_active_price_idx`, `products_active_rating_idx` (migration
+   * `add_product_rating_counters`) — so a page reads ~`take` rows instead of sorting every visible
+   * product. The rating key must stay character-for-character the index expression;
+   * `rating_count` / `rating_sum` are kept by a DB trigger on `reviews`.
    */
   async listVisibleIds(f: ProductIdFilters): Promise<string[]> {
     const categoryIds = f.categoryIds === null ? null : [...f.categoryIds];
     const rows = await this.prisma.client.$queryRaw<IdRow[]>`
       WITH cur AS (
-        SELECT CASE ${f.sort}::text
-            WHEN 'price_asc' THEN p.base_price_amount::numeric
-            WHEN 'price_desc' THEN -p.base_price_amount::numeric
-            WHEN 'rating' THEN -COALESCE(
-              (SELECT ROUND(AVG(r.rating)::numeric, 2) FROM reviews r WHERE r.product_id = p.id), 0)
-            ELSE 0::numeric
-          END AS sort_key
+        SELECT p.base_price_amount AS price,
+          round(p.rating_sum::numeric / greatest(p.rating_count, 1), 2) AS rating
         FROM products p WHERE p.id = ${f.cursor}::text
-      ), base AS (
-        SELECT p.id,
-          CASE ${f.sort}::text
-            WHEN 'price_asc' THEN p.base_price_amount::numeric
-            WHEN 'price_desc' THEN -p.base_price_amount::numeric
-            WHEN 'rating' THEN -COALESCE(
-              (SELECT ROUND(AVG(r.rating)::numeric, 2) FROM reviews r WHERE r.product_id = p.id), 0)
-            ELSE 0::numeric
-          END AS sort_key
-        FROM products p
-        JOIN vendors v ON v.id = p.vendor_id
-        WHERE p.status = 'ACTIVE' AND v.status = 'ACTIVE'
-          AND (${f.vendorSlug}::text IS NULL OR v.slug = ${f.vendorSlug}::text)
-          AND (${categoryIds}::text[] IS NULL OR EXISTS (
-            SELECT 1 FROM product_categories pc
-            WHERE pc.product_id = p.id AND pc.category_id = ANY(${categoryIds}::text[])))
-          AND (${f.currency}::text IS NULL OR p.base_price_currency::text = ${f.currency}::text)
-          AND (${f.minPrice}::bigint IS NULL OR p.base_price_amount >= ${f.minPrice}::bigint)
-          AND (${f.maxPrice}::bigint IS NULL OR p.base_price_amount <= ${f.maxPrice}::bigint)
       )
-      SELECT b.id FROM base b
-      WHERE ${f.cursor}::text IS NULL
-        OR b.sort_key > (SELECT sort_key FROM cur)
-        OR (b.sort_key = (SELECT sort_key FROM cur)
-            AND b.id < ${f.cursor}::text)
-      ORDER BY b.sort_key ASC, b.id DESC
+      SELECT p.id
+      FROM products p
+      JOIN vendors v ON v.id = p.vendor_id
+      WHERE p.status = 'ACTIVE' AND v.status = 'ACTIVE'
+        AND (${f.vendorSlug}::text IS NULL OR v.slug = ${f.vendorSlug}::text)
+        AND (${categoryIds}::text[] IS NULL OR EXISTS (
+          SELECT 1 FROM product_categories pc
+          WHERE pc.product_id = p.id AND pc.category_id = ANY(${categoryIds}::text[])))
+        AND (${f.currency}::text IS NULL OR p.base_price_currency = ${f.currency}::"Currency")
+        AND (${f.minPrice}::bigint IS NULL OR p.base_price_amount >= ${f.minPrice}::bigint)
+        AND (${f.maxPrice}::bigint IS NULL OR p.base_price_amount <= ${f.maxPrice}::bigint)
+        AND (${f.cursor}::text IS NULL OR (EXISTS (SELECT 1 FROM cur) AND CASE ${f.sort}::text
+          WHEN 'price_asc' THEN p.base_price_amount >= (SELECT price FROM cur)
+            AND (p.base_price_amount > (SELECT price FROM cur) OR p.id < ${f.cursor}::text)
+          WHEN 'price_desc' THEN p.base_price_amount <= (SELECT price FROM cur)
+            AND (p.base_price_amount < (SELECT price FROM cur) OR p.id < ${f.cursor}::text)
+          WHEN 'rating' THEN
+            round(p.rating_sum::numeric / greatest(p.rating_count, 1), 2) <= (SELECT rating FROM cur)
+            AND (round(p.rating_sum::numeric / greatest(p.rating_count, 1), 2) < (SELECT rating FROM cur)
+              OR p.id < ${f.cursor}::text)
+          ELSE p.id < ${f.cursor}::text
+        END))
+      ORDER BY
+        CASE WHEN ${f.sort}::text = 'price_asc' THEN p.base_price_amount END ASC,
+        CASE WHEN ${f.sort}::text = 'price_desc' THEN p.base_price_amount END DESC,
+        CASE WHEN ${f.sort}::text = 'rating'
+          THEN round(p.rating_sum::numeric / greatest(p.rating_count, 1), 2) END DESC,
+        p.id DESC
       LIMIT ${f.take}::int`;
     return rows.map((row) => row.id);
   }

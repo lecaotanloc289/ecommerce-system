@@ -401,6 +401,11 @@ model Product {
   blockedReason     String?       @map("blocked_reason")
   createdAt         DateTime      @default(now()) @map("created_at")
   updatedAt         DateTime      @updatedAt @map("updated_at")
+  /// COUNT / SUM of this product's `reviews.rating`, kept by the DB trigger `reviews_product_rating`
+  /// (migration `add_product_rating_counters`) — never write them from the app. They back the
+  /// catalog's `sort=rating` index; read the rating summary from `reviews`.
+  ratingCount       Int           @default(0) @map("rating_count")
+  ratingSum         Int           @default(0) @map("rating_sum")
 
   vendor              Vendor               @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   translations        ProductTranslation[]
