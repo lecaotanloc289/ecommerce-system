@@ -8,6 +8,7 @@ import {
   PageQuerySchema,
   PaymentRetrySchema,
   PaymentSessionSchema,
+  SubOrderCancelSchema,
   SubOrderIdSchema,
 } from '@repo/core';
 
@@ -22,3 +23,4 @@ export class OrderParamsDto extends createZodDto(z.object({ id: OrderIdSchema })
 export class SubOrderParamsDto extends createZodDto(
   z.object({ orderId: OrderIdSchema, id: SubOrderIdSchema }),
 ) {}
+export class SubOrderCancelDto extends createZodDto(SubOrderCancelSchema) {}

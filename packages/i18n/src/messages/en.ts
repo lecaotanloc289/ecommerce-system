@@ -764,6 +764,10 @@ export const en = {
       intro: '{vendor} marked your items as delivered.',
       confirm:
         'Received everything in good condition? Confirm receipt on the order page. If something is wrong, contact us before the order is completed automatically.',
+      autoIntro:
+        'Your items from {vendor} shipped a while ago, so they are now marked as delivered automatically.',
+      autoConfirm:
+        'Not received them yet, or something is wrong? Contact us before the order is completed automatically. If everything arrived in good condition, confirm receipt on the order page.',
     },
     vendorApplicationApproved: {
       subject: 'Your seller application was approved',
@@ -800,6 +804,29 @@ export const en = {
       reason: 'Reason: {reason}',
     },
     viewWallet: 'Open your wallet',
+    vendorNewOrder: {
+      subject: 'New order {orderCode} for {vendor}',
+      intro: '{vendor} has a new paid order of {amount}.',
+      deadline:
+        'Accept it before {deadline}, otherwise it is refunded to the customer automatically.',
+      open: 'Open the order',
+    },
+    subOrderRefunded: {
+      subject: 'Part of your order {orderId} was cancelled',
+      rejected: '{vendor} could not fulfil your items and cancelled them.',
+      cancelled: 'Your items from {vendor} were cancelled at your request.',
+      expired:
+        'Your items from {vendor} were cancelled because the shop did not process them in time.',
+      platform: 'Your items from {vendor} were refunded by Elma.',
+      reason: 'Reason: {reason}',
+      refund: 'A refund of {amount} is on its way to your original payment method.',
+      noRefund: 'Nothing was charged for these items, so there is nothing to refund.',
+    },
+    refundSucceeded: {
+      subject: 'Your refund for order {orderId} is complete',
+      intro:
+        'We refunded {amount} to your original payment method. Depending on your bank it may take a few days to appear.',
+    },
   },
   /** Shared form field problems (core schema issues are mapped to one of these). */
   form: {
@@ -2072,6 +2099,33 @@ export const en = {
           '{currency}: {count} payouts, goods value {base}, VAT {vat}, PIT {pit}, total {total}',
         empty: 'No tax was withheld in this period.',
       },
+    orderLifecycle: {
+      reject: 'Reject',
+      rejectTitle: 'Reject this order',
+      rejectDescription:
+        'The customer is refunded in full and the stock goes back to your inventory. This cannot be undone.',
+      reason: 'Reason',
+      note: 'Note',
+      noteHint: 'Required when the reason is “Other”.',
+      noteRequired: 'Add a note for this reason.',
+      confirmReject: 'Reject and refund',
+      rejected: 'Order rejected. The customer will be refunded.',
+      refundReason: 'Refund reason',
+      deadlineAccept: 'Accept within {time}',
+      deadlineShip: 'Ship within {time}',
+      deadlineAutoDeliver: 'Auto-delivered in {time}',
+      overdue: 'Overdue',
+      durationDays: '{days}d {hours}h',
+      durationHours: '{hours}h {minutes}m',
+      durationMinutes: '{minutes}m',
+      bellLabel: 'Notifications',
+      bellUnread: '{count} unread notifications',
+      bellEmpty: 'No notifications yet.',
+      bellMarkAllRead: 'Mark all read',
+      bellLoadFailed: 'Couldn’t load notifications.',
+      settingsVendorAcceptHours: 'Hours a shop has to accept a paid order',
+      settingsVendorShipHours: 'Hours a shop has to ship an accepted order',
+      settingsAutoDeliverDays: 'Days after shipping before delivery is confirmed automatically',
     },
   },
   live: {
@@ -2101,6 +2155,67 @@ export const en = {
     viewProduct: 'View product',
     playerUnavailable: 'Video is not available yet',
     reconnecting: 'Connection lost — reconnecting…',
+  },
+  orderLifecycle: {
+    reason: {
+      vendorOutOfStock: 'Out of stock',
+      vendorCannotShip: 'Cannot ship to this address',
+      vendorPricingError: 'Pricing error',
+      vendorOther: 'Other',
+      customerChangedMind: 'Changed my mind',
+      customerOrderedByMistake: 'Ordered by mistake',
+      customerFoundBetterPrice: 'Found a better price',
+      customerOther: 'Other',
+      slaAcceptExpired: 'The shop did not accept the order in time',
+      slaShipExpired: 'The shop did not ship the order in time',
+    },
+    notification: {
+      orderPaidTitle: 'Payment confirmed',
+      orderPaidBody:
+        'We received the payment for order {orderCode}. The shops are preparing your items.',
+      processingTitle: 'Order accepted',
+      processingBody: '{vendor} accepted order {orderCode} and is preparing your items.',
+      shippedTitle: 'Order shipped',
+      shippedBody: '{vendor} shipped your items from order {orderCode}.',
+      deliveredTitle: 'Order delivered',
+      deliveredBody:
+        'Your items from {vendor} (order {orderCode}) were delivered. Confirm receipt on the order page.',
+      autoDeliveredBody:
+        'Your items from {vendor} (order {orderCode}) shipped a while ago and are now marked delivered automatically. Not received them yet? Contact us before the order is completed; otherwise confirm receipt on the order page.',
+      completedTitle: 'Order completed',
+      completedBody:
+        'Your items from {vendor} (order {orderCode}) are completed. Thanks for shopping!',
+      refundedTitle: 'Order cancelled',
+      refundedBody:
+        'Your items from {vendor} (order {orderCode}) were cancelled; {amount} is refunded.',
+      refundedBodyFree:
+        'Your items from {vendor} (order {orderCode}) were cancelled. Nothing was charged for them.',
+      reason: 'Reason: {reason}',
+      vendorNewOrderTitle: 'New order {orderCode}',
+      vendorNewOrderBody: 'A paid order of {amount} is waiting. Accept it before {deadline}.',
+      vendorNewOrderBodyNoDeadline: 'A paid order of {amount} was placed.',
+      vendorDeadlineSoonTitle: 'Accept order {orderCode} soon',
+      vendorDeadlineSoonBody:
+        'Order {orderCode} is refunded to the customer automatically if it is not accepted before {deadline}.',
+      vendorRefundedTitle: 'Order {orderCode} cancelled',
+      vendorRefundedBody: 'Order {orderCode} was refunded to the customer.',
+    },
+    storefront: {
+      cancel: 'Cancel these items',
+      cancelTitle: 'Cancel these items?',
+      cancelBody:
+        'The shop has not accepted them yet. You get a full refund of {amount} to your original payment method.',
+      reasonLabel: 'Reason',
+      noteLabel: 'Note',
+      noteRequired: 'Add a note for this reason.',
+      cancelConfirm: 'Cancel and refund',
+      cancelKeep: 'Keep them',
+      cancelled: 'Cancelled. Your refund is on its way.',
+      rejectedByShop: 'The shop could not fulfil these items.',
+      cancelledByYou: 'You cancelled these items.',
+      cancelledBySystem: 'Cancelled automatically.',
+      reason: 'Reason: {reason}',
+    },
   },
 } as const;
 

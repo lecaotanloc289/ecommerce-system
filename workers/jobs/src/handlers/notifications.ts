@@ -214,6 +214,7 @@ export function emailHandlers(deps: EmailDeps) {
             ...r,
             orderId: event.orderId,
             vendorName: subOrder.vendor.displayName,
+            source: event.source,
             url: orderUrl(deps.webOrigin, r.locale, event.orderId),
           }),
         );

@@ -62,6 +62,9 @@ const valid: SettingsFormValues = {
   refundWindowDays: '14',
   paymentTimeoutMinutes: '30',
   maxCouponStack: '2',
+  vendorAcceptHours: '48',
+  vendorShipHours: '72',
+  autoDeliverDays: '14',
   supportedCurrencies: ['VND', 'USD'],
   defaultCurrency: 'VND',
   vatWithhold: '1',
@@ -80,6 +83,9 @@ describe('validateSettingsForm', () => {
         refundWindowDays: 14,
         paymentTimeoutMinutes: 30,
         maxCouponStack: 2,
+        vendorAcceptHours: 48,
+        vendorShipHours: 72,
+        autoDeliverDays: 14,
         supportedCurrencies: ['VND', 'USD'],
         defaultCurrency: 'VND',
         vatWithholdBps: 100,
@@ -154,6 +160,17 @@ describe('validateSettingsForm', () => {
     });
     expect(bad({ maxCouponStack: '11' })?.maxCouponStack).toMatchObject({ kind: 'range' });
     expect(bad({ maxCouponStack: '1.5' })?.maxCouponStack).toMatchObject({ kind: 'range' });
+    expect(bad({ vendorAcceptHours: '0' })?.vendorAcceptHours).toEqual({
+      kind: 'range',
+      min: 1,
+      max: 720,
+    });
+    expect(bad({ vendorShipHours: '721' })?.vendorShipHours).toMatchObject({ kind: 'range' });
+    expect(bad({ autoDeliverDays: '366' })?.autoDeliverDays).toEqual({
+      kind: 'range',
+      min: 1,
+      max: 365,
+    });
     expect(bad({ maxCouponStack: '' })?.maxCouponStack).toMatchObject({ kind: 'range' });
   });
 

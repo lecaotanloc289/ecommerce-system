@@ -21,6 +21,12 @@ export type NotificationPage = ReturnType<typeof NotificationPageSchema.parse>;
 
 const VendorPreferenceListSchema = VendorPreferenceSchema.array();
 
+/**
+ * The storefront shows the user's notifications as a buyer only; vendor-portal ones (new order,
+ * deadlines — G6) stay in the seller portal.
+ */
+const AUDIENCE = 'CUSTOMER';
+
 function expectOk(result: { error?: unknown; response: Response }): void {
   if (!result.response.ok) {
     throw new ApiError(
@@ -35,7 +41,7 @@ function expectOk(result: { error?: unknown; response: Response }): void {
 export async function fetchNotifications(cursor?: string): Promise<NotificationPage> {
   return parseResult(
     await browserApi().GET('/v1/me/notifications', {
-      params: { query: cursor ? { cursor } : {} },
+      params: { query: cursor ? { audience: AUDIENCE, cursor } : { audience: AUDIENCE } },
     }),
     NotificationPageSchema,
   );
@@ -43,7 +49,9 @@ export async function fetchNotifications(cursor?: string): Promise<NotificationP
 
 export async function fetchUnreadCount(): Promise<number> {
   const reply = parseResult(
-    await browserApi().GET('/v1/me/notifications/unread-count'),
+    await browserApi().GET('/v1/me/notifications/unread-count', {
+      params: { query: { audience: AUDIENCE } },
+    }),
     UnreadCountSchema,
   );
   return reply.count;
@@ -58,7 +66,11 @@ export async function markNotificationRead(id: string): Promise<Notification> {
 }
 
 export async function markAllNotificationsRead(): Promise<void> {
-  expectOk(await browserApi().POST('/v1/me/notifications/read-all'));
+  expectOk(
+    await browserApi().POST('/v1/me/notifications/read-all', {
+      params: { query: { audience: AUDIENCE } },
+    }),
+  );
 }
 
 export async function fetchVendorPreferences(): Promise<VendorPreference[]> {

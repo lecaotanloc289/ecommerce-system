@@ -173,7 +173,7 @@ export async function makeMarketOrder(spec: OrderSpec) {
 /** Sets `sub_orders.<column>` to the DB clock + `seconds` (negative = past). */
 export async function setSubOrderTime(
   subOrderId: string,
-  column: 'delivered_at' | 'completed_at',
+  column: 'delivered_at' | 'completed_at' | 'paid_at' | 'accepted_at' | 'shipped_at',
   seconds: number,
 ): Promise<void> {
   await prisma.$executeRawUnsafe(

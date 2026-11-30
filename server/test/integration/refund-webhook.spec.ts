@@ -206,10 +206,16 @@ describe('Stripe refund webhook → Refund settlement (Testcontainers)', () => {
     expect((await paymentRow(order.payment.id)).status).toBe('REFUNDED');
     // D12: the money moved in the ledger when the refund was created — not here.
     expect(await ledger(order.orderId)).toEqual(ledgerBefore);
+    // T11.2: the buyer is emailed through outbox `refund.succeeded` (once, also on replay).
+    const succeeded = () => t.db.outboxEvent.findMany({ where: { eventType: 'refund.succeeded' } });
+    expect((await succeeded()).map((e) => e.payload)).toEqual([
+      { refundId: order.refund.id, orderId: order.orderId, subOrderId: order.refund.subOrderId },
+    ]);
 
     const settled = await snapshot(order);
     expect((await stripe(payload)).statusCode).toBe(200);
     expect(await snapshot(order)).toEqual(settled);
+    expect(await succeeded()).toHaveLength(1);
   });
 
   it('charge.refund.updated: the payment stays CONFIRMED until every sub-order refund has succeeded', async () => {

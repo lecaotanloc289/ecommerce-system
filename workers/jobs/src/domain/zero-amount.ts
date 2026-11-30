@@ -77,7 +77,8 @@ export async function confirmZeroAmountPayment(
   });
   const paid = await tx.subOrder.updateMany({
     where: { orderId: order.id, status: 'AWAITING_PAYMENT' },
-    data: { status: 'PAID' },
+    // `paidAt` starts the shop's accept window (G5 SLA), DB clock.
+    data: { status: 'PAID', paidAt: order.dbNow },
   });
   if (paid.count !== subOrders.length) {
     throw new Error(`zero-amount confirmation: sub-orders of ${order.id} changed under the lock`);

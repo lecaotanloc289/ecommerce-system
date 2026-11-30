@@ -54,6 +54,9 @@ const coreEnums: Record<string, z.ZodEnum> = {
   LiveEndReason: enums.LiveEndReasonSchema,
   TaxpayerType: enums.TaxpayerTypeSchema,
   WithdrawalStatus: enums.WithdrawalStatusSchema,
+  SubOrderRefundReason: enums.SubOrderRefundReasonSchema,
+  NotificationType: enums.NotificationTypeSchema,
+  NotificationAudience: enums.NotificationAudienceSchema,
 };
 
 describe('enums mirror Prisma', () => {

@@ -1,5 +1,5 @@
 import { DomainError, OUTBOX_EVENT_SCHEMAS } from '@repo/core';
-import { toMoney } from '@repo/db';
+import { queueRefundSucceeded, toMoney } from '@repo/db';
 import { lockOrder } from '../domain/orders';
 import { PermanentError } from '../outbox/errors';
 import { defineHandler, type Tx } from '../outbox/handler';
@@ -23,7 +23,7 @@ export interface RefundRequestedDeps {
  *   amount, paymentAmount, reason, initiatedBy })` — before any lock: the order row is not held
  *   during the external call.
  * - SUCCEEDED → lock the order row, Refund SUCCEEDED + `providerRefundId` `WHERE status =
- *   'PENDING'`; then Payment CONFIRMED → REFUNDED once every sub-order of the order is REFUNDED /
+ *   'PENDING'` + outbox `refund.succeeded` (buyer email); then Payment CONFIRMED → REFUNDED once every sub-order of the order is REFUNDED /
  *   CANCELLED and the SUCCEEDED refunds of the payment cover its amount (the order lock makes
  *   sibling refunds see each other's result).
  * - FAILED → Refund FAILED (+ `providerRefundId` if any), error log = ops alert. Ledger untouched:
@@ -170,6 +170,12 @@ export function refundRequestedHandler(deps: RefundRequestedDeps) {
       return;
     }
     const paymentRefunded = await markPaymentRefundedIfComplete(ctx.tx, payment, event.orderId);
+    // Buyer email (T11.2, G6) — written with the SUCCEEDED mark, so exactly once.
+    await queueRefundSucceeded(ctx.tx, {
+      id: refund.id,
+      orderId: event.orderId,
+      subOrderId: refund.subOrderId,
+    });
     log.info({ provider: payment.provider, paymentRefunded }, 'refund succeeded');
   });
 }

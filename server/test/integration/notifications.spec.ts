@@ -20,9 +20,14 @@ describe('in-app notifications', () => {
     return { status: res.statusCode, json: res.body ? (JSON.parse(res.body) as unknown) : null };
   };
 
-  const notify = (userId: string, title: string, readAt: Date | null = null) =>
+  const notify = (
+    userId: string,
+    title: string,
+    readAt: Date | null = null,
+    audience: 'CUSTOMER' | 'VENDOR' = 'CUSTOMER',
+  ) =>
     t.db.notification.create({
-      data: { id: ulid(), userId, title, body: `${title} body`, readAt },
+      data: { id: ulid(), userId, title, body: `${title} body`, readAt, type: 'CRM', audience },
     });
 
   it('requires authentication', async () => {
@@ -94,5 +99,61 @@ describe('in-app notifications', () => {
     await notify(bob.id, 'b');
     await call(alice, 'POST', '/read-all');
     expect((await call(bob, 'GET', '/unread-count')).json).toEqual({ count: 1 });
+  });
+
+  it('filters by audience (storefront vs vendor portal) and maps type + data', async () => {
+    const alice = await makeUser(t.db);
+    await notify(alice.id, 'crm');
+    const orderId = ulid();
+    const subOrderId = ulid();
+    await t.db.notification.create({
+      data: {
+        id: ulid(),
+        userId: alice.id,
+        title: 'new order',
+        body: 'b',
+        type: 'ORDER',
+        audience: 'VENDOR',
+        linkPath: `/vendor/orders/${subOrderId}`,
+        data: { event: 'NEW_ORDER', orderId, subOrderId },
+      },
+    });
+    // A payload that no longer parses reads as null instead of breaking the list.
+    await t.db.notification.create({
+      data: {
+        id: ulid(),
+        userId: alice.id,
+        title: 'odd',
+        body: 'b',
+        type: 'SYSTEM',
+        audience: 'VENDOR',
+        data: { event: 'SOMETHING_NEW' },
+      },
+    });
+
+    type Item = { title: string; type: string; audience: string; data: unknown };
+    const all = (await call(alice, 'GET', '')).json as { items: Item[] };
+    expect(all.items.map((n) => n.title)).toEqual(['odd', 'new order', 'crm']);
+
+    const vendor = (await call(alice, 'GET', '?audience=VENDOR')).json as { items: Item[] };
+    expect(vendor.items.map((n) => n.title)).toEqual(['odd', 'new order']);
+    expect(vendor.items[1]).toMatchObject({
+      type: 'ORDER',
+      audience: 'VENDOR',
+      data: { event: 'NEW_ORDER', orderId, subOrderId },
+    });
+    expect(vendor.items[0]?.data).toBeNull();
+
+    const customer = (await call(alice, 'GET', '?audience=CUSTOMER')).json as { items: Item[] };
+    expect(customer.items.map((n) => n.title)).toEqual(['crm']);
+    expect(customer.items[0]).toMatchObject({ type: 'CRM', audience: 'CUSTOMER', data: null });
+
+    expect((await call(alice, 'GET', '/unread-count?audience=VENDOR')).json).toEqual({ count: 2 });
+    expect((await call(alice, 'GET', '/unread-count?audience=CUSTOMER')).json).toEqual({
+      count: 1,
+    });
+    expect((await call(alice, 'POST', '/read-all?audience=VENDOR')).status).toBe(204);
+    expect((await call(alice, 'GET', '/unread-count')).json).toEqual({ count: 1 });
+    expect((await call(alice, 'GET', '?audience=ADMIN')).status).toBe(422);
   });
 });

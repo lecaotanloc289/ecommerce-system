@@ -13,6 +13,10 @@ export const SETTINGS_BOUNDS = {
   refundWindowDays: { min: 0, max: 365 },
   paymentTimeoutMinutes: { min: 5, max: 1440 },
   maxCouponStack: { min: 1, max: 10 },
+  // Order SLA windows (T11.2, G5).
+  vendorAcceptHours: { min: 1, max: 720 },
+  vendorShipHours: { min: 1, max: 720 },
+  autoDeliverDays: { min: 1, max: 365 },
 } as const;
 
 export type IntegerField = keyof typeof SETTINGS_BOUNDS;
@@ -24,6 +28,9 @@ export interface SettingsFormValues {
   refundWindowDays: string;
   paymentTimeoutMinutes: string;
   maxCouponStack: string;
+  vendorAcceptHours: string;
+  vendorShipHours: string;
+  autoDeliverDays: string;
   supportedCurrencies: Currency[];
   defaultCurrency: Currency;
   /** Tax withheld at payout (G2), percent text (stored as basis points, at most 10%). */
@@ -53,6 +60,9 @@ export function settingsToForm(
     refundWindowDays: String(settings.refundWindowDays),
     paymentTimeoutMinutes: String(settings.paymentTimeoutMinutes),
     maxCouponStack: String(settings.maxCouponStack),
+    vendorAcceptHours: String(settings.vendorAcceptHours),
+    vendorShipHours: String(settings.vendorShipHours),
+    autoDeliverDays: String(settings.autoDeliverDays),
     supportedCurrencies: [...settings.supportedCurrencies],
     defaultCurrency: settings.defaultCurrency,
     vatWithhold: bpsToPercent(settings.vatWithholdBps),

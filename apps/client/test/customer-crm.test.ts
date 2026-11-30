@@ -24,7 +24,10 @@ const id = (n: number) => `01JD${String(n).padStart(22, '0')}`;
 function notification(n: number, overrides: Partial<Record<string, unknown>> = {}): Notification {
   return NotificationSchema.parse({
     id: id(n),
+    type: 'CRM',
+    audience: 'CUSTOMER',
     vendorId: null,
+    data: null,
     title: `Title ${n}`,
     body: 'Body',
     linkPath: null,

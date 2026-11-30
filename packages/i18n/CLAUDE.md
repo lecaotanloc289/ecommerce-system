@@ -43,6 +43,7 @@ Root export only (`@repo/i18n`), built by tsup to `dist/`.
 - **`customerCrm.*` namespace:** the storefront CRM screens (T9.3) — navbar bell, `/account/notifications`,
   `/account/preferences` (per-shop switches) and the public `/unsubscribe` page. (`crm.unsubscribe.*` /
   `crm.preferences.*` predate them and are unused: the unsubscribe API returns no shop name.)
+- **`orderLifecycle.*` namespace** (plan 2026-11-30 T11.2): `reason.*` (one label per `@repo/core` `SubOrderRefundReason`; `REFUND_REASON_KEYS` in `src/order-lifecycle.ts` maps the code → key, `test/order-lifecycle.test.ts` checks every code has vi + en text), `notification.*` (ORDER notification titles / bodies the worker renders), `storefront.*` (cancel dialog, refund reason note). Admin text for reject / countdown / bell / SLA settings is `admin.orderLifecycle.*`; the related emails are `email.vendorNewOrder`, `email.subOrderRefunded`, `email.refundSucceeded`.
 - Transactional email text lives under `email.*` (+ `paymentSession.description`, sent to payment
   providers); `@workers/jobs` renders it in the recipient's `User.primaryLocale` (`fromCoreLocale`).
 

@@ -15,6 +15,14 @@ export {
   crmSegmentCutoffs,
   crmSegmentThresholds,
 } from './crm.js';
+export {
+  findSalePayment,
+  queueRefundSucceeded,
+  refundSubOrderInTx,
+  type RefundRow,
+  type SubOrderRefundInput,
+  type SubOrderRefundResult,
+} from './sub-order-refund.js';
 
 // Re-export generated enums + types so consumers never import @prisma/client directly.
 export {
@@ -46,5 +54,8 @@ export {
   ZaloMessageStatus,
   TaxpayerType,
   WithdrawalStatus,
+  SubOrderRefundReason,
+  NotificationType,
+  NotificationAudience,
 } from '@prisma/client';
 export type { Prisma } from '@prisma/client';

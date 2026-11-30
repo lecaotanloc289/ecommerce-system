@@ -3,6 +3,7 @@ import type { OutboxHandler } from '../outbox/handler';
 import { crmHandlers, crmSubOrderDelivered, fanOut } from './crm';
 import { liveSessionHandlers, type LiveDeps } from './live-session';
 import { emailHandlers, type EmailDeps } from './notifications';
+import { orderLifecycleEmails, orderLifecycleNotifications } from './order-lifecycle';
 import { paymentRequestedHandler, type PaymentRequestedDeps } from './payment-requested';
 import { refundRequestedHandler, type RefundRequestedDeps } from './refund-requested';
 
@@ -19,10 +20,24 @@ export function createHandlers(
   deps: HandlerDeps,
 ): Partial<Record<OutboxEventType | LiveOutboxEventType, OutboxHandler>> {
   const email = emailHandlers(deps);
+  const crm = crmHandlers();
+  const inApp = orderLifecycleNotifications;
+  const lifecycleEmail = orderLifecycleEmails(deps);
   return {
     ...email,
-    'sub-order.delivered': fanOut(crmSubOrderDelivered, email['sub-order.delivered']),
-    ...crmHandlers(),
+    ...crm,
+    // Order lifecycle (T11.2, G6): in-app notifications (DB) first, emails last.
+    'order.paid': fanOut(inApp['order.paid'], email['order.paid'], lifecycleEmail['order.paid']),
+    'sub-order.accepted': inApp['sub-order.accepted'],
+    'sub-order.shipped': fanOut(inApp['sub-order.shipped'], email['sub-order.shipped']),
+    'sub-order.delivered': fanOut(
+      crmSubOrderDelivered,
+      inApp['sub-order.delivered'],
+      email['sub-order.delivered'],
+    ),
+    'sub-order.completed': fanOut(crm['sub-order.completed'], inApp['sub-order.completed']),
+    'sub-order.refunded': fanOut(inApp['sub-order.refunded'], lifecycleEmail['sub-order.refunded']),
+    'refund.succeeded': lifecycleEmail['refund.succeeded'],
     'payment.requested': paymentRequestedHandler(deps),
     'refund.requested': refundRequestedHandler(deps),
     ...(deps.live ? liveSessionHandlers(deps.live) : {}),

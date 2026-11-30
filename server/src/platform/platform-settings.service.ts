@@ -26,6 +26,9 @@ function toSettings(row: SettingsRow): PlatformSettings {
     crmVipMinOrders: row.crmVipMinOrders,
     crmMaxCampaignsPerWeek: row.crmMaxCampaignsPerWeek,
     crmMaxMarketingPerCustomerPerWeek: row.crmMaxMarketingPerCustomerPerWeek,
+    vendorAcceptHours: row.vendorAcceptHours,
+    vendorShipHours: row.vendorShipHours,
+    autoDeliverDays: row.autoDeliverDays,
     updatedAt: row.updatedAt.toISOString(),
     vatWithholdBps: row.vatWithholdBps,
     pitWithholdBps: row.pitWithholdBps,
@@ -108,6 +111,9 @@ export class PlatformSettingsService {
           minWithdrawalAmount: toDbAmount(body.minWithdrawal),
           minWithdrawalCurrency: body.minWithdrawal.currency,
         }),
+        ...(body.vendorAcceptHours !== undefined && { vendorAcceptHours: body.vendorAcceptHours }),
+        ...(body.vendorShipHours !== undefined && { vendorShipHours: body.vendorShipHours }),
+        ...(body.autoDeliverDays !== undefined && { autoDeliverDays: body.autoDeliverDays }),
       };
       return tx.platformSettings.update({ where: { id }, data });
     });

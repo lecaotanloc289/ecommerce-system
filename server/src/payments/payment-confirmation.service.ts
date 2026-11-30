@@ -239,9 +239,11 @@ export class PaymentConfirmationService {
       where: { orderId: order.id, status: 'PENDING', id: { not: paymentId } },
       data: { status: 'FAILED' },
     });
+    const paidAt = new Date();
     const paid = await tx.subOrder.updateMany({
       where: { orderId: order.id, status: 'AWAITING_PAYMENT' },
-      data: { status: 'PAID' },
+      // `paidAt` starts the shop's accept window (G5 SLA).
+      data: { status: 'PAID', paidAt },
     });
     if (paid.count !== subOrders.length) {
       throw new Error(`markOrderPaid: sub-orders of ${order.id} changed under the order lock`);
@@ -250,7 +252,7 @@ export class PaymentConfirmationService {
       tx,
       subOrders.map((so) => so.id),
       'PAID',
-      new Date(),
+      paidAt,
     );
 
     await this.commitStock(

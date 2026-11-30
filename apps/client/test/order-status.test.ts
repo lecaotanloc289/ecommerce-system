@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   canCancelOrder,
+  canCancelSubOrder,
   canConfirmReceived,
   canPayOrder,
   isPaymentSettled,
   reviewHref,
   paymentOutcome,
+  refundSource,
   subOrderTimeline,
 } from '../src/lib/order-status';
 
@@ -100,5 +102,29 @@ describe('payment outcome + actions', () => {
     expect(reviewHref({ id, status: 'SHIPPED' }, item)).toBeNull();
     expect(reviewHref({ id, status: 'REFUNDED' }, item)).toBeNull();
     expect(reviewHref({ id, status: 'DELIVERED' }, { productSlug: null })).toBeNull();
+  });
+});
+
+describe('order lifecycle (T11.2)', () => {
+  it('only a PAID sub-order (not yet accepted) can be cancelled by the buyer', () => {
+    expect(canCancelSubOrder({ status: 'PAID' })).toBe(true);
+    for (const status of [
+      'AWAITING_PAYMENT',
+      'PROCESSING',
+      'SHIPPED',
+      'DELIVERED',
+      'COMPLETED',
+      'REFUNDED',
+      'CANCELLED',
+    ] as const) {
+      expect(canCancelSubOrder({ status })).toBe(false);
+    }
+  });
+
+  it('tells who ended a refunded sub-order from its reason', () => {
+    expect(refundSource('VENDOR_OUT_OF_STOCK')).toBe('shop');
+    expect(refundSource('CUSTOMER_OTHER')).toBe('you');
+    expect(refundSource('SLA_ACCEPT_EXPIRED')).toBe('system');
+    expect(refundSource(null)).toBeNull();
   });
 });

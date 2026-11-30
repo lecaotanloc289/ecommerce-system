@@ -70,12 +70,18 @@ const INTEGER_FIELDS: readonly {
     | 'admin.platform.settings.holdPeriodDays'
     | 'admin.platform.settings.refundWindowDays'
     | 'admin.platform.settings.paymentTimeoutMinutes'
-    | 'admin.platform.settings.maxCouponStack';
+    | 'admin.platform.settings.maxCouponStack'
+    | 'admin.orderLifecycle.settingsVendorAcceptHours'
+    | 'admin.orderLifecycle.settingsVendorShipHours'
+    | 'admin.orderLifecycle.settingsAutoDeliverDays';
 }[] = [
   { field: 'holdPeriodDays', labelKey: 'admin.platform.settings.holdPeriodDays' },
   { field: 'refundWindowDays', labelKey: 'admin.platform.settings.refundWindowDays' },
   { field: 'paymentTimeoutMinutes', labelKey: 'admin.platform.settings.paymentTimeoutMinutes' },
   { field: 'maxCouponStack', labelKey: 'admin.platform.settings.maxCouponStack' },
+  { field: 'vendorAcceptHours', labelKey: 'admin.orderLifecycle.settingsVendorAcceptHours' },
+  { field: 'vendorShipHours', labelKey: 'admin.orderLifecycle.settingsVendorShipHours' },
+  { field: 'autoDeliverDays', labelKey: 'admin.orderLifecycle.settingsAutoDeliverDays' },
 ];
 
 export function SettingsForm({ settings }: { settings: Omit<PlatformSettings, 'id'> }) {
