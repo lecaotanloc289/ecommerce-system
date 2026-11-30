@@ -121,13 +121,21 @@ describe('RefreshTokenStore (Redis)', () => {
     await expect(redis.smembers('auth:rt:user:user1')).resolves.toEqual([]);
   });
 
-  it('marks MFA only on a live family of the same user (never resurrects a deleted one)', async () => {
+  it('marks MFA (the factor id) only on a live admin family of the same user', async () => {
     await store.createFamily('fam1', 'user1', 'hash-a', 60, admin);
-    await expect(store.markMfaVerified('fam1', 'user2')).resolves.toBe(false);
-    await expect(store.markMfaVerified('fam1', 'user1')).resolves.toBe(true);
-    await expect(store.getFamily('fam1')).resolves.toMatchObject({ mfaVerified: true });
+    await store.createFamily('web1', 'user1', 'hash-w', 60, { app: 'web' });
+    await expect(store.markMfaVerified('fam1', 'user2', 'F1')).resolves.toBe(false);
+    await expect(store.markMfaVerified('web1', 'user1', 'F1')).resolves.toBe(false);
+    await expect(store.markMfaVerified('fam1', 'user1', 'F1')).resolves.toBe(true);
+    await expect(store.getFamily('fam1')).resolves.toMatchObject({ mfaFactorId: 'F1' });
+    // clearing another factor id is a no-op; the recorded one is removed
+    await store.clearMfaVerified('fam1', 'F0');
+    await expect(store.getFamily('fam1')).resolves.toMatchObject({ mfaFactorId: 'F1' });
+    await store.clearMfaVerified('fam1', 'F1');
+    await expect(store.getFamily('fam1')).resolves.toMatchObject({ mfaFactorId: null });
+    // never resurrects a deleted family
     await store.revokeFamily('fam1', 'user1');
-    await expect(store.markMfaVerified('fam1', 'user1')).resolves.toBe(false);
+    await expect(store.markMfaVerified('fam1', 'user1', 'F1')).resolves.toBe(false);
     await expect(redis.exists('auth:rt:family:fam1')).resolves.toBe(0);
   });
 
@@ -142,7 +150,7 @@ describe('RefreshTokenStore (Redis)', () => {
 
       const sessions = await store.listSessions('user1');
       expect(sessions.map((s) => s.familyId)).toEqual(['new']);
-      expect(sessions[0]).toMatchObject({ app: 'web', mfaVerified: false });
+      expect(sessions[0]).toMatchObject({ app: 'web', mfaFactorId: null });
       await expect(redis.smembers('auth:rt:user:user1')).resolves.toEqual(['new']);
     });
 

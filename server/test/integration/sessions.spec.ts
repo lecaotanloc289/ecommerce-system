@@ -113,6 +113,19 @@ describe('Login sessions', () => {
     await expect(t.db.auditLog.count({ where: { action: 'session.revoke-all' } })).resolves.toBe(1);
   });
 
+  it('revoke-all with a token that names no session refuses (401) instead of signing out everything', async () => {
+    const user = await makeUser(t.db);
+    const session = await login(user, 'web');
+    const res = await t.app.inject({
+      method: 'POST',
+      url: '/v1/me/sessions/revoke-all',
+      headers: { ...(await t.authHeader(user)), 'idempotency-key': '01J9ZQ4V6N5X8Y7W3T2R1P0S04' },
+    });
+    expect(res.statusCode).toBe(401);
+    expect(res.json()).toMatchObject({ errorCode: 'auth.error.token-invalid' });
+    expect((await refreshWith(session.cookie)).statusCode).toBe(200);
+  });
+
   it('TokenService.revokeAllForUser (for account bans) ends every session of the user', async () => {
     const user = await makeUser(t.db);
     const bystander = await makeUser(t.db);

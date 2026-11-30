@@ -10,6 +10,7 @@ import { MFA_RECOVERY_CODE_ALPHABET, MFA_RECOVERY_CODE_COUNT } from '@repo/core'
 
 const VERSION = 'v1';
 const IV_BYTES = 12;
+const TAG_BYTES = 16;
 const RECOVERY_CODE_LENGTH = 10;
 
 /**
@@ -49,7 +50,10 @@ export class MfaCrypto {
     if (version !== VERSION || iv === undefined || tag === undefined || data === undefined) {
       throw new Error('Unrecognised MFA secret format');
     }
-    const decipher = createDecipheriv('aes-256-gcm', this.key, Buffer.from(iv, 'base64url'));
+    // A fixed 16-byte tag: never accept a truncated one (easier to forge).
+    const decipher = createDecipheriv('aes-256-gcm', this.key, Buffer.from(iv, 'base64url'), {
+      authTagLength: TAG_BYTES,
+    });
     decipher.setAAD(Buffer.from(userId, 'utf8'));
     decipher.setAuthTag(Buffer.from(tag, 'base64url'));
     return Buffer.concat([

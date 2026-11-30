@@ -6,6 +6,8 @@ import { type AuthApp, AuthAppSchema } from './auth.schemas';
  *
  *   auth:rt:family:<fid>  hash { userId, current, prev?, rotatedAt?, app?, createdAt?, lastUsedAt?,
  *                                ip?, ua?, mfa? }                EX <refresh ttl, sliding>
+ *   (`mfa` = id of the TOTP factor the session passed — a re-enrolled factor has a new id, so an
+ *   old session never counts as verified for it)
  *   auth:rt:user:<userId> set of the user's family ids          EX <refresh ttl, sliding>
  *
  * The per-user set is the session index (`GET /v1/me/sessions`, `revokeAllForUser`). It may hold
@@ -29,8 +31,8 @@ export interface SessionRecord {
   lastUsedAt: number | null;
   ip: string | null;
   userAgent: string | null;
-  /** The session passed the admin second factor (G9). */
-  mfaVerified: boolean;
+  /** Id of the TOTP factor this session passed (G9); verified only while that factor is the user's. */
+  mfaFactorId: string | null;
 }
 
 /** Request facts recorded on a session (shown to the user in the session list). */
@@ -69,7 +71,7 @@ export function parseSessionRecord(
     lastUsedAt: toNumber(hash.lastUsedAt ?? hash.rotatedAt),
     ip: hash.ip || null,
     userAgent: hash.ua || null,
-    mfaVerified: hash.mfa === '1',
+    mfaFactorId: hash.mfa || null,
   };
 }
 

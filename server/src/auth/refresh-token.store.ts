@@ -61,12 +61,20 @@ return -1
 `;
 
 /**
- * Marks a family as having passed the second factor — only if it still exists and belongs to the
- * user (HSET on a deleted key would resurrect it without a TTL). KEYS: family. ARGV: userId.
+ * Records that a family passed the second factor `factorId` — only if it still exists, belongs to
+ * the user and is an admin session (HSET on a deleted key would resurrect it without a TTL).
+ * KEYS: family. ARGV: userId, factorId.
  */
 const MARK_MFA_LUA = `
 if redis.call('HGET', KEYS[1], 'userId') ~= ARGV[1] then return 0 end
-redis.call('HSET', KEYS[1], 'mfa', '1')
+if redis.call('HGET', KEYS[1], 'app') ~= 'admin' then return 0 end
+redis.call('HSET', KEYS[1], 'mfa', ARGV[2])
+return 1
+`;
+
+/** Forgets the factor a family passed (only `factorId`). KEYS: family. ARGV: factorId. */
+const CLEAR_MFA_LUA = `
+if redis.call('HGET', KEYS[1], 'mfa') == ARGV[1] then redis.call('HDEL', KEYS[1], 'mfa') end
 return 1
 `;
 
@@ -160,9 +168,17 @@ export class RefreshTokenStore {
     return parseSessionRecord(familyId, await this.redis.hgetall(familyKey(familyId)));
   }
 
-  /** Records that the family passed the second factor; false if it is gone or not the user's. */
-  async markMfaVerified(familyId: string, userId: string): Promise<boolean> {
-    return (await this.redis.eval(MARK_MFA_LUA, 1, familyKey(familyId), userId)) === 1;
+  /**
+   * Records that the family passed TOTP factor `factorId`; false if it is gone, not the user's or
+   * not an admin session.
+   */
+  async markMfaVerified(familyId: string, userId: string, factorId: string): Promise<boolean> {
+    return (await this.redis.eval(MARK_MFA_LUA, 1, familyKey(familyId), userId, factorId)) === 1;
+  }
+
+  /** Undoes `markMfaVerified` (only if the family still records `factorId`). */
+  async clearMfaVerified(familyId: string, factorId: string): Promise<void> {
+    await this.redis.eval(CLEAR_MFA_LUA, 1, familyKey(familyId), factorId);
   }
 
   listSessions(userId: string): Promise<SessionRecord[]> {

@@ -13,6 +13,7 @@ import {
   type MfaStatus,
   normalizeRecoveryCode,
   type Role,
+  type TokenResponse,
 } from '@repo/core';
 import type { Prisma } from '@repo/db';
 import type { FastifyRequest } from 'fastify';
@@ -39,17 +40,19 @@ const PRIVILEGED_ROLES: Role[] = [
 const PLATFORM_ROLES: Role[] = ['PLATFORM_STAFF', 'PLATFORM_ADMIN'];
 
 /**
- * Failure counter per user: INCR; the window starts at the first miss and restarts at the
- * `MFA_MAX_FAILED_ATTEMPTS`-th, so a lock always lasts the full `MFA_LOCKOUT_SECONDS`.
- * KEYS: counter. ARGV: ttl, max. Returns the new count.
+ * Claims one code attempt for a user, atomically, BEFORE the code is checked — so parallel
+ * guesses cannot all slip past a read-then-increment check. The window starts at the first attempt
+ * and restarts at the `max`-th, so a lock lasts the full `ttl` after it; attempts beyond `max` do
+ * not extend it. A successful attempt deletes the key. KEYS: counter. ARGV: ttl, max.
+ * Returns { attempt number, seconds left }.
  */
-const FAIL_LUA = `
+const CLAIM_ATTEMPT_LUA = `
 local n = redis.call('INCR', KEYS[1])
 if n == 1 or n == tonumber(ARGV[2]) then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
-return n
+return { n, redis.call('TTL', KEYS[1]) }
 `;
 
-function failKey(userId: string): string {
+function attemptsKey(userId: string): string {
   return `auth:mfa:fail:${userId}`;
 }
 
@@ -57,11 +60,13 @@ type Factor = Prisma.MfaFactorGetPayload<object>;
 type CodeKind = 'totp' | 'recovery';
 
 /**
- * Admin second factor (decision G9): TOTP via otplib (`totp.ts`, no hand-written algorithm), encrypted
- * secrets, hashed one-time recovery codes, anti-replay (a code is accepted only for a later time
- * step than the last one, compare-and-set in the DB) and a temporary lock after
- * `MFA_MAX_FAILED_ATTEMPTS` wrong codes. A verified session is remembered on its refresh-token
- * family (`TokenService.completeMfa`), so every token the session mints carries `mfa: verified`.
+ * Admin second factor (decision G9): TOTP via otplib (`totp.ts`, no hand-written algorithm),
+ * encrypted secrets, hashed one-time recovery codes, anti-replay (a code is accepted only for a
+ * later time step than the last one, compare-and-set in the DB) and a temporary lock after
+ * `MFA_MAX_FAILED_ATTEMPTS` attempts without success. A passed factor is remembered on the
+ * session's refresh-token family as the factor's id (`TokenService.markSessionMfa`), so every token
+ * the session mints carries `mfa: verified` — for that factor only (a re-enrolled factor has a new
+ * id). Every code-taking call needs the caller's admin session.
  */
 @Injectable()
 export class MfaService {
@@ -97,7 +102,7 @@ export class MfaService {
     };
   }
 
-  /** New pending secret (replaces an unconfirmed one). Vendor / platform users only. */
+  /** New pending secret (replaces an unconfirmed one). Vendor / platform users, admin sessions. */
   async startEnrollment(user: AuthUser): Promise<MfaEnrollment> {
     const crypto = this.requireCrypto();
     const db = this.prisma.client;
@@ -105,6 +110,7 @@ export class MfaService {
       where: { userId: user.id, role: { in: PRIVILEGED_ROLES } },
     });
     if (privileged === 0) throw new DomainError('common.error.forbidden');
+    await this.requireAdminSession(user);
     const existing = await db.mfaFactor.findUnique({ where: { userId: user.id } });
     if (existing?.enabledAt) throw new DomainError('auth.error.mfa-already-enabled');
 
@@ -134,21 +140,26 @@ export class MfaService {
     };
   }
 
-  /** Confirms the pending secret with a TOTP code: factor on, this session verified, codes issued. */
+  /**
+   * Confirms the pending secret with a TOTP code: this session is marked first (so a session lost
+   * meanwhile fails BEFORE anything is enabled), then the factor is enabled and the recovery codes
+   * stored in one transaction; the response always carries the codes once the factor is on.
+   */
   async confirmEnrollment(
     user: AuthUser,
     code: string,
     request: FastifyRequest,
   ): Promise<MfaEnrollmentResult> {
     const crypto = this.requireCrypto();
-    await this.assertNotLocked(user.id);
-    await this.requireAdminSession(user);
+    const sessionId = await this.requireAdminSession(user);
     const factor = await this.prisma.client.mfaFactor.findUnique({ where: { userId: user.id } });
     if (!factor) throw new DomainError('auth.error.mfa-not-enrolled');
     if (factor.enabledAt) throw new DomainError('auth.error.mfa-already-enabled');
+    const attempt = await this.claimAttempt(user.id);
 
     const step = isTotpCode(code) ? await this.totpStep(factor, code, user.id, crypto) : null;
-    if (step === null) return this.fail(user.id, request);
+    if (step === null) return this.fail(user.id, attempt, request);
+    await this.tokens.markSessionMfa(user.id, sessionId, factor.id);
     const codes = generateRecoveryCodes();
     const enabled = await this.prisma.client.$transaction(async (tx) => {
       const updated = await tx.mfaFactor.updateMany({
@@ -159,29 +170,32 @@ export class MfaService {
       await this.replaceRecoveryCodes(tx, user.id, codes, crypto);
       return true;
     });
-    if (!enabled) await this.fail(user.id, request);
-    await this.clearFailures(user.id);
-
-    const token = await this.tokens.completeMfa(user.id, user.sessionId ?? '');
+    if (!enabled) {
+      // Lost a race (same code used elsewhere, or a concurrent confirmation): undo the mark.
+      await this.tokens.forgetSessionMfa(sessionId, factor.id);
+      return this.fail(user.id, attempt, request);
+    }
+    await this.clearAttempts(user.id);
     await this.audit.recordSafely({
       ...this.audit.contextFrom(request),
       action: 'mfa.enable',
       targetType: 'user',
       targetId: user.id,
     });
+    const token = await this.tokens.verifiedSessionToken(user.id, sessionId, factor.id);
     return { token, recoveryCodes: codes.map(formatRecoveryCode) };
   }
 
   /** Second-factor challenge for this session: a TOTP code or a recovery code. */
-  async verify(user: AuthUser, code: string, request: FastifyRequest) {
+  async verify(user: AuthUser, code: string, request: FastifyRequest): Promise<TokenResponse> {
     const crypto = this.requireCrypto();
-    await this.assertNotLocked(user.id);
-    await this.requireAdminSession(user);
+    const sessionId = await this.requireAdminSession(user);
     const factor = await this.enabledFactor(user.id);
+    const attempt = await this.claimAttempt(user.id);
     const kind = await this.consume(factor, code, user.id, crypto);
-    if (!kind) return this.fail(user.id, request);
-    await this.clearFailures(user.id);
-    const token = await this.tokens.completeMfa(user.id, user.sessionId ?? '');
+    if (!kind) return this.fail(user.id, attempt, request);
+    await this.clearAttempts(user.id);
+    await this.tokens.markSessionMfa(user.id, sessionId, factor.id);
     await this.audit.recordSafely({
       ...this.audit.contextFrom(request),
       action: 'mfa.verify',
@@ -189,17 +203,18 @@ export class MfaService {
       targetId: user.id,
       metadata: { method: kind },
     });
-    return token;
+    return this.tokens.verifiedSessionToken(user.id, sessionId, factor.id);
   }
 
   /** Turns the caller's own factor off (needs a valid code); codes go with it. */
   async disable(user: AuthUser, code: string, request: FastifyRequest): Promise<void> {
     const crypto = this.requireCrypto();
-    await this.assertNotLocked(user.id);
+    await this.requireAdminSession(user);
     const factor = await this.enabledFactor(user.id);
+    const attempt = await this.claimAttempt(user.id);
     const kind = await this.consume(factor, code, user.id, crypto);
-    if (!kind) return this.fail(user.id, request);
-    await this.clearFailures(user.id);
+    if (!kind) return this.fail(user.id, attempt, request);
+    await this.clearAttempts(user.id);
     await this.removeFactor(this.prisma.client, user.id);
     await this.audit.recordSafely({
       ...this.audit.contextFrom(request),
@@ -217,11 +232,12 @@ export class MfaService {
     request: FastifyRequest,
   ): Promise<MfaRecoveryCodes> {
     const crypto = this.requireCrypto();
-    await this.assertNotLocked(user.id);
+    await this.requireAdminSession(user);
     const factor = await this.enabledFactor(user.id);
+    const attempt = await this.claimAttempt(user.id);
     const kind = await this.consume(factor, code, user.id, crypto);
-    if (!kind) return this.fail(user.id, request);
-    await this.clearFailures(user.id);
+    if (!kind) return this.fail(user.id, attempt, request);
+    await this.clearAttempts(user.id);
     const codes = generateRecoveryCodes();
     await this.prisma.client.$transaction((tx) =>
       this.replaceRecoveryCodes(tx, user.id, codes, crypto),
@@ -249,7 +265,7 @@ export class MfaService {
       if (!exists) throw new DomainError('common.error.not-found', { id: userId });
       await this.removeFactor(tx, userId);
     });
-    await this.clearFailures(userId);
+    await this.clearAttempts(userId);
     const revokedSessions = await this.tokens.revokeAllForUser(userId);
     return { revokedSessions };
   }
@@ -261,11 +277,17 @@ export class MfaService {
     return this.crypto;
   }
 
-  /** Verification is remembered per session, so it needs the caller's live admin session. */
-  private async requireAdminSession(user: AuthUser): Promise<void> {
+  /**
+   * The caller's live admin session id. A token without `sid` (minted before the claim existed)
+   * → 401 `auth.error.token-invalid`: the SDK refreshes (the new token has it) and retries. A gone,
+   * foreign or storefront session → 401 `auth.error.refresh-revoked` (sign in again).
+   */
+  private async requireAdminSession(user: AuthUser): Promise<string> {
+    if (user.sessionId === undefined) throw new DomainError('auth.error.token-invalid');
     if (!(await this.tokens.adminSession(user.id, user.sessionId))) {
       throw new DomainError('auth.error.refresh-revoked');
     }
+    return user.sessionId;
   }
 
   private async enabledFactor(userId: string): Promise<Factor> {
@@ -342,43 +364,45 @@ export class MfaService {
     await db.mfaFactor.deleteMany({ where: { userId } });
   }
 
-  private async assertNotLocked(userId: string): Promise<void> {
-    const raw = await this.redis.get(failKey(userId));
-    if (raw !== null && Number(raw) >= MFA_MAX_FAILED_ATTEMPTS) {
-      const ttl = await this.redis.ttl(failKey(userId));
-      throw new DomainError('auth.error.mfa-locked', {
-        retryAfterSeconds: ttl > 0 ? ttl : MFA_LOCKOUT_SECONDS,
-      });
-    }
-  }
-
-  private async countFailure(userId: string): Promise<number> {
-    const count = await this.redis.eval(
-      FAIL_LUA,
+  /**
+   * Claims one attempt (atomic INCR before the check). Past `MFA_MAX_FAILED_ATTEMPTS` → 429
+   * `auth.error.mfa-locked {retryAfterSeconds}`, even for a right code. Returns the attempt number.
+   */
+  private async claimAttempt(userId: string): Promise<number> {
+    const result = await this.redis.eval(
+      CLAIM_ATTEMPT_LUA,
       1,
-      failKey(userId),
+      attemptsKey(userId),
       String(MFA_LOCKOUT_SECONDS),
       String(MFA_MAX_FAILED_ATTEMPTS),
     );
-    return typeof count === 'number' ? count : Number(count);
+    const [attempt, ttl] = Array.isArray(result) ? result.map(Number) : [Number.NaN, 0];
+    if (attempt === undefined || Number.isNaN(attempt)) {
+      throw new DomainError('common.error.internal', { reason: 'mfa-attempt-counter' });
+    }
+    if (attempt > MFA_MAX_FAILED_ATTEMPTS) {
+      throw new DomainError('auth.error.mfa-locked', {
+        retryAfterSeconds: ttl !== undefined && ttl > 0 ? ttl : MFA_LOCKOUT_SECONDS,
+      });
+    }
+    return attempt;
   }
 
-  /** Counts a wrong code, audits the moment the lock starts, and throws `mfa-code-invalid`. */
-  private async fail(userId: string, request: FastifyRequest): Promise<never> {
-    const count = await this.countFailure(userId);
-    if (count === MFA_MAX_FAILED_ATTEMPTS) {
+  /** A wrong code: audits the attempt that starts the lock, then 422 `mfa-code-invalid`. */
+  private async fail(userId: string, attempt: number, request: FastifyRequest): Promise<never> {
+    if (attempt === MFA_MAX_FAILED_ATTEMPTS) {
       await this.audit.recordSafely({
         ...this.audit.contextFrom(request),
         action: 'mfa.locked',
         targetType: 'user',
         targetId: userId,
-        metadata: { failedAttempts: count },
+        metadata: { failedAttempts: attempt },
       });
     }
     throw new DomainError('auth.error.mfa-code-invalid');
   }
 
-  private async clearFailures(userId: string): Promise<void> {
-    await this.redis.del(failKey(userId));
+  private async clearAttempts(userId: string): Promise<void> {
+    await this.redis.del(attemptsKey(userId));
   }
 }

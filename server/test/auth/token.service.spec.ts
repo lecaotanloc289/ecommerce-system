@@ -304,13 +304,13 @@ describe('TokenService', () => {
   });
 
   describe('second factor (G9) and sessions', () => {
-    const withFactor = (enabled: boolean) => ({
+    const withFactor = (factorId: string | null) => ({
       id: USER_ID,
       roles: [
         { role: 'CUSTOMER', vendorId: null, vendor: null },
         { role: 'PLATFORM_ADMIN', vendorId: null, vendor: null },
       ],
-      mfaFactor: enabled ? { enabledAt: new Date() } : null,
+      mfaFactor: factorId ? { id: factorId, enabledAt: new Date() } : null,
     });
     const claimsOf = (token: string) => service.verifyAccessToken(token);
 
@@ -322,51 +322,67 @@ describe('TokenService', () => {
       expect(mfaClaim(true, true)).toBe('verified');
     });
 
-    it('an enrolled user’s admin session is pending until completeMfa, then stays verified', async () => {
-      findUnique.mockResolvedValue(withFactor(true));
+    it('an enrolled user’s admin session is pending until it passes the factor, then stays verified', async () => {
+      findUnique.mockResolvedValue(withFactor('F1'));
       const first = await service.startSession(USER_ID, 'admin');
       const rotated = await service.rotate(first);
       expect((await claimsOf(rotated.access.accessToken)).mfa).toBe('pending');
 
       const sid = (await claimsOf(rotated.access.accessToken)).sid ?? '';
-      const verified = await service.completeMfa(USER_ID, sid);
+      await service.markSessionMfa(USER_ID, sid, 'F1');
+      const verified = await service.verifiedSessionToken(USER_ID, sid, 'F1');
       expect(await claimsOf(verified.accessToken)).toMatchObject({ mfa: 'verified', sid });
       // later refreshes of the same family keep the claim
       const again = await service.rotate(rotatedToken(rotated));
       expect((await claimsOf(again.access.accessToken)).mfa).toBe('verified');
     });
 
-    it('a verified session loses the claim when the factor is gone (reset / disabled)', async () => {
-      findUnique.mockResolvedValue(withFactor(true));
-      const first = await service.startSession(USER_ID, 'admin');
-      const rotated = await service.rotate(first);
-      await service.completeMfa(USER_ID, (await claimsOf(rotated.access.accessToken)).sid ?? '');
-      findUnique.mockResolvedValue(withFactor(false));
-      const again = await service.rotate(rotatedToken(rotated));
-      expect((await claimsOf(again.access.accessToken)).mfa).toBeUndefined();
+    it('a passed factor counts only while it is the user’s factor (disabled, reset or re-enrolled)', async () => {
+      findUnique.mockResolvedValue(withFactor('F1'));
+      const rotated = await service.rotate(await service.startSession(USER_ID, 'admin'));
+      await service.markSessionMfa(
+        USER_ID,
+        (await claimsOf(rotated.access.accessToken)).sid ?? '',
+        'F1',
+      );
+
+      findUnique.mockResolvedValue(withFactor(null));
+      const disabled = await service.rotate(rotatedToken(rotated));
+      expect((await claimsOf(disabled.access.accessToken)).mfa).toBeUndefined();
+
+      // re-enrolled from another device: a new factor id — this session must pass it again
+      findUnique.mockResolvedValue(withFactor('F2'));
+      const reEnrolled = await service.rotate(rotatedToken(disabled));
+      expect((await claimsOf(reEnrolled.access.accessToken)).mfa).toBe('pending');
     });
 
-    it('storefront tokens never carry the mfa claim, and web sessions cannot complete MFA', async () => {
-      findUnique.mockResolvedValue(withFactor(true));
+    it('storefront tokens never carry the mfa claim, and web sessions cannot be marked', async () => {
+      findUnique.mockResolvedValue(withFactor('F1'));
       const rotated = await service.rotate(await service.startSession(USER_ID, 'web'));
       const claims = await claimsOf(rotated.access.accessToken);
       expect(claims.mfa).toBeUndefined();
       await expectDomainError(
-        service.completeMfa(USER_ID, claims.sid ?? ''),
+        service.markSessionMfa(USER_ID, claims.sid ?? '', 'F1'),
         'auth.error.refresh-revoked',
       );
     });
 
-    it('completeMfa refuses another user’s or a revoked session', async () => {
-      findUnique.mockResolvedValue(withFactor(true));
+    it('marking refuses another user’s or a revoked session; forgetting undoes it', async () => {
+      findUnique.mockResolvedValue(withFactor('F1'));
       const token = await service.startSession(USER_ID, 'admin');
       const [sid = ''] = [...store.families.keys()];
       await expectDomainError(
-        service.completeMfa('01J9ZQ4V6N5X8Y7W3T2R1P0OTH', sid),
+        service.markSessionMfa('01J9ZQ4V6N5X8Y7W3T2R1P0OTH', sid, 'F1'),
         'auth.error.refresh-revoked',
       );
+      await service.markSessionMfa(USER_ID, sid, 'F1');
+      await service.forgetSessionMfa(sid, 'F1');
+      expect(store.families.get(sid)?.mfa).toBeUndefined();
       await service.revoke(token);
-      await expectDomainError(service.completeMfa(USER_ID, sid), 'auth.error.refresh-revoked');
+      await expectDomainError(
+        service.markSessionMfa(USER_ID, sid, 'F1'),
+        'auth.error.refresh-revoked',
+      );
     });
 
     it('revokeSession is scoped to the owner; revokeAllForUser can keep the current one', async () => {

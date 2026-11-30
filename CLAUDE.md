@@ -452,6 +452,8 @@ OutboxEvent
 
 Vendor ─── VendorCustomer (tags) / VendorCustomerNote / CrmAutomation / CrmCampaign
 User ─── CustomerVendorPreference (consent) / CrmConsentEvent (append-only) / Notification
+User ─── MfaFactor? (admin TOTP 2FA, encrypted secret) / MfaRecoveryCode[] (HMAC only, one use)
+AuditLog (append-only, no FKs: actor, roles, vendor, action, target, request id, IP, redacted metadata)
 CrmMessage (one row per scheduled send: SCHEDULED → SENT / SKIPPED / FAILED)
 ```
 

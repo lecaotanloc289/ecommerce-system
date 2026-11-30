@@ -89,7 +89,8 @@ const PLATFORM_ROLES: ReadonlySet<Role> = new Set([Role.PLATFORM_STAFF, Role.PLA
 
 interface CurrentClaims {
   claims: AccessTokenClaimsInput;
-  mfaEnabled: boolean;
+  /** Id of the user's enabled TOTP factor, null without one. */
+  mfaFactorId: string | null;
 }
 
 export function hashToken(token: string): string {
@@ -123,12 +124,12 @@ export class TokenService {
    */
   async issueAccessToken(userId: string, app: AuthApp): Promise<TokenResponse | null> {
     const current = await this.currentClaims(userId);
-    return current && this.signAccessToken(this.sessionClaims(current, app, undefined, false));
+    return current && this.signAccessToken(this.sessionClaims(current, app, undefined, null));
   }
 
   /**
-   * The user's unscoped claims from their current UserRole rows + whether they have an enabled
-   * TOTP factor; null if the user is gone.
+   * The user's unscoped claims from their current UserRole rows + their enabled TOTP factor (id);
+   * null if the user is gone.
    */
   private async currentClaims(userId: string): Promise<CurrentClaims | null> {
     const user = await this.prisma.client.user.findUnique({
@@ -139,26 +140,31 @@ export class TokenService {
           select: { role: true, vendorId: true, vendor: { select: { status: true } } },
           orderBy: { createdAt: 'asc' },
         },
-        mfaFactor: { select: { enabledAt: true } },
+        mfaFactor: { select: { id: true, enabledAt: true } },
       },
     });
     if (!user) return null;
     return {
       claims: buildClaims(user.id, user.roles),
-      mfaEnabled: (user.mfaFactor?.enabledAt ?? null) !== null,
+      mfaFactorId: user.mfaFactor?.enabledAt ? user.mfaFactor.id : null,
     };
   }
 
-  /** Claims for a token of session `sid` on `app`, with the `mfa` claim, scoped to the app. */
+  /**
+   * Claims for a token of session `sid` on `app`, with the `mfa` claim, scoped to the app.
+   * `passedFactorId` = the factor the session passed (null: none) — verified only when it is the
+   * user's current enabled factor.
+   */
   private sessionClaims(
     current: CurrentClaims,
     app: AuthApp,
     sid: string | undefined,
-    sessionVerified: boolean,
+    passedFactorId: string | null,
   ): AccessTokenClaimsInput {
+    const sessionVerified = passedFactorId !== null && passedFactorId === current.mfaFactorId;
     const enrolmentRequired =
       this.env.ADMIN_MFA_REQUIRED && current.claims.roles.some((role) => PLATFORM_ROLES.has(role));
-    const mfa = mfaClaim(current.mfaEnabled, sessionVerified, enrolmentRequired);
+    const mfa = mfaClaim(current.mfaFactorId !== null, sessionVerified, enrolmentRequired);
     return scopeClaimsToApp(
       {
         ...current.claims,
@@ -242,7 +248,7 @@ export class TokenService {
     const app = claims.app ?? 'web';
     // The family remembers a passed second factor: every token it mints keeps `mfa: verified`.
     const access = await this.signAccessToken(
-      this.sessionClaims(current, app, claims.fid, family.mfaVerified),
+      this.sessionClaims(current, app, claims.fid, family.mfaFactorId),
     );
     const next = await this.signRefreshToken({
       sub: claims.sub,
@@ -290,21 +296,34 @@ export class TokenService {
   }
 
   /**
-   * After the second factor was checked (MfaService): marks session `sessionId` as verified and
-   * returns an access token carrying `mfa: verified`. Only `admin` sessions of the user qualify;
-   * a gone / foreign / storefront session → 401 `auth.error.refresh-revoked` (sign in again).
+   * After the second factor was checked (MfaService): records on admin session `sessionId` of the
+   * user that it passed factor `factorId`. A gone / foreign / storefront session → 401
+   * `auth.error.refresh-revoked` (sign in again). Undo with `forgetSessionMfa`.
    */
-  async completeMfa(userId: string, sessionId: string): Promise<TokenResponse> {
-    const family = await this.store.getFamily(sessionId);
-    if (!family || family.userId !== userId || family.app !== 'admin') {
+  async markSessionMfa(userId: string, sessionId: string, factorId: string): Promise<void> {
+    if (!(await this.store.markMfaVerified(sessionId, userId, factorId))) {
       throw new DomainError('auth.error.refresh-revoked');
     }
+  }
+
+  forgetSessionMfa(sessionId: string, factorId: string): Promise<void> {
+    return this.store.clearMfaVerified(sessionId, factorId);
+  }
+
+  /**
+   * Access token of admin session `sessionId` right after `markSessionMfa`: current roles, `mfa:
+   * verified` while factor `factorId` is still the user's enabled one. It does not re-read the
+   * session, so a session revoked in between still gets this one token (≤ 15 min) — its next
+   * refresh fails.
+   */
+  async verifiedSessionToken(
+    userId: string,
+    sessionId: string,
+    factorId: string,
+  ): Promise<TokenResponse> {
     const current = await this.currentClaims(userId);
     if (!current) throw new DomainError('auth.error.refresh-revoked');
-    if (!(await this.store.markMfaVerified(sessionId, userId))) {
-      throw new DomainError('auth.error.refresh-revoked');
-    }
-    return this.signAccessToken(this.sessionClaims(current, 'admin', sessionId, true));
+    return this.signAccessToken(this.sessionClaims(current, 'admin', sessionId, factorId));
   }
 
   /** The admin session `sessionId` of the user, or null (gone, foreign, storefront, legacy). */

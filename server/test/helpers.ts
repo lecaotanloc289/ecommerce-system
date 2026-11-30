@@ -36,7 +36,7 @@ interface FamilyState {
   prev?: string;
   rotatedAt?: number;
   app?: AuthApp;
-  mfa?: boolean;
+  mfa?: string;
 }
 
 /** Same contract as RefreshTokenStore (grace window, reuse → delete family), backed by a Map. */
@@ -47,6 +47,7 @@ export class InMemoryRefreshTokenStore implements Pick<
   | 'revokeFamily'
   | 'getFamily'
   | 'markMfaVerified'
+  | 'clearMfaVerified'
   | 'listSessions'
   | 'revokeSession'
   | 'revokeAllForUser'
@@ -116,11 +117,17 @@ export class InMemoryRefreshTokenStore implements Pick<
     return Promise.resolve(family ? this.toRecord(familyId, family) : null);
   }
 
-  markMfaVerified(familyId: string, userId: string): Promise<boolean> {
+  markMfaVerified(familyId: string, userId: string, factorId: string): Promise<boolean> {
     const family = this.families.get(familyId);
-    if (family?.userId !== userId) return Promise.resolve(false);
-    family.mfa = true;
+    if (family?.userId !== userId || family.app !== 'admin') return Promise.resolve(false);
+    family.mfa = factorId;
     return Promise.resolve(true);
+  }
+
+  clearMfaVerified(familyId: string, factorId: string): Promise<void> {
+    const family = this.families.get(familyId);
+    if (family?.mfa === factorId) delete family.mfa;
+    return Promise.resolve();
   }
 
   listSessions(userId: string): Promise<SessionRecord[]> {
@@ -157,7 +164,7 @@ export class InMemoryRefreshTokenStore implements Pick<
       lastUsedAt: family.rotatedAt ?? null,
       ip: null,
       userAgent: null,
-      mfaVerified: family.mfa === true,
+      mfaFactorId: family.mfa ?? null,
     };
   }
 

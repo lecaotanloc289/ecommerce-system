@@ -203,6 +203,38 @@ describe('Admin 2FA (ADMIN_MFA_REQUIRED off — default outside production)', ()
     expect((await verify(t, session.header, await codeAt(secret))).statusCode).toBe(200);
   });
 
+  it('parallel guesses cannot get past the lock: at most 5 codes are checked', async () => {
+    const admin = await makeUser(t.db, { roles: ['PLATFORM_ADMIN'] });
+    await enrol(t, (await adminLogin(t, admin)).header, -30);
+    const session = await adminLogin(t, admin);
+    const results = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => verify(t, session.header, String(100000 + i))),
+    );
+    const statuses = results.map((res) => res.statusCode);
+    expect(statuses.filter((status) => status === 422)).toHaveLength(5);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(7);
+  });
+
+  it('after disable + re-enrol, older sessions must pass the new factor again', async () => {
+    const admin = await makeUser(t.db, { roles: ['PLATFORM_ADMIN'] });
+    const laptop = await adminLogin(t, admin);
+    const { secret, header } = await enrol(t, laptop.header, -30);
+    const disabled = await t.app.inject({
+      method: 'POST',
+      url: '/v1/auth/mfa/disable',
+      headers: { ...header, 'idempotency-key': '01J9ZQ4V6N5X8Y7W3T2R1P0K20' },
+      payload: { code: await codeAt(secret) },
+    });
+    expect(disabled.statusCode).toBe(204);
+
+    const phone = await adminLogin(t, admin);
+    await enrol(t, phone.header, 30);
+    const refreshed = await refresh(t, laptop.cookie);
+    expect(
+      (await claimsOf(t, bearer(refreshed.json<{ accessToken: string }>().accessToken))).mfa,
+    ).toBe('pending');
+  });
+
   it('an opt-in factor (shop owner) is enforced on vendor routes until the session verifies', async () => {
     const { vendor, owner } = await makeVendor(t.db);
     const session = await adminLogin(t, owner);
@@ -239,6 +271,18 @@ describe('Admin 2FA (ADMIN_MFA_REQUIRED off — default outside production)', ()
       headers: await t.authHeader(customer),
     });
     expect(res.statusCode).toBe(403);
+    // a vendor owner signed in on the storefront cannot touch their factor from there
+    const { owner } = await makeVendor(t.db);
+    const webSession = await t.app.get(TokenService).startSession(owner.id, 'web');
+    const webHeader = bearer(
+      (await refresh(t, webSession)).json<{ accessToken: string }>().accessToken,
+    );
+    const fromStorefront = await t.app.inject({
+      method: 'POST',
+      url: '/v1/auth/mfa/enrollment',
+      headers: webHeader,
+    });
+    expect(fromStorefront.json()).toMatchObject({ errorCode: 'auth.error.refresh-revoked' });
 
     const admin = await makeUser(t.db, { roles: ['CUSTOMER', 'PLATFORM_ADMIN'] });
     const { secret } = await enrol(t, (await adminLogin(t, admin)).header, -30);
