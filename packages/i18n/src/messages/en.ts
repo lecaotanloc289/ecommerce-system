@@ -1972,6 +1972,7 @@ export const en = {
           '{name} will be deleted. Only a category without products or subcategories can be deleted; archive the others.',
         readOnly: 'Only platform admins can change categories.',
         empty: 'No categories yet.',
+        hiddenOnProduct: 'Category no longer offered (…{id}) — untick to remove it',
       },
       commission: {
         column: 'Commission',
@@ -2085,7 +2086,7 @@ export const en = {
         none: 'No voucher',
         option: '{code} · {discount} · until {until}',
         unavailable: '{code} (no longer available)',
-        hint: 'Your active and scheduled vouchers. Create one under Vouchers.',
+        hint: 'Your vouchers that are running now. Create one under Vouchers.',
       },
     },
   },

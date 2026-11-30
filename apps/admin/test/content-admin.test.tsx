@@ -455,7 +455,7 @@ describe('vendor shop profile', () => {
 });
 
 describe('CRM voucher picker', () => {
-  it('offers the shop’s active and scheduled vouchers and sends the picked id', async () => {
+  it('offers only the shop’s running vouchers and sends the picked id', async () => {
     const routes: Record<string, Handler> = {
       'GET /v1/vendor/products': () => json(EMPTY_PAGE),
       'GET /v1/vendor/crm/campaigns': () => json(EMPTY_PAGE),
@@ -492,16 +492,12 @@ describe('CRM voucher picker', () => {
       'Chào {{customerName}, dùng {{couponCode}',
     );
     const picker = screen.getByLabelText('Voucher (optional)');
-    await waitFor(() => expect(within(picker).getAllByRole('option')).toHaveLength(3));
+    await waitFor(() => expect(within(picker).getAllByRole('option')).toHaveLength(2));
     expect(
       within(picker)
         .getAllByRole('option')
         .map((o) => o.textContent),
-    ).toEqual([
-      'No voucher',
-      'BACK10 · 10% · until Dec 31, 2026',
-      'SOON · 10% · until Dec 31, 2026',
-    ]);
+    ).toEqual(['No voucher', 'BACK10 · 10% · until Dec 31, 2026']);
     await user.selectOptions(picker, id(51));
     await user.click(screen.getByRole('button', { name: 'Create draft' }));
     const create = only(fake.find('POST /v1/vendor/crm/campaigns'));

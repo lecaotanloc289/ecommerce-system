@@ -18,7 +18,7 @@ export const VENDOR_COUPONS_KEY = ['vendor', 'coupons'] as const;
 export function VendorCouponsPage() {
   const { t } = useLocale();
   const isOwner = useIsVendorOwner();
-  const { currency } = useVendorCurrency();
+  const { currency, isPending } = useVendorCurrency();
   const couponApi = useMemo<CouponApi>(
     () => ({
       list: async (query) =>
@@ -64,7 +64,8 @@ export function VendorCouponsPage() {
         title={t('admin.content.nav.coupons')}
         description={t('admin.content.coupons.vendorDescription')}
       />
-      {first ? (
+      {/* Owners wait for the wallet: the form must start in the shop currency. */}
+      {first && !isPending ? (
         <CouponManager
           api={couponApi}
           queryKey={VENDOR_COUPONS_KEY}

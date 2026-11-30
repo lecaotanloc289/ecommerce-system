@@ -1962,6 +1962,7 @@ export const vi: Messages = {
           '{name} sẽ bị xoá. Chỉ xoá được danh mục không có sản phẩm hay danh mục con; các danh mục khác hãy lưu trữ.',
         readOnly: 'Chỉ quản trị viên sàn mới được thay đổi danh mục.',
         empty: 'Chưa có danh mục nào.',
+        hiddenOnProduct: 'Danh mục không còn được dùng (…{id}) — bỏ chọn để gỡ',
       },
       commission: {
         column: 'Hoa hồng',
@@ -2075,7 +2076,7 @@ export const vi: Messages = {
         none: 'Không dùng mã',
         option: '{code} · {discount} · đến {until}',
         unavailable: '{code} (không còn dùng được)',
-        hint: 'Các mã đang chạy hoặc sắp chạy của shop. Tạo mã mới ở mục Mã giảm giá.',
+        hint: 'Các mã đang chạy của shop. Tạo mã mới ở mục Mã giảm giá.',
       },
     },
   },

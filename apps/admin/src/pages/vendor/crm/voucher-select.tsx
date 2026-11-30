@@ -10,7 +10,7 @@ import { VENDOR_COUPONS_KEY } from '../coupons-page';
 
 /**
  * Picks one of the shop's own vouchers for a CRM automation / campaign (plan 2026-11-30 T11.3),
- * instead of typing its ULID. Lists ACTIVE and SCHEDULED coupons of the first 100; a value that is
+ * instead of typing its ULID. Lists the ACTIVE coupons among the newest 100; a value that is
  * no longer listed (expired, switched off) stays selectable so an existing draft is not changed
  * silently — the API still checks it (`crm.error.coupon-invalid`).
  */
@@ -35,9 +35,9 @@ export function VoucherSelect({
         await unwrap(api.GET('/v1/vendor/coupons', { params: { query: { limit: 100 } } })),
       ).items,
   });
-  const usable = (coupons.data ?? []).filter(
-    (c) => c.status === 'ACTIVE' || c.status === 'SCHEDULED',
-  );
+  // Only running vouchers: the API accepts a CRM coupon only while `startsAt ≤ now < endsAt`
+  // (`assertCrmCoupon`), so a scheduled one would be refused on save.
+  const usable = (coupons.data ?? []).filter((c) => c.status === 'ACTIVE');
   const missing = value !== '' && !usable.some((c) => c.id === value);
   return (
     <select

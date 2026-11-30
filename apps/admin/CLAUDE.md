@@ -347,10 +347,11 @@ API, roles and error codes: `server/CLAUDE.md` "Vendor CRM"; decisions C1–C13 
   `issuesByField` before any request; the server's own refusals (empty audience, weekly limit 429, coupon, not
   editable) come back through `ErrorAlert` / `errorMessage`. Scheduling does not auto-retry the weekly limit (429
   `crm.error.campaign-limit-reached` is definite, `retrySchedule`); a saved draft edit resets a shown preview.
-- The voucher is picked from the shop's own coupons (`VoucherSelect`, `voucher-select.tsx`, T11.3): the first 100 of
-  `GET /v1/vendor/coupons`, ACTIVE and SCHEDULED ones listed (`CODE · discount · until date`); a stored value no longer
-  listed (expired / switched off) stays selectable as "(no longer available)" so a draft is not changed silently. The API
-  still checks ownership / validity → `crm.error.coupon-invalid`.
+- The voucher is picked from the shop's own coupons (`VoucherSelect`, `voucher-select.tsx`, T11.3): the newest 100 of
+  `GET /v1/vendor/coupons`, **ACTIVE only** (`CODE · discount · until date`) — the API accepts a CRM coupon only while
+  `startsAt ≤ now < endsAt`, so a scheduled one would be refused. A stored value no longer listed (expired, switched off,
+  or older than the newest 100 — known limit) stays selectable as "(no longer available)" so a draft is not changed
+  silently. The API still checks ownership / validity → `crm.error.coupon-invalid`.
 - Every write goes through `useApiMutation` (Idempotency-Key); the preview is a plain `useMutation` (its route
   declares no key and writes nothing). Writes invalidate `['vendor', 'crm']`.
 - Tests: `test/vendor/crm.test.tsx` (customer filters + detail + tags + note, segments link, automation save +
@@ -380,10 +381,13 @@ commission override (under "Platform admin"). Text under `admin.content.*` (`nav
   unlimited, `datetime-local` in the browser time zone. **An untouched start / end sends the exact stored ISO back** (a
   minute-precision round trip would otherwise change `startsAt`, which the server freezes). A redeemed coupon disables its
   frozen fields (code, type, value, currency, minimum spend, start) with the server's rule as the description.
+- **Archived categories on a product:** the product form's picker comes from the public tree, which drops archived
+  categories, but the product keeps such a link (and its commission) on save. `product-form.tsx` therefore lists every
+  linked category the picker does not offer as a ticked "Category no longer offered (…id)" checkbox; unticking removes it.
 - Tests: `test/content-admin.test.tsx` (tree helpers; categories: tree + add subcategory body + move down, slug clash
   inline, move dialog excludes the subtree + cycle error, staff read-only; commission dialog validation + PUT body, staff
   without action; coupon form model; platform create body + key; used coupon locked fields + safe edit body; vendor staff
-  read-only; shop profile PUT body (kept logo, removed banner) and staff redirect; CRM voucher picker options + chosen id).
+  read-only; shop profile PUT body (kept logo, removed banner) and staff redirect; CRM voucher picker: running vouchers only + chosen id), `test/vendor/product-form.test.tsx` (an archived linked category is shown and can be dropped).
 
 ## Adding a portal page (T5.3 / T5.4)
 
