@@ -20,6 +20,14 @@ export default [
     rules: { 'react-hooks/set-state-in-effect': 'off' },
   },
   {
+    // `useCurrentPath` copies the query into state after every path change's commit: Next writes
+    // the new URL during the commit, so the query cannot be read while rendering (it would still
+    // be the previous page's) and `useSearchParams` would opt prerendered pages out of
+    // prerendering. The only effect in this file.
+    files: ['src/components/auth/require-auth.tsx'],
+    rules: { 'react-hooks/set-state-in-effect': 'off' },
+  },
+  {
     // The App Router root document (<html>, <head>, the font stylesheet) for
     // app/[locale]/layout.tsx and app/not-found.tsx. Both rules target the Pages Router
     // (`next/head`, `pages/_document`) and only exempt files under app/.

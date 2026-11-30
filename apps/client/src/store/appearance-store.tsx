@@ -189,7 +189,9 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
 
   const accent: Accent =
     prefs.accent !== 'auto' ? prefs.accent : event ? SEASONAL_VISUALS[event.id].accent : 'indigo';
-  const isDark = prefs.mode === 'system' ? systemDark : prefs.mode === 'dark';
+  // False until the saved prefs are in: the media query can update one render before them
+  // (a separate, sync re-render), which must not show the system mode over a saved one.
+  const isDark = hydrated && (prefs.mode === 'system' ? systemDark : prefs.mode === 'dark');
   // An `auto` accent is only known once the config says whether today's event runs; until then
   // the accent the no-flash script painted (last visit's cache) is left alone.
   const isAccentResolved = prefs.accent !== 'auto' || seasonalConfig !== null;

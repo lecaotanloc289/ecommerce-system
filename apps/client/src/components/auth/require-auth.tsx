@@ -9,19 +9,15 @@ import { usePathname } from '@/i18n/navigation';
 import { useT, type WebMessageKey } from '../../i18n/use-locale';
 import { useAuth } from '../../store/auth-provider';
 
-const subscribeNothing = () => () => undefined;
-const noSearch = () => '';
-
-/** Path + query of the current page (query client only), for `?returnTo=`. */
+/** Path + query of the current page (client only), for `?returnTo=`. */
 export function useCurrentPath(): string {
   const pathname = usePathname();
-  // A new getSnapshot every render makes React re-read the query after each commit and
-  // re-render if it changed: Next writes the new URL during the commit, after this render.
-  const search = React.useSyncExternalStore(
-    subscribeNothing,
-    () => window.location.search,
-    noSearch,
-  );
+  const [search, setSearch] = React.useState('');
+  // Read after the commit on purpose: during a client navigation's render the address bar still
+  // shows the previous page (Next writes the new URL in the commit), so a read while rendering
+  // would pair the new path with the old query. `useSearchParams` would make prerendered pages
+  // bail out to client rendering.
+  React.useEffect(() => setSearch(window.location.search), [pathname]);
   return `${pathname}${search}`;
 }
 

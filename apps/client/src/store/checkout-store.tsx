@@ -77,7 +77,8 @@ export function CheckoutProvider({ children }: { children: React.ReactNode }) {
     [],
   );
   const choicesRef = React.useRef(choices);
-  React.useEffect(() => {
+  // Synced in the commit, before the browser can deliver the next event to a callback.
+  React.useLayoutEffect(() => {
     choicesRef.current = choices;
   });
   const addCouponCode = React.useCallback((raw: string): 'added' | 'invalid' | 'duplicate' => {

@@ -119,11 +119,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  // Latest values for callbacks and async work; synced before the effects below run.
+  // Latest values for callbacks and async work: synced in the commit (a layout effect), so before
+  // the effects below run and before the browser can deliver the next event to a callback.
   const guestRef = React.useRef(guest);
   const serverCartRef = React.useRef(serverCart);
   const localeRef = React.useRef(routeLocale);
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     guestRef.current = guest;
     serverCartRef.current = serverCart;
     localeRef.current = routeLocale;

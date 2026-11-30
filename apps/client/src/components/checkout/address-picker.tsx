@@ -29,7 +29,8 @@ export function AddressPicker() {
   const [addresses, setAddresses] = React.useState<Address[] | null>(null);
   const [failed, setFailed] = React.useState(false);
   const currentRef = React.useRef(choices.addressId);
-  React.useEffect(() => {
+  // Synced in the commit, before the address list request below can settle.
+  React.useLayoutEffect(() => {
     currentRef.current = choices.addressId;
   });
 
