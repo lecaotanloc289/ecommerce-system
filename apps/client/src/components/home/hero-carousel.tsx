@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { Container } from '../layout/container';
 import { ButtonLink } from '../common/button-link';
 import { useT, type MessageKey } from '../../i18n/use-locale';
+import { useMediaQuery } from '../../lib/use-media-query';
 import { cn } from '../../lib/utils';
 
 type Slide = {
@@ -37,19 +38,6 @@ const SLIDES: Slide[] = [
 
 const INTERVAL_MS = 5000;
 
-/** True while the OS asks for reduced motion; tracks changes live. */
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = React.useState(false);
-  React.useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReduced(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setReduced(e.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-  return reduced;
-}
-
 /**
  * Auto-advancing hero carousel (Elements/Header/001). Pauses on hover/focus and via
  * the pause button; never auto-advances when the user prefers reduced motion.
@@ -61,7 +49,8 @@ export function HeroCarousel() {
   const [hovered, setHovered] = React.useState(false);
   const [focusWithin, setFocusWithin] = React.useState(false);
   const [userPaused, setUserPaused] = React.useState(false);
-  const reducedMotion = usePrefersReducedMotion();
+  // True while the OS asks for reduced motion; tracks changes live.
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const playing = !userPaused && !reducedMotion;
   const autoAdvance = playing && !hovered && !focusWithin;
 

@@ -19,6 +19,8 @@ import {
   type SeasonalConfig,
 } from '../lib/seasonal-config';
 import { ACCENTS, SEASONAL_VISUALS, type Accent } from '../lib/seasonal-themes';
+import { useClientHydration } from '../lib/use-client-hydration';
+import { useMediaQuery } from '../lib/use-media-query';
 import { readStored, writeStored } from './persisted';
 
 /**
@@ -121,17 +123,15 @@ function legacyMode(): ColorMode | undefined {
   }
 }
 
-function useSystemDark(): boolean {
-  const [dark, setDark] = React.useState(false);
-  React.useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    setDark(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setDark(e.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-  return dark;
+/** Saved prefs, else the legacy `theme` mode, else the defaults. */
+function readAppearance(): AppearancePrefs {
+  const saved = sanitize(readStored('local', APPEARANCE_STORAGE_KEY));
+  if (saved) return saved;
+  const legacy = legacyMode();
+  return legacy ? { ...DEFAULT_APPEARANCE, mode: legacy } : DEFAULT_APPEARANCE;
 }
+
+const readToday = (): CalendarDate | null => vietnamToday(new Date());
 
 function setAttr(root: HTMLElement, name: string, value: string | null) {
   if (value === null) root.removeAttribute(name);
@@ -140,22 +140,16 @@ function setAttr(root: HTMLElement, name: string, value: string | null) {
 
 export function AppearanceProvider({ children }: { children: React.ReactNode }) {
   const [prefs, setPrefs] = React.useState<AppearancePrefs>(DEFAULT_APPEARANCE);
-  const [hydrated, setHydrated] = React.useState(false);
+  const hydrated = useClientHydration(setPrefs, readAppearance);
   const [today, setToday] = React.useState<CalendarDate | null>(null);
+  useClientHydration(setToday, readToday);
   const [preview, setPreviewState] = React.useState<SeasonalEventId | null>(null);
   const [seasonalConfig, setSeasonalConfig] = React.useState<SeasonalConfig | null>(null);
   const { locale } = useLocale();
-  const systemDark = useSystemDark();
+  const systemDark = useMediaQuery('(prefers-color-scheme: dark)');
 
+  // A tab left open across midnight (VN time) picks up the new day when it is shown again.
   React.useEffect(() => {
-    const saved = sanitize(readStored('local', APPEARANCE_STORAGE_KEY));
-    const legacy = legacyMode();
-    if (saved) setPrefs(saved);
-    else if (legacy) setPrefs({ ...DEFAULT_APPEARANCE, mode: legacy });
-    setToday(vietnamToday(new Date()));
-    setHydrated(true);
-
-    // A tab left open across midnight (VN time) picks up the new day when it is shown again.
     const refreshToday = () => {
       if (document.visibilityState !== 'visible') return;
       const next = vietnamToday(new Date());

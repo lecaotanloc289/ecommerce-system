@@ -9,11 +9,19 @@ import { usePathname } from '@/i18n/navigation';
 import { useT, type MessageKey } from '../../i18n/use-locale';
 import { useAuth } from '../../store/auth-provider';
 
-/** Path + query of the current page (client only), for `?returnTo=`. */
+const subscribeNothing = () => () => undefined;
+const noSearch = () => '';
+
+/** Path + query of the current page (query client only), for `?returnTo=`. */
 export function useCurrentPath(): string {
   const pathname = usePathname();
-  const [search, setSearch] = React.useState('');
-  React.useEffect(() => setSearch(window.location.search), [pathname]);
+  // A new getSnapshot every render makes React re-read the query after each commit and
+  // re-render if it changed: Next writes the new URL during the commit, after this render.
+  const search = React.useSyncExternalStore(
+    subscribeNothing,
+    () => window.location.search,
+    noSearch,
+  );
   return `${pathname}${search}`;
 }
 

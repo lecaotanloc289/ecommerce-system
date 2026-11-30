@@ -18,10 +18,11 @@ export function useShippingOptions(
   React.useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    setFailed(false);
     fetchShippingOptions().then(
       (result) => {
-        if (!cancelled) setOptions(result);
+        if (cancelled) return;
+        setOptions(result);
+        setFailed(false);
       },
       () => {
         if (!cancelled) setFailed(true);

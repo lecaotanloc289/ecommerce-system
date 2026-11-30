@@ -8,11 +8,17 @@ import { Container } from '../layout/container';
 import { useLocale } from '../../i18n/use-locale';
 import { SEASONAL_VISUALS } from '../../lib/seasonal-themes';
 import { countdownLabel } from '../../lib/seasonal-format';
+import { useClientHydration } from '../../lib/use-client-hydration';
 import { useAppearance } from '../../store/appearance-store';
 import { readStored, writeStored } from '../../store/persisted';
 import { MotifIcon } from './motifs';
 
 const DISMISS_KEY = 'seasonal-ribbon-dismissed';
+
+function readDismissed(): string | null {
+  const stored = readStored('session', DISMISS_KEY);
+  return typeof stored === 'string' ? stored : null;
+}
 
 /**
  * Slim announcement bar under the navbar while an event runs (or is previewed).
@@ -22,11 +28,7 @@ export function SeasonalRibbon() {
   const { locale, t } = useLocale();
   const { event, setPreview } = useAppearance();
   const [dismissed, setDismissed] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    const stored = readStored('session', DISMISS_KEY);
-    if (typeof stored === 'string') setDismissed(stored);
-  }, []);
+  useClientHydration(setDismissed, readDismissed);
 
   if (!event) return null;
   const occurrenceKey = `${event.id}@${toIsoDate(event.date)}`;

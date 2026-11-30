@@ -29,7 +29,9 @@ export function AddressPicker() {
   const [addresses, setAddresses] = React.useState<Address[] | null>(null);
   const [failed, setFailed] = React.useState(false);
   const currentRef = React.useRef(choices.addressId);
-  currentRef.current = choices.addressId;
+  React.useEffect(() => {
+    currentRef.current = choices.addressId;
+  });
 
   React.useEffect(() => {
     if (!hydrated) return;

@@ -34,10 +34,11 @@ export function VendorPreferenceList() {
 
   React.useEffect(() => {
     let cancelled = false;
-    setLoadFailed(false);
     fetchVendorPreferences().then(
       (list) => {
-        if (!cancelled) setPrefs(list);
+        if (cancelled) return;
+        setPrefs(list);
+        setLoadFailed(false);
       },
       () => {
         if (!cancelled) setLoadFailed(true);

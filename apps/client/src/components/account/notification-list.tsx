@@ -39,12 +39,12 @@ export function NotificationList() {
 
   React.useEffect(() => {
     let cancelled = false;
-    setLoadFailed(false);
     fetchNotifications().then(
       (page) => {
         if (cancelled) return;
         setItems(page.items);
         setNextCursor(page.nextCursor);
+        setLoadFailed(false);
       },
       () => {
         if (!cancelled) setLoadFailed(true);

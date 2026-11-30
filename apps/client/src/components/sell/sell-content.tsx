@@ -70,15 +70,19 @@ function Application({ hasVendor }: { hasVendor: boolean }) {
   const [reapplying, setReapplying] = React.useState(false);
   const [refreshFailed, setRefreshFailed] = React.useState(false);
 
-  const load = React.useCallback(async () => {
-    setLoadError(false);
-    try {
-      setView(applicationView(await getMyVendorApplications()));
-      setReapplying(false);
-    } catch {
-      setLoadError(true);
-    }
-  }, []);
+  const load = React.useCallback(
+    () =>
+      getMyVendorApplications()
+        .then(applicationView)
+        .then(
+          (next) => {
+            setView(next);
+            setReapplying(false);
+          },
+          () => setLoadError(true),
+        ),
+    [],
+  );
 
   React.useEffect(() => {
     void load();
@@ -103,7 +107,14 @@ function Application({ hasVendor }: { hasVendor: boolean }) {
       <Alert variant="danger">
         <AlertDescription>
           {t('sell.loadFailed')}{' '}
-          <Button variant="link" size="sm" onClick={() => void load()}>
+          <Button
+            variant="link"
+            size="sm"
+            onClick={() => {
+              setLoadError(false);
+              void load();
+            }}
+          >
             {t('common.retry')}
           </Button>
         </AlertDescription>

@@ -11,6 +11,7 @@ import {
   type CheckoutChoices,
 } from '../lib/checkout';
 import { computeTotals, type CartLineView, type OrderTotals } from '../lib/cart';
+import { useClientHydration } from '../lib/use-client-hydration';
 import { useCart } from './cart-store';
 import { readStored, writeStored } from './persisted';
 
@@ -20,6 +21,8 @@ import { readStored, writeStored } from './persisted';
  * they survive navigating between steps (and reloads) in a tab. The server re-validates all of it.
  */
 const STORAGE_KEY = 'checkout.v2';
+
+const readChoices = (): CheckoutChoices => sanitizeChoices(readStored('session', STORAGE_KEY));
 
 /** Why the customer was sent back to a step (an API error to show there). */
 export interface CheckoutNotice {
@@ -49,13 +52,8 @@ const CheckoutContext = React.createContext<CheckoutContextValue | null>(null);
 
 export function CheckoutProvider({ children }: { children: React.ReactNode }) {
   const [choices, setChoices] = React.useState<CheckoutChoices>(EMPTY_CHOICES);
-  const [hydrated, setHydrated] = React.useState(false);
+  const hydrated = useClientHydration(setChoices, readChoices);
   const [notice, setNotice] = React.useState<CheckoutNotice | null>(null);
-
-  React.useEffect(() => {
-    setChoices(sanitizeChoices(readStored('session', STORAGE_KEY)));
-    setHydrated(true);
-  }, []);
 
   React.useEffect(() => {
     if (hydrated) writeStored('session', STORAGE_KEY, choices);
@@ -79,7 +77,9 @@ export function CheckoutProvider({ children }: { children: React.ReactNode }) {
     [],
   );
   const choicesRef = React.useRef(choices);
-  choicesRef.current = choices;
+  React.useEffect(() => {
+    choicesRef.current = choices;
+  });
   const addCouponCode = React.useCallback((raw: string): 'added' | 'invalid' | 'duplicate' => {
     const parsed = CouponCodeSchema.safeParse(raw);
     if (!parsed.success) return 'invalid';
