@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { ChevronRight } from 'lucide-react';
-import { createTranslator } from '@repo/i18n';
+import { createWebTranslator } from '@repo/i18n';
 import { Link } from '@/i18n/navigation';
 import { pageLocale } from '@/i18n/page-locale';
 import { Container } from '@/components/layout/container';
@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 type Props = { params: Promise<{ locale: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const t = createTranslator(await pageLocale(params));
+  const t = createWebTranslator(await pageLocale(params));
   return {
     title: `${t('categories.title')} | ${t('common.brand')}`,
     description: t('categories.subtitle'),
@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function CategoriesPage({ params }: Props) {
   const locale = await pageLocale(params);
-  const t = createTranslator(locale);
+  const t = createWebTranslator(locale);
   const tree = await getCategoryTree(locale);
 
   return (

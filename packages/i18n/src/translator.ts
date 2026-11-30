@@ -1,10 +1,22 @@
 import { ErrorCodeSchema, type ErrorCode, type ErrorParams } from '@repo/core';
 import type { AppLocale } from './locale';
-import { en, type Messages } from './messages/en';
+import { adminEn, type AdminMessages } from './messages/admin-en';
+import { adminVi } from './messages/admin-vi';
+import { en, type WebMessages } from './messages/en';
 import { errorsEn, errorsVi, type ErrorMessages } from './messages/errors';
 import { vi } from './messages/vi';
 
-export const messages: Readonly<Record<AppLocale, Messages>> = { en, vi };
+/** The whole catalogue: every namespace, `admin.*` included. */
+export type Messages = WebMessages & { readonly admin: AdminMessages };
+
+const webMessages: Readonly<Record<AppLocale, WebMessages>> = { en, vi };
+const adminMessages: Readonly<Record<AppLocale, AdminMessages>> = { en: adminEn, vi: adminVi };
+
+/** Both locales' full trees (catalogue tests, tooling). Translators read the parts directly. */
+export const messages: Readonly<Record<AppLocale, Messages>> = {
+  en: { ...en, admin: adminEn },
+  vi: { ...vi, admin: adminVi },
+};
 export const errorMessages: Readonly<Record<AppLocale, ErrorMessages>> = {
   en: errorsEn,
   vi: errorsVi,
@@ -16,17 +28,20 @@ type DotPaths<T> = {
 }[keyof T & string];
 
 export type MessageKey = DotPaths<Messages>;
+/** Keys of every namespace except `admin.*` — what `createWebTranslator` can resolve. */
+export type WebMessageKey = DotPaths<WebMessages>;
 
 export type MessageParams = Readonly<Record<string, string | number>>;
 
 export type TFunction = (key: MessageKey, params?: MessageParams) => string;
+export type WebTFunction = (key: WebMessageKey, params?: MessageParams) => string;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
 /** Walk a dot path; returns `undefined` unless it lands on a string leaf. */
-function resolve(tree: Messages, key: string): string | undefined {
+function resolve(tree: unknown, key: string): string | undefined {
   let node: unknown = tree;
   for (const part of key.split('.')) {
     if (!isRecord(node) || !Object.hasOwn(node, part)) return undefined;
@@ -46,13 +61,32 @@ export function interpolate(
   );
 }
 
+const ADMIN_PREFIX = 'admin.';
+
 /**
- * Framework-agnostic translator for one locale. A key with no string leaf returns the key
- * itself, so a missing translation is visible in the UI instead of rendering blank.
+ * Framework-agnostic translator for one locale, every namespace (admin app, server, workers).
+ * A key with no string leaf returns the key itself, so a missing translation is visible in the
+ * UI instead of rendering blank.
  */
 export function createTranslator(locale: AppLocale): TFunction {
-  const tree = messages[locale];
-  return (key, params) => interpolate(resolve(tree, key) ?? key, params);
+  const web = webMessages[locale];
+  const admin = adminMessages[locale];
+  return (key, params) => {
+    const text = key.startsWith(ADMIN_PREFIX)
+      ? resolve(admin, key.slice(ADMIN_PREFIX.length))
+      : resolve(web, key);
+    return interpolate(text ?? key, params);
+  };
+}
+
+/**
+ * Same as `createTranslator` without the `admin.*` namespace — the storefront's translator. It
+ * references only the web catalogues, so a client bundle that uses it (and not
+ * `createTranslator`) leaves the admin text (about half of each catalogue) out.
+ */
+export function createWebTranslator(locale: AppLocale): WebTFunction {
+  const web = webMessages[locale];
+  return (key, params) => interpolate(resolve(web, key) ?? key, params);
 }
 
 const FALLBACK_ERROR_CODE: ErrorCode = 'common.error.internal';

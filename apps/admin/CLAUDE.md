@@ -46,7 +46,7 @@ src/
   lib/                     api-error (ApiError, unwrap, errorMessage), idempotency, use-api-mutation, query-client,
                            money-input, use-cursor-list, upload, row-id, compact, bps, slug, settings-form
   i18n/use-locale.ts       useLocale() / useT() + locale store
-test/                      Vitest: guards.test.tsx, auth-store.test.ts, idempotency.test.tsx, lib.test.ts, v1-proxy.test.ts
+test/                      Vitest: guards.test.tsx, auth-store.test.ts, idempotency.test.tsx, lib.test.ts, v1-proxy.test.ts, portal-layout.test.tsx
 functions/v1/[[path]].ts   Cloudflare Pages Function: same-origin `/v1/*` → API (see "Same-origin `/v1` proxy")
 wrangler.jsonc             Pages project config: `dist` output + `API_ORIGIN` per environment
 ```
@@ -62,6 +62,8 @@ wrangler.jsonc             Pages project config: `dist` output + `API_ORIGIN` pe
 | `/vendor`, `/vendor/*`     | `VENDOR_OWNER`, `VENDOR_STAFF`     | dashboard, products (+`new`, `:id`), orders (+`:id`), shipping, live (+`:id`); wallet + staff **owner only** |
 | `/platform`, `/platform/*` | `PLATFORM_STAFF`, `PLATFORM_ADMIN` | applications, vendors, products, orders, refunds, live; settings, users + seasonal events **admin only**     |
 | `*`                        | —                                  | 404 (inside the portal layout under `/vendor/*`, `/platform/*`)                                              |
+
+**Code splitting (T10.3):** every portal page is a `React.lazy` chunk declared in `router/portals.tsx`; `PortalLayout` wraps the outlet in `Suspense` (`admin.splash.loadingPage` under the header, sidebar kept), keyed by the leaf route id: the router navigates inside a React transition, where an already-shown boundary keeps the old page on screen with no sign of progress, so each route gets a fresh boundary that shows its fallback (same route with other params keeps the page; `test/portal-layout.test.tsx`). The entry chunk holds the shell, auth, sign-in / callback / invite / home pages and the shared libraries: 1,008 → 839 kB (294 → 257 kB gzip), then 813 kB (250 kB gzip) once `@repo/core` declared `"sideEffects": false` (its unused schemas moved into the lazy pages; `vite build`), and a vendor never downloads the platform console or the other way round. A chunk that fails to load (tab left open across a deploy) hits the route error page, whose button reloads. **Caching:** `public/_headers` (copied into `dist/`) marks `/assets/*` (content-hashed) `public, max-age=31536000, immutable`; Pages would otherwise send `max-age=0, must-revalidate`. Never list `/` or `index.html` there. Pages matches header rules on the request path, and for a path with no file it serves the SPA's `index.html` (200) — so a missing chunk (old tab across a deploy, once Pages' week-long asset preservation misses) would get the HTML cached as immutable at the chunk's URL. `public/assets/404.html` prevents that: Pages serves the nearest `404.html`, so `/assets/*` misses answer 404 with `no-store`, while every other path keeps the SPA fallback (no top-level `404.html` — never add one).
 
 A user without the portal role is redirected to `/` (which re-routes them); a user lacking a page's
 narrower role is redirected to the portal dashboard, and the sidebar hides that link. Guards are UX
@@ -138,7 +140,7 @@ automation".
 ## i18n
 
 - `useT()` / `useLocale()` from `@/i18n/use-locale`; all text under `admin.*` in
-  `packages/i18n/src/messages/{en,vi}.ts` (en first — it is the shape source). Vietnamese uses Inter
+  `packages/i18n/src/messages/admin-{en,vi}.ts` (en first — it is the shape source). Vietnamese uses Inter
   (`src/index.css`, `html[lang='vi']`).
 - **Locale storage:** a Zustand store remembered in `localStorage` (`admin.locale`, default `vi`). An SPA
   has no locale URL segment or server cookie, and a locale preference is not sensitive. `App` keeps
@@ -266,7 +268,9 @@ categories; "Edit" opens a dialog — switch + category checkboxes from `GET /v1
 `SEASONAL_EVENT_MAX_CATEGORIES`, saved in the order they were ticked, shown as "Order: A → B") →
 `PUT /v1/platform/seasonal-events/:eventId` (the whole setting). Event names come from the shared
 `events.<id>.name` catalog; dates and artwork are code. No categories = the storefront shows top-rated
-products. Like settings and users it is hidden from staff (sidebar + route guard).
+products. Like settings and users it is hidden from staff (sidebar + route guard). The page description
+tells admins that shoppers see a change within 5 minutes: browsers may reuse the public list that long
+(`Cache-Control: public, max-age=300`, server `CLAUDE.md` "Seasonal events").
 
 Reusable widgets in `src/components/`: `status-badge` (enum → translated coloured badge), `money-text`
 (core `Money` via `formatMoney`), `confirm-reason-dialog` (required trimmed `minLength`..500 reason, default 1: suspend, block,
@@ -365,13 +369,13 @@ API, roles and error codes: `server/CLAUDE.md` "Vendor CRM"; decisions C1–C13 
 
 1. Create the page in `src/pages/<portal>/<name>-page.tsx` (kebab-case file, `export function XxxPage`),
    starting with `<PageHeader title={t('admin.nav.<name>')} />`.
-2. In `src/router/portals.tsx`, replace that entry's `comingSoon(...)` with
+2. In `src/router/portals.tsx`, declare the page lazily (`const XxxPage = lazy(() => import('@/pages/<portal>/<name>-page').then((m) => ({ default: m.XxxPage })))`, never a static import — it would pull the page into the entry chunk) and add
    `{ path, labelKey, icon, roles?, element: <XxxPage /> }`. Keep `roles` for owner/admin-only pages —
    it drives both the sidebar and the route guard. Sub-routes (`products/:id`) go in `routes.tsx` under
    the same portal (wrap them in `RequireRole` with the same `roles`).
 3. Reads: `useQuery` + `unwrap(api.GET(...))`; writes: `useApiMutation` (forward its `headers`), then
    `queryClient.invalidateQueries`. Forms validate with the `@repo/core` schema.
-4. Text: add `admin.<area>.*` keys to `en.ts` then `vi.ts` (with diacritics).
+4. Text: add `admin.<area>.*` keys to `packages/i18n/src/messages/admin-en.ts` then `admin-vi.ts` (with diacritics).
 5. Test: component test under `test/` (render with `createMemoryRouter(appRoutes, …)` + set
    `authStore` state, see `test/guards.test.tsx`); mock `fetch` like `test/auth-store.test.ts`.
 

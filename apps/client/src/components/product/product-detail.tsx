@@ -21,13 +21,13 @@ import { ProductReviews } from './product-reviews';
 import { useReviewSubOrderId } from '../review/review-entry';
 import { StarRating } from './star-rating';
 import { QuantityStepper } from '../checkout/quantity-stepper';
-import { useLocale, type MessageKey } from '../../i18n/use-locale';
+import { useLocale, type WebMessageKey } from '../../i18n/use-locale';
 import { defaultVariant, maxQtyFor, toCartSnapshot, variantLabel } from '../../lib/cart';
 import { cn } from '../../lib/utils';
 import { useCart } from '../../store/cart-store';
 
 type Tab = 'description' | 'reviews' | 'related';
-const TAB_LABEL: Record<Tab, MessageKey> = {
+const TAB_LABEL: Record<Tab, WebMessageKey> = {
   description: 'product.description',
   reviews: 'product.reviews',
   related: 'product.related',

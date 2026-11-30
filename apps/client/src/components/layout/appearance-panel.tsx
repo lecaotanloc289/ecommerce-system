@@ -13,7 +13,7 @@ import {
   DrawerTrigger,
   Switch,
 } from '@repo/ui';
-import { useT, type MessageKey } from '../../i18n/use-locale';
+import { useT, type WebMessageKey } from '../../i18n/use-locale';
 import { ACCENT_LABELS, ACCENT_SWATCH, ACCENTS } from '../../lib/seasonal-themes';
 import { cn } from '../../lib/utils';
 import {
@@ -27,12 +27,12 @@ import {
   type Radius,
 } from '../../store/appearance-store';
 
-const MODE_OPTIONS: Readonly<Record<ColorMode, { label: MessageKey; icon: typeof Sun }>> = {
+const MODE_OPTIONS: Readonly<Record<ColorMode, { label: WebMessageKey; icon: typeof Sun }>> = {
   light: { label: 'appearance.modeLight', icon: Sun },
   dark: { label: 'appearance.modeDark', icon: Moon },
   system: { label: 'appearance.modeSystem', icon: Monitor },
 };
-const RADIUS_LABELS: Readonly<Record<Radius, MessageKey>> = {
+const RADIUS_LABELS: Readonly<Record<Radius, WebMessageKey>> = {
   sharp: 'appearance.radiusSharp',
   default: 'appearance.radiusDefault',
   round: 'appearance.radiusRound',
@@ -43,7 +43,7 @@ const RADIUS_SAMPLE: Readonly<Record<Radius, string>> = {
   default: 'rounded-[0.5rem]',
   round: 'rounded-[1rem]',
 };
-const FONT_LABELS: Readonly<Record<FontScale, MessageKey>> = {
+const FONT_LABELS: Readonly<Record<FontScale, WebMessageKey>> = {
   sm: 'appearance.fontScaleSm',
   md: 'appearance.fontScaleMd',
   lg: 'appearance.fontScaleLg',

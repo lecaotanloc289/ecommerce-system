@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { hasLocale } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
-import { createTranslator } from '@repo/i18n';
+import { createWebTranslator } from '@repo/i18n';
 import { routing } from '@/i18n/routing';
 import { StorefrontShell } from '@/components/layout/storefront-shell';
 
@@ -17,7 +17,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: LayoutParams): Promise<Metadata> {
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) return {};
-  const t = createTranslator(locale);
+  const t = createWebTranslator(locale);
   return { title: t('meta.title'), description: t('meta.description') };
 }
 

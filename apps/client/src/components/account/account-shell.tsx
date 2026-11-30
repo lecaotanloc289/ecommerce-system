@@ -2,12 +2,12 @@
 
 import * as React from 'react';
 import { Link, usePathname } from '@/i18n/navigation';
-import { useT, type MessageKey } from '@/i18n/use-locale';
+import { useT, type WebMessageKey } from '@/i18n/use-locale';
 import { cn } from '@/lib/utils';
 import { Container } from '../layout/container';
 import { RequireAuth } from './require-auth';
 
-const NAV: readonly { href: string; label: MessageKey }[] = [
+const NAV: readonly { href: string; label: WebMessageKey }[] = [
   { href: '/account', label: 'account.profile' },
   { href: '/account/addresses', label: 'account.addresses' },
   // Built by T5.1.
@@ -22,7 +22,7 @@ export function AccountShell({
   title,
   children,
 }: {
-  title: MessageKey;
+  title: WebMessageKey;
   children: React.ReactNode;
 }) {
   const t = useT();

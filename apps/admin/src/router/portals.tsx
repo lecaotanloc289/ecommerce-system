@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { lazy, type ReactNode } from 'react';
 import {
   CalendarDays,
   FileCheck,
@@ -28,34 +28,103 @@ import {
   VENDOR_ROLES,
   type Portal,
 } from '@/auth/roles';
-import { ApplicationsPage } from '@/pages/platform/applications-page';
-import { LivePage as PlatformLivePage } from '@/pages/platform/live-page';
-import { PlatformCrmCampaignsPage } from '@/pages/platform/crm-campaigns-page';
-import { OrdersPage } from '@/pages/platform/orders-page';
-import { PlatformDashboardPage } from '@/pages/platform/platform-dashboard-page';
-import { ProductsPage } from '@/pages/platform/products-page';
-import { RefundsPage } from '@/pages/platform/refunds-page';
-import { SeasonalEventsPage } from '@/pages/platform/seasonal-events-page';
-import { SettingsPage } from '@/pages/platform/settings-page';
-import { UsersPage } from '@/pages/platform/users-page';
-import { VendorsPage } from '@/pages/platform/vendors-page';
-import { LivePage as VendorLivePage } from '@/pages/vendor/live-page';
-import { LiveStudioPage } from '@/pages/vendor/live-studio-page';
-import { CrmAutomationsPage } from '@/pages/vendor/crm/crm-automations-page';
-import { CrmCampaignPage } from '@/pages/vendor/crm/crm-campaign-page';
-import { CrmCampaignsPage } from '@/pages/vendor/crm/crm-campaigns-page';
-import { CrmCustomerDetailPage } from '@/pages/vendor/crm/crm-customer-detail-page';
-import { CrmCustomersPage } from '@/pages/vendor/crm/crm-customers-page';
-import { CrmSegmentsPage } from '@/pages/vendor/crm/crm-segments-page';
-import { OrderDetailPage } from '@/pages/vendor/order-detail-page';
-import { OrdersPage as VendorOrdersPage } from '@/pages/vendor/orders-page';
-import { ProductEditPage } from '@/pages/vendor/product-edit-page';
-import { ProductsPage as VendorProductsPage } from '@/pages/vendor/products-page';
-import { ShippingPage } from '@/pages/vendor/shipping-page';
-import { StaffPage } from '@/pages/vendor/staff-page';
-import { VendorDashboardPage } from '@/pages/vendor/vendor-dashboard-page';
-import { WalletPage } from '@/pages/vendor/wallet-page';
-import { ZaloPage } from '@/pages/vendor/zalo-page';
+
+// Every portal page is its own chunk, loaded on first visit (`PortalLayout` wraps the outlet in
+// `Suspense`): the entry chunk keeps only the shell, auth and the sign-in / home pages, and a
+// vendor never downloads the platform console or the other way round. A chunk that fails to
+// load (e.g. a tab left open across a deploy) lands on the route error page, which reloads.
+const ApplicationsPage = lazy(() =>
+  import('@/pages/platform/applications-page').then((m) => ({ default: m.ApplicationsPage })),
+);
+const PlatformLivePage = lazy(() =>
+  import('@/pages/platform/live-page').then((m) => ({ default: m.LivePage })),
+);
+const PlatformCrmCampaignsPage = lazy(() =>
+  import('@/pages/platform/crm-campaigns-page').then((m) => ({
+    default: m.PlatformCrmCampaignsPage,
+  })),
+);
+const OrdersPage = lazy(() =>
+  import('@/pages/platform/orders-page').then((m) => ({ default: m.OrdersPage })),
+);
+const PlatformDashboardPage = lazy(() =>
+  import('@/pages/platform/platform-dashboard-page').then((m) => ({
+    default: m.PlatformDashboardPage,
+  })),
+);
+const ProductsPage = lazy(() =>
+  import('@/pages/platform/products-page').then((m) => ({ default: m.ProductsPage })),
+);
+const RefundsPage = lazy(() =>
+  import('@/pages/platform/refunds-page').then((m) => ({ default: m.RefundsPage })),
+);
+const SeasonalEventsPage = lazy(() =>
+  import('@/pages/platform/seasonal-events-page').then((m) => ({ default: m.SeasonalEventsPage })),
+);
+const SettingsPage = lazy(() =>
+  import('@/pages/platform/settings-page').then((m) => ({ default: m.SettingsPage })),
+);
+const UsersPage = lazy(() =>
+  import('@/pages/platform/users-page').then((m) => ({ default: m.UsersPage })),
+);
+const VendorsPage = lazy(() =>
+  import('@/pages/platform/vendors-page').then((m) => ({ default: m.VendorsPage })),
+);
+const VendorLivePage = lazy(() =>
+  import('@/pages/vendor/live-page').then((m) => ({ default: m.LivePage })),
+);
+const LiveStudioPage = lazy(() =>
+  import('@/pages/vendor/live-studio-page').then((m) => ({ default: m.LiveStudioPage })),
+);
+const CrmAutomationsPage = lazy(() =>
+  import('@/pages/vendor/crm/crm-automations-page').then((m) => ({
+    default: m.CrmAutomationsPage,
+  })),
+);
+const CrmCampaignPage = lazy(() =>
+  import('@/pages/vendor/crm/crm-campaign-page').then((m) => ({ default: m.CrmCampaignPage })),
+);
+const CrmCampaignsPage = lazy(() =>
+  import('@/pages/vendor/crm/crm-campaigns-page').then((m) => ({ default: m.CrmCampaignsPage })),
+);
+const CrmCustomerDetailPage = lazy(() =>
+  import('@/pages/vendor/crm/crm-customer-detail-page').then((m) => ({
+    default: m.CrmCustomerDetailPage,
+  })),
+);
+const CrmCustomersPage = lazy(() =>
+  import('@/pages/vendor/crm/crm-customers-page').then((m) => ({ default: m.CrmCustomersPage })),
+);
+const CrmSegmentsPage = lazy(() =>
+  import('@/pages/vendor/crm/crm-segments-page').then((m) => ({ default: m.CrmSegmentsPage })),
+);
+const OrderDetailPage = lazy(() =>
+  import('@/pages/vendor/order-detail-page').then((m) => ({ default: m.OrderDetailPage })),
+);
+const VendorOrdersPage = lazy(() =>
+  import('@/pages/vendor/orders-page').then((m) => ({ default: m.OrdersPage })),
+);
+const ProductEditPage = lazy(() =>
+  import('@/pages/vendor/product-edit-page').then((m) => ({ default: m.ProductEditPage })),
+);
+const VendorProductsPage = lazy(() =>
+  import('@/pages/vendor/products-page').then((m) => ({ default: m.ProductsPage })),
+);
+const ShippingPage = lazy(() =>
+  import('@/pages/vendor/shipping-page').then((m) => ({ default: m.ShippingPage })),
+);
+const StaffPage = lazy(() =>
+  import('@/pages/vendor/staff-page').then((m) => ({ default: m.StaffPage })),
+);
+const VendorDashboardPage = lazy(() =>
+  import('@/pages/vendor/vendor-dashboard-page').then((m) => ({ default: m.VendorDashboardPage })),
+);
+const WalletPage = lazy(() =>
+  import('@/pages/vendor/wallet-page').then((m) => ({ default: m.WalletPage })),
+);
+const ZaloPage = lazy(() =>
+  import('@/pages/vendor/zalo-page').then((m) => ({ default: m.ZaloPage })),
+);
 
 /**
  * One entry = one sidebar link + one route under the portal. `roles` narrows access within the

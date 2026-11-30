@@ -3,11 +3,14 @@
 import { Check, CreditCard, Package, PackageCheck, Star, Truck } from 'lucide-react';
 import type { SubOrder } from '@repo/core';
 import { formatDate } from '@repo/i18n';
-import { useLocale, type MessageKey } from '../../i18n/use-locale';
+import { useLocale, type WebMessageKey } from '../../i18n/use-locale';
 import { subOrderTimeline, type TimelineStage } from '../../lib/order-status';
 import { cn } from '../../lib/utils';
 
-const STAGE: Record<TimelineStage, { icon: typeof Truck; label: MessageKey; event: MessageKey }> = {
+const STAGE: Record<
+  TimelineStage,
+  { icon: typeof Truck; label: WebMessageKey; event: WebMessageKey }
+> = {
   PAID: { icon: CreditCard, label: 'track.stage.paid', event: 'track.event.paid' },
   PROCESSING: { icon: Package, label: 'track.stage.packed', event: 'track.event.processing' },
   SHIPPED: { icon: Truck, label: 'track.stage.shipping', event: 'track.event.shipped' },
@@ -24,7 +27,7 @@ export function OrderTimeline({ subOrder }: { subOrder: SubOrder }) {
   const timeline = subOrderTimeline(subOrder);
 
   if (timeline.terminal) {
-    const note: MessageKey =
+    const note: WebMessageKey =
       timeline.terminal === 'CANCELLED'
         ? 'orders.cancelledNote'
         : timeline.terminal === 'REFUNDED'

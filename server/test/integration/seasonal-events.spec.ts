@@ -142,6 +142,16 @@ describe('seasonal events API (Testcontainers)', () => {
       expect(setting.categoryIds).toEqual([untranslated.id, kept.id]);
     });
 
+    it('lets browsers reuse a successful list for five minutes, never an error', async () => {
+      const ok = await t.app.inject({ method: 'GET', url: '/v1/seasonal-events?locale=en' });
+      expect(ok.statusCode).toBe(200);
+      expect(ok.headers['cache-control']).toBe('public, max-age=300');
+
+      const invalid = await t.app.inject({ method: 'GET', url: '/v1/seasonal-events?locale=fr' });
+      expect(invalid.statusCode).toBe(422);
+      expect(invalid.headers['cache-control']).toBeUndefined();
+    });
+
     it('rejects an unknown locale and ignores stored rows of ids that left the calendar', async () => {
       expect((await call(null, 'GET', '/seasonal-events?locale=fr')).status).toBe(422);
       await t.db.seasonalEventSetting.create({ data: { eventId: 'retired-event' } });

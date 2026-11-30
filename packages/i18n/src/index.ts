@@ -3,6 +3,8 @@
 export * from './locale';
 export * from './translator';
 export * from './format';
-export { en, type Messages } from './messages/en';
+export { en, type WebMessages } from './messages/en';
 export { vi } from './messages/vi';
+export { adminEn, type AdminMessages } from './messages/admin-en';
+export { adminVi } from './messages/admin-vi';
 export { errorsEn, errorsVi, type ErrorMessages } from './messages/errors';

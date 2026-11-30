@@ -13,7 +13,7 @@ import {
 } from '@repo/ui';
 import { PRODUCT_SORTS, type Currency, type ProductSort } from '@repo/core';
 import { usePathname, useRouter } from '@/i18n/navigation';
-import { useT, type MessageKey } from '../../i18n/use-locale';
+import { useT, type WebMessageKey } from '../../i18n/use-locale';
 import {
   catalogFiltersToQuery,
   toMajorUnits,
@@ -21,7 +21,7 @@ import {
   type CatalogFilters,
 } from '../../lib/catalog-query';
 
-const SORT_LABEL: Record<ProductSort, MessageKey> = {
+const SORT_LABEL: Record<ProductSort, WebMessageKey> = {
   newest: 'search.newest',
   price_asc: 'search.priceLow',
   price_desc: 'search.priceHigh',

@@ -4,7 +4,7 @@ import { routing } from './routing';
 
 /**
  * next-intl request config. Only the locale (and a fixed time zone) is resolved here —
- * UI text is translated with `createTranslator` from `@repo/i18n`, so no messages are
+ * UI text is translated with `createWebTranslator` from `@repo/i18n`, so no messages are
  * handed to next-intl.
  */
 export default getRequestConfig(async ({ requestLocale }) => {

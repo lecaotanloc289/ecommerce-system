@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createTranslator, interpolate, translateError } from '../src/translator';
+import {
+  createTranslator,
+  createWebTranslator,
+  interpolate,
+  translateError,
+} from '../src/translator';
 
 describe('interpolate', () => {
   it('fills known placeholders and keeps unknown ones visible', () => {
@@ -33,6 +38,28 @@ describe('createTranslator', () => {
     expect(lookup('common')).toBe('common');
     expect(lookup('common.addToCart.extra')).toBe('common.addToCart.extra');
     expect(lookup('__proto__.toString')).toBe('__proto__.toString');
+  });
+
+  it('resolves the admin namespace from its own catalogue', () => {
+    expect(createTranslator('en')('admin.splash.restoring')).toBe('Restoring your session…');
+    expect(createTranslator('vi')('admin.splash.restoring')).toBe(
+      'Đang khôi phục phiên đăng nhập…',
+    );
+    const lookup = createTranslator('en') as (key: string) => string;
+    expect(lookup('admin')).toBe('admin');
+    expect(lookup('admin.nope')).toBe('admin.nope');
+  });
+});
+
+describe('createWebTranslator', () => {
+  it('resolves every non-admin key like createTranslator', () => {
+    expect(createWebTranslator('en')('common.addToCart')).toBe('Add to cart');
+    expect(createWebTranslator('vi')('product.reviewsCount', { count: 12 })).toBe('12 đánh giá');
+  });
+
+  it('does not know the admin namespace', () => {
+    const lookup = createWebTranslator('en') as (key: string) => string;
+    expect(lookup('admin.splash.restoring')).toBe('admin.splash.restoring');
   });
 });
 

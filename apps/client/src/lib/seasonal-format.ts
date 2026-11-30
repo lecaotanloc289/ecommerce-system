@@ -1,5 +1,5 @@
 import { SEASONAL_EVENTS, toIsoDate, type CalendarDate, type SeasonalEventId } from '@repo/core';
-import { formatDate, type AppLocale, type TFunction } from '@repo/i18n';
+import { formatDate, type AppLocale, type WebTFunction } from '@repo/i18n';
 
 /** A VN calendar day formatted like other dates in the store ("25 thg 9, 2026"). */
 export function formatCalendarDate(date: CalendarDate, locale: AppLocale): string {
@@ -12,7 +12,7 @@ export function countdownLabel(
   daysUntil: number,
   end: CalendarDate,
   locale: AppLocale,
-  t: TFunction,
+  t: WebTFunction,
 ): string {
   if (daysUntil === 0) return t('seasonal.today');
   if (daysUntil === 1) return t('seasonal.tomorrow');
@@ -21,7 +21,7 @@ export function countdownLabel(
 }
 
 /** "Lunar 15/8" for lunar-dated events, null otherwise. */
-export function lunarLabel(id: SeasonalEventId, t: TFunction): string | null {
+export function lunarLabel(id: SeasonalEventId, t: WebTFunction): string | null {
   const rule = SEASONAL_EVENTS.find((e) => e.id === id)?.rule;
   return rule?.kind === 'lunar'
     ? t('seasonal.lunarDate', { day: rule.day, month: rule.month })

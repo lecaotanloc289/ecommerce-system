@@ -12,9 +12,9 @@ import {
   uploadKycFile,
   type FileProblem,
 } from '@/lib/uploads';
-import { useLocale, type MessageKey } from '@/i18n/use-locale';
+import { useLocale, type WebMessageKey } from '@/i18n/use-locale';
 
-const PROBLEM_KEY: Record<FileProblem, MessageKey> = {
+const PROBLEM_KEY: Record<FileProblem, WebMessageKey> = {
   type: 'sell.fileTypeNotAllowed',
   size: 'sell.fileTooLarge',
   empty: 'sell.fileRequired',

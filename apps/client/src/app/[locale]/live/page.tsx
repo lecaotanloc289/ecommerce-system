@@ -1,5 +1,5 @@
 import type { PublicLiveSession } from '@repo/core';
-import { createTranslator } from '@repo/i18n';
+import { createWebTranslator } from '@repo/i18n';
 import { Container } from '@/components/layout/container';
 import { SectionHeading } from '@/components/common/section-heading';
 import { LiveCard } from '@/components/live/live-card';
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 /** Live now / Upcoming / Replays (`GET /v1/live-sessions?status=`, one call per section). */
 export default async function LivePage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = await pageLocale(params);
-  const t = createTranslator(locale);
+  const t = createWebTranslator(locale);
   const [live, upcoming, replays] = await Promise.all([
     listLiveSessions('LIVE'),
     listLiveSessions('SCHEDULED'),

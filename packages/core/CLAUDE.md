@@ -96,6 +96,12 @@ Checked at checkout and payment retry (`payment.error.provider-currency-unsuppor
 
 ## Rules specific to this package
 
+- **No module side effects:** `package.json` declares `"sideEffects": false`, so the storefront
+  (webpack) and admin (Vite) bundles skip every module of this package whose exports they do not use
+  (T10.3: −3 to −12 kB First Load JS per storefront page, admin entry chunk 839 → 813 kB). Module scope
+  may only define things: no zod global registry (`.meta()`, `z.globalRegistry.add`), `z.config()`,
+  prototype patches or other code that must run just because a file was imported. The server and the
+  workers do not bundle this package, so the flag changes nothing there.
 - **Money:** integer minor units only. Arithmetic ops (`of`, `add`, `subtract`, `sum`, `multiply`,
   `applyBps`, `allocate`) validate safe integers and compute in BigInt; overflow throws
   `money.error.overflow`. `applyBps` has no default rounding — pick `floor` / `ceil` / `half-up` /

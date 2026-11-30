@@ -417,7 +417,7 @@ Tests: `test/integration/refunds.spec.ts` (1 of 2 → PARTIALLY_REFUNDED, both �
 
 - `category_ids` is a `text[]` without FK: the public list drops ids whose category was deleted or has no translation; the console reads drop deleted ids (so saving the form again cannot 422). Stored rows whose id left the calendar are ignored.
 - The PUT re-reads `PLATFORM_ADMIN` from the DB in its transaction (`assertPlatformAdmin`), like the settings PATCH. The list `GET` is an addition to the plan's `GET/PUT …/:eventId` so the console needs one request, not 22.
-- The storefront reads the public list in the browser (appearance store); there is no cache header — it is one small query per full page load.
+- The storefront reads the public list in the browser (appearance store) on every full page load, through its `/v1` proxy. A 200 carries `Cache-Control: public, max-age=300` (`SEASONAL_EVENTS_CACHE_CONTROL`, set in the handler after the read so a 422 / 5xx is never cacheable; `@fastify/cors` adds `Vary: Origin`): the list is the same for every visitor and varies only by the URL's `locale`, so an admin switch reaches visitors within 5 minutes (T10.3). The other public catalog reads stay uncached: SSR reads them from the Worker (no HTTP cache in between) and the browser reads products for live stock / prices.
 - Tests: `test/integration/seasonal-events.spec.ts`.
 
 ## Vendor CRM (`src/crm/`, K4a)
