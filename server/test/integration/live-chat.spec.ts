@@ -246,6 +246,11 @@ describe('Live chat, reactions and moderation HTTP', () => {
     it('caps chat + reactions per user across sessions; unknown sessions are cached as 404', async () => {
       const lookups = jest.spyOn(ctx.service, 'getPublicStatus');
       const headers = await ctx.authHeader({ id: customerId });
+      // The limiter counts in a fixed 1 s window that its first hit opens (`SET NX PX 1000`).
+      // Under load the 21 requests can take longer than that: the window then expires mid-burst
+      // and the count restarts. Open the window here with a long TTL instead — the limiter's
+      // `SET NX` keeps it — so all 21 hits land in one window; the cap checked is unchanged.
+      await ctx.redis.set(liveKeys.userRate(customerId), '0', 'PX', 60_000);
       const responses = await Promise.all(
         Array.from({ length: 21 }, () =>
           ctx.app.inject({
@@ -262,11 +267,17 @@ describe('Live chat, reactions and moderation HTTP', () => {
       expect(limited?.json()).toEqual({ errorCode: 'common.error.rate-limited', params: {} });
       expect(lookups).toHaveBeenCalledTimes(20);
 
-      // Negative cache: the same unknown id is looked up once per second, not per request.
+      // Negative cache: the same unknown id is looked up once per second, not per request. The
+      // clock is frozen so the three requests fall in the cache's 1 s however slow they are.
       lookups.mockClear();
       const unknown = ulid();
       const otherId = (await makeUser(ctx.db)).id;
-      for (let i = 0; i < 3; i += 1) expect((await say(unknown, otherId)).statusCode).toBe(404);
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now());
+      try {
+        for (let i = 0; i < 3; i += 1) expect((await say(unknown, otherId)).statusCode).toBe(404);
+      } finally {
+        clock.mockRestore();
+      }
       expect(lookups).toHaveBeenCalledTimes(1);
       lookups.mockRestore();
     });
