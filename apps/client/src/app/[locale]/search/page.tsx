@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
-import { createTranslator, type AppLocale } from '@repo/i18n';
+import { createWebTranslator, type AppLocale } from '@repo/i18n';
 import { pageLocale } from '@/i18n/page-locale';
 import { Container } from '@/components/layout/container';
 import { Breadcrumb } from '@/components/common/breadcrumb';
 import { CATALOG_PAGE_SIZE, CatalogListing } from '@/components/product/catalog-listing';
 import { ProductFeedGrid } from '@/components/product/product-feed';
 import { getPublicSettings, listProducts, searchProducts } from '@/lib/api/server';
-import { firstParam, parseCatalogFilters, type SearchParamsRecord } from '@/lib/catalog-query';
+import { firstParam, resolveCatalogFilters, type SearchParamsRecord } from '@/lib/catalog-query';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +23,7 @@ function readQuery(params: SearchParamsRecord): string {
 }
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  const t = createTranslator(await pageLocale(params));
+  const t = createWebTranslator(await pageLocale(params));
   const q = readQuery(await searchParams);
   const title = q ? `${t('search.resultFor')} ‘${q}’` : t('search.allProducts');
   // Result pages are thin/duplicate content for crawlers.
@@ -36,7 +36,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
  */
 export default async function SearchPage({ params, searchParams }: Props) {
   const locale = await pageLocale(params);
-  const t = createTranslator(locale);
+  const t = createWebTranslator(locale);
   const query = await searchParams;
   const q = readQuery(query);
 
@@ -69,10 +69,14 @@ async function SearchResults({ q, locale }: { q: string; locale: AppLocale }) {
 }
 
 async function AllProducts({ locale, query }: { locale: AppLocale; query: SearchParamsRecord }) {
-  const settings = await getPublicSettings();
-  const currency = settings.defaultCurrency;
-  const filters = parseCatalogFilters(query, currency);
-  const page = await listProducts({ locale, limit: CATALOG_PAGE_SIZE, ...filters });
+  // Settings and the list in one round trip unless a price bound needs the currency first.
+  const settings = getPublicSettings();
+  const pendingFilters = resolveCatalogFilters(query, async () => (await settings).defaultCurrency);
+  const [{ defaultCurrency: currency }, filters, page] = await Promise.all([
+    settings,
+    pendingFilters,
+    pendingFilters.then((f) => listProducts({ locale, limit: CATALOG_PAGE_SIZE, ...f })),
+  ]);
   return (
     <CatalogListing
       page={page}

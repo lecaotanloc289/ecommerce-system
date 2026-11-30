@@ -99,7 +99,8 @@ export const EnvSchema = z
     /**
      * Shared secret of the storefront SSR (decision H4). A request presenting it may name the end
      * user's IP, and is then rate-limited per that IP instead of the SSR's own egress IP.
-     * Unset → no caller is trusted (every request is keyed by `clientIp()`).
+     * Unset (local dev only — required in production) → no caller is trusted (every request is
+     * keyed by `clientIp()`).
      * Visible ASCII only: it travels in an HTTP header, where a space, a newline or a non-ASCII
      * character would never arrive intact — such a key could not match (or breaks the caller).
      */
@@ -160,6 +161,12 @@ export const EnvSchema = z
     message:
       'API_PROXY_SECRET is required in production (same value on the storefront Worker and the admin Pages project)',
     path: ['API_PROXY_SECRET'],
+  })
+  // The storefront SSR calls the API directly from the Worker's egress IP: without the key every
+  // visitor's page render shares that one bucket, which a single client can exhaust.
+  .refine((env) => env.NODE_ENV !== 'production' || env.SSR_CLIENT_KEY !== undefined, {
+    message: 'SSR_CLIENT_KEY is required in production (same value on the storefront Worker)',
+    path: ['SSR_CLIENT_KEY'],
   })
   .refine(
     (env) =>

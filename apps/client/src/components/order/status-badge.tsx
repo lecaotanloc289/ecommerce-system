@@ -2,11 +2,11 @@
 
 import { Badge } from '@repo/ui';
 import type { OrderStatus, SubOrderStatus } from '@repo/core';
-import { useT, type MessageKey } from '../../i18n/use-locale';
+import { useT, type WebMessageKey } from '../../i18n/use-locale';
 
 type Tone = 'neutral' | 'brand' | 'success' | 'danger' | 'warning' | 'info';
 
-const ORDER: Record<OrderStatus, { label: MessageKey; tone: Tone }> = {
+const ORDER: Record<OrderStatus, { label: WebMessageKey; tone: Tone }> = {
   AWAITING_PAYMENT: { label: 'orders.status.awaitingPayment', tone: 'warning' },
   PAID: { label: 'orders.status.paid', tone: 'info' },
   PARTIALLY_REFUNDED: { label: 'orders.status.partiallyRefunded', tone: 'warning' },
@@ -15,7 +15,7 @@ const ORDER: Record<OrderStatus, { label: MessageKey; tone: Tone }> = {
   COMPLETED: { label: 'orders.status.completed', tone: 'success' },
 };
 
-const SUB_ORDER: Record<SubOrderStatus, { label: MessageKey; tone: Tone }> = {
+const SUB_ORDER: Record<SubOrderStatus, { label: WebMessageKey; tone: Tone }> = {
   AWAITING_PAYMENT: { label: 'orders.status.awaitingPayment', tone: 'warning' },
   PAID: { label: 'orders.status.paid', tone: 'info' },
   PROCESSING: { label: 'orders.status.processing', tone: 'info' },

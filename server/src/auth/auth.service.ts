@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DomainError, type MeResponse, MeResponseSchema, Role } from '@repo/core';
 import { ulid } from 'ulid';
 import { PrismaService } from '../prisma/prisma.service';
-import type { OAuthProfile } from './auth.schemas';
+import type { AuthApp, OAuthProfile } from './auth.schemas';
 import { buildClaims, TokenService } from './token.service';
 
 /** Prisma unique-constraint violation (concurrent first login racing on the same identity/email). */
@@ -17,10 +17,10 @@ export class AuthService {
     private readonly tokens: TokenService,
   ) {}
 
-  /** OAuth callback: resolve (or create/link) the user and start a session → refresh token. */
-  async loginWithOAuth(profile: OAuthProfile): Promise<string> {
+  /** OAuth callback: resolve (or create/link) the user and start a session on `app` → refresh token. */
+  async loginWithOAuth(profile: OAuthProfile, app: AuthApp): Promise<string> {
     const userId = await this.resolveOAuthUser(profile);
-    return this.tokens.startSession(userId);
+    return this.tokens.startSession(userId, app);
   }
 
   /**

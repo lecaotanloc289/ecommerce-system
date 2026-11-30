@@ -4,13 +4,13 @@ import * as React from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { Container } from '../layout/container';
 import { ButtonLink } from '../common/button-link';
-import { useT, type MessageKey } from '../../i18n/use-locale';
+import { useT, type WebMessageKey } from '../../i18n/use-locale';
 import { useMediaQuery } from '../../lib/use-media-query';
 import { cn } from '../../lib/utils';
 
 type Slide = {
-  titleKey: MessageKey;
-  subtitleKey: MessageKey;
+  titleKey: WebMessageKey;
+  subtitleKey: WebMessageKey;
   image: string;
   href: string;
 };

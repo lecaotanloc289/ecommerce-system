@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { createTranslator } from '@repo/i18n';
+import { createWebTranslator } from '@repo/i18n';
 import { pageLocale } from '@/i18n/page-locale';
 import { Container } from '@/components/layout/container';
 import { UnsubscribePanel } from '@/components/unsubscribe/unsubscribe-panel';
@@ -7,7 +7,7 @@ import { UnsubscribePanel } from '@/components/unsubscribe/unsubscribe-panel';
 type Props = { params: Promise<{ locale: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const t = createTranslator(await pageLocale(params));
+  const t = createWebTranslator(await pageLocale(params));
   return {
     title: `${t('customerCrm.unsubscribe.title')} | ${t('common.brand')}`,
     robots: { index: false, follow: false },

@@ -10,12 +10,12 @@ import { ThemeToggle } from './theme-toggle';
 import { AppearancePanel } from './appearance-panel';
 import { UserMenu } from './user-menu';
 import { NotificationBell } from './notification-bell';
-import { useT, type MessageKey } from '../../i18n/use-locale';
+import { useT, type WebMessageKey } from '../../i18n/use-locale';
 import { useCart } from '../../store/cart-store';
 import { cn } from '../../lib/utils';
 
 /** Items without `href` have no page yet — rendered as disabled text, not dead links. */
-const menuLinks: { key: MessageKey; href?: string }[] = [
+const menuLinks: { key: WebMessageKey; href?: string }[] = [
   { key: 'nav.home', href: '/' },
   { key: 'nav.categories', href: '/categories' },
   { key: 'nav.shop', href: '/search' },
@@ -25,7 +25,7 @@ const menuLinks: { key: MessageKey; href?: string }[] = [
   { key: 'nav.pages' },
 ];
 
-const socials: { icon: typeof Facebook; label: MessageKey }[] = [
+const socials: { icon: typeof Facebook; label: WebMessageKey }[] = [
   { icon: Facebook, label: 'social.facebook' },
   { icon: Twitter, label: 'social.twitter' },
   { icon: Instagram, label: 'social.instagram' },

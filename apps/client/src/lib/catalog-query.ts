@@ -44,13 +44,17 @@ export function toMajorUnits(minor: number, currency: Currency): number {
   return Math.floor(minor / MINOR_PER_MAJOR[currency]);
 }
 
+function parseSort(params: SearchParamsRecord): ProductSort {
+  const sortParam = firstParam(params.sort);
+  return isProductSort(sortParam) ? sortParam : DEFAULT_SORT;
+}
+
 /** URL search params → API filters. Unknown/invalid values are ignored; a reversed range is swapped. */
 export function parseCatalogFilters(
   params: SearchParamsRecord,
   currency: Currency,
 ): CatalogFilters {
-  const sortParam = firstParam(params.sort);
-  const sort = isProductSort(sortParam) ? sortParam : DEFAULT_SORT;
+  const sort = parseSort(params);
   let min = parseMajor(firstParam(params.min));
   let max = parseMajor(firstParam(params.max));
   if (min !== undefined && max !== undefined && min > max) [min, max] = [max, min];
@@ -58,6 +62,25 @@ export function parseCatalogFilters(
   if (min !== undefined) filters.minPrice = toMinorUnits(min, currency);
   if (max !== undefined) filters.maxPrice = toMinorUnits(max, currency);
   return filters;
+}
+
+/**
+ * `parseCatalogFilters` for a page whose currency is still loading (`GET
+ * /v1/platform-settings/public`): the currency only matters for a price bound, so without one the
+ * filters are ready at once and the product read need not wait for the settings call. `currency`
+ * is only called when a bound needs converting.
+ */
+export async function resolveCatalogFilters(
+  params: SearchParamsRecord,
+  currency: () => Promise<Currency>,
+): Promise<CatalogFilters> {
+  const hasPriceBound =
+    parseMajor(firstParam(params.min)) !== undefined ||
+    parseMajor(firstParam(params.max)) !== undefined;
+  if (!hasPriceBound) {
+    return { sort: parseSort(params) };
+  }
+  return parseCatalogFilters(params, await currency());
 }
 
 /**

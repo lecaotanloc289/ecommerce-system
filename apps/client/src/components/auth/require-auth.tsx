@@ -6,7 +6,7 @@ import { Card } from '@repo/ui';
 import { Container } from '../layout/container';
 import { ButtonLink } from '../common/button-link';
 import { usePathname } from '@/i18n/navigation';
-import { useT, type MessageKey } from '../../i18n/use-locale';
+import { useT, type WebMessageKey } from '../../i18n/use-locale';
 import { useAuth } from '../../store/auth-provider';
 
 const subscribeNothing = () => () => undefined;
@@ -40,8 +40,8 @@ export function RequireAuth({
   body,
   children,
 }: {
-  title: MessageKey;
-  body?: MessageKey;
+  title: WebMessageKey;
+  body?: WebMessageKey;
   children: React.ReactNode;
 }) {
   const t = useT();

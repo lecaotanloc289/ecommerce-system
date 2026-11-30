@@ -27,6 +27,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Idempotent } from '../common/idempotency/idempotent.decorator';
 import { RateLimit } from '../common/rate-limit';
 import { BEARER_AUTH } from '../openapi/openapi';
+import { VendorMembershipGuard } from '../vendor/vendor-membership.guard';
 import { requireVendorId } from './vendor-access';
 import {
   ZaloAccountResponseDto,
@@ -52,12 +53,13 @@ const IDEMPOTENCY_HEADER = {
 
 /**
  * The signed-in vendor's Zalo automation: account (QR login via workers/zalo), message templates,
- * delivery log. Vendor scope always from the JWT; writes re-check the vendor in the DB.
+ * delivery log. Vendor scope always from the JWT; `VendorMembershipGuard` re-checks the caller still
+ * holds a role on it (a removed staff member loses access at once); writes re-check the vendor in the DB.
  */
 @ApiTags('vendor-zalo')
 @ApiBearerAuth(BEARER_AUTH)
 @Controller('vendor/zalo')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, VendorMembershipGuard)
 export class VendorZaloController {
   constructor(
     private readonly accounts: ZaloAccountService,

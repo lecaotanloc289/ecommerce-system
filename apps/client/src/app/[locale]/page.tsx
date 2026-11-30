@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import { createTranslator, type MessageKey } from '@repo/i18n';
+import { createWebTranslator, type WebMessageKey } from '@repo/i18n';
 import { Link } from '@/i18n/navigation';
 import { pageLocale } from '@/i18n/page-locale';
 import { Container } from '@/components/layout/container';
@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic';
 const LATEST_LIMIT = 8;
 const LIST_LIMIT = 3;
 
-const blogPosts: { tag: MessageKey; title: MessageKey; minutes: number; seed: string }[] = [
+const blogPosts: { tag: WebMessageKey; title: WebMessageKey; minutes: number; seed: string }[] = [
   { tag: 'home.blog1Tag', title: 'home.blog1Title', minutes: 5, seed: 'blog-1' },
   { tag: 'home.blog2Tag', title: 'home.blog2Title', minutes: 7, seed: 'blog-2' },
   { tag: 'home.blog3Tag', title: 'home.blog3Title', minutes: 6, seed: 'blog-3' },
@@ -25,7 +25,7 @@ const blogPosts: { tag: MessageKey; title: MessageKey; minutes: number; seed: st
 
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = await pageLocale(params);
-  const t = createTranslator(locale);
+  const t = createWebTranslator(locale);
   const [latest, topRated, bestPrices, tree] = await Promise.all([
     listProducts({ locale, sort: 'newest', limit: LATEST_LIMIT }),
     listProducts({ locale, sort: 'rating', limit: LIST_LIMIT }),
@@ -119,9 +119,11 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
               key={post.seed}
               className="overflow-hidden rounded-lg border border-border-subtle bg-bg-elevated"
             >
+              {/* Last section of the page: fetched when scrolled near, not alongside the hero. */}
               <img
                 src={`https://picsum.photos/seed/${post.seed}/480/300`}
                 alt=""
+                loading="lazy"
                 className="aspect-[16/10] w-full object-cover"
               />
               <div className="flex flex-col gap-2 p-4">

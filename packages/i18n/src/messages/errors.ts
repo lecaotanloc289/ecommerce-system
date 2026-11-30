@@ -41,6 +41,8 @@ export const errorsEn: ErrorMessages = {
   'checkout.error.shipping-method-invalid': 'The selected shipping method is not available.',
   'checkout.error.shipping-method-missing': 'Please choose a shipping method for every shop.',
   'checkout.error.currency-mismatch': 'All items in an order must use the same currency.',
+  'checkout.error.too-many-unpaid-orders':
+    'You have too many unpaid orders. Pay or cancel one of them before placing a new order.',
   'coupon.error.not-found': 'This voucher code does not exist.',
   'coupon.error.not-started': 'This voucher is not active yet.',
   'coupon.error.expired': 'This voucher has expired.',
@@ -65,6 +67,8 @@ export const errorsEn: ErrorMessages = {
   'upload.error.invalid-key': 'The uploaded file reference is invalid.',
   'upload.error.content-type-not-allowed': 'This file type is not supported.',
   'upload.error.too-large': 'The file is too large.',
+  'upload.error.quota-exceeded':
+    'You have uploaded too many files today. Please try again tomorrow.',
   'invitation.error.invalid': 'This invitation is invalid or has already been used.',
   'invitation.error.expired': 'This invitation has expired.',
   'invitation.error.email-mismatch':
@@ -151,6 +155,8 @@ export const errorsVi: ErrorMessages = {
   'checkout.error.shipping-method-missing':
     'Vui lòng chọn phương thức vận chuyển cho từng cửa hàng.',
   'checkout.error.currency-mismatch': 'Các sản phẩm trong một đơn hàng phải cùng loại tiền tệ.',
+  'checkout.error.too-many-unpaid-orders':
+    'Bạn có quá nhiều đơn hàng chưa thanh toán. Hãy thanh toán hoặc hủy một đơn trước khi đặt đơn mới.',
   'coupon.error.not-found': 'Mã giảm giá không tồn tại.',
   'coupon.error.not-started': 'Mã giảm giá chưa đến thời gian sử dụng.',
   'coupon.error.expired': 'Mã giảm giá đã hết hạn.',
@@ -174,6 +180,8 @@ export const errorsVi: ErrorMessages = {
   'upload.error.invalid-key': 'Tệp tải lên không hợp lệ.',
   'upload.error.content-type-not-allowed': 'Định dạng tệp này không được hỗ trợ.',
   'upload.error.too-large': 'Tệp quá lớn.',
+  'upload.error.quota-exceeded':
+    'Bạn đã tải lên quá nhiều tệp trong hôm nay. Vui lòng thử lại vào ngày mai.',
   'invitation.error.invalid': 'Lời mời không hợp lệ hoặc đã được sử dụng.',
   'invitation.error.expired': 'Lời mời đã hết hạn.',
   'invitation.error.email-mismatch':

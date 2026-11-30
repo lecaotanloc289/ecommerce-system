@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useLocale as useRouteLocale } from 'next-intl';
 import { toast } from '@repo/ui';
-import { createTranslator, type AppLocale } from '@repo/i18n';
+import { createWebTranslator, type AppLocale } from '@repo/i18n';
 import type { Cart } from '@repo/core';
 import {
   cartItemCount,
@@ -163,7 +163,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (!guestHydrated || !authenticated) return;
     let cancelled = false;
-    const t = createTranslator(localeRef.current);
+    const t = createWebTranslator(localeRef.current);
     void (async () => {
       let cart: Cart | null = null;
       try {

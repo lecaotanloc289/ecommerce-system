@@ -1,5 +1,5 @@
 import type { SeasonalEventId } from '@repo/core';
-import type { MessageKey } from '@repo/i18n';
+import type { WebMessageKey } from '@repo/i18n';
 
 /**
  * Brand palettes the user (or the season) can switch to. Each one is a `data-accent` preset in
@@ -8,7 +8,7 @@ import type { MessageKey } from '@repo/i18n';
 export const ACCENTS = ['indigo', 'red', 'orange', 'green', 'teal', 'blue', 'purple'] as const;
 export type Accent = (typeof ACCENTS)[number];
 
-export const ACCENT_LABELS: Readonly<Record<Accent, MessageKey>> = {
+export const ACCENT_LABELS: Readonly<Record<Accent, WebMessageKey>> = {
   indigo: 'appearance.accentIndigo',
   red: 'appearance.accentRed',
   orange: 'appearance.accentOrange',

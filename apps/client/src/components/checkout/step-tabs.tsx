@@ -2,12 +2,12 @@
 
 import { Check } from 'lucide-react';
 import { useT } from '../../i18n/use-locale';
-import type { MessageKey } from '../../i18n/use-locale';
+import type { WebMessageKey } from '../../i18n/use-locale';
 import { cn } from '../../lib/utils';
 
 export type CheckoutStep = 'cart' | 'info' | 'shipping' | 'review';
 
-const STEPS: { key: CheckoutStep; label: MessageKey }[] = [
+const STEPS: { key: CheckoutStep; label: WebMessageKey }[] = [
   { key: 'cart', label: 'steps.cart' },
   { key: 'info', label: 'steps.info' },
   { key: 'shipping', label: 'steps.shipping' },

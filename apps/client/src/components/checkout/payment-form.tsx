@@ -9,12 +9,12 @@ import {
   type Currency,
   type PaymentProvider,
 } from '@repo/core';
-import { useT, type MessageKey } from '../../i18n/use-locale';
+import { useT, type WebMessageKey } from '../../i18n/use-locale';
 import { cn } from '../../lib/utils';
 
 const PROVIDERS: Record<
   PaymentProvider,
-  { icon: typeof Landmark; label: MessageKey; desc: MessageKey }
+  { icon: typeof Landmark; label: WebMessageKey; desc: WebMessageKey }
 > = {
   VNPAY: { icon: Landmark, label: 'payment.vnpay', desc: 'payment.vnpayDesc' },
   STRIPE: { icon: CreditCard, label: 'payment.stripe', desc: 'payment.stripeDesc' },

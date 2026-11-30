@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { normalizeApiOrigin } from '../src/lib/api/config';
 import { errorCodeOf, parseResult, ApiError } from '../src/lib/api/errors';
 import {
   catalogFiltersToQuery,
   parseCatalogFilters,
+  resolveCatalogFilters,
   toMajorUnits,
   toMinorUnits,
 } from '../src/lib/catalog-query';
@@ -78,6 +79,18 @@ describe('catalog query mapping', () => {
     const filters = parseCatalogFilters({ sort: 'rating', min: '5', max: '20' }, 'USD');
     expect(catalogFiltersToQuery(filters, 'USD')).toEqual({ sort: 'rating', min: '5', max: '20' });
     expect(catalogFiltersToQuery({ sort: 'newest' }, 'VND')).toEqual({});
+  });
+
+  it('resolves filters without waiting for the currency unless a price bound needs it', async () => {
+    const currency = vi.fn(() => Promise.resolve('USD' as const));
+    expect(await resolveCatalogFilters({ sort: 'rating', min: 'abc' }, currency)).toEqual({
+      sort: 'rating',
+    });
+    expect(currency).not.toHaveBeenCalled();
+    expect(await resolveCatalogFilters({ min: '900', max: '100' }, currency)).toEqual(
+      parseCatalogFilters({ min: '900', max: '100' }, 'USD'),
+    );
+    expect(currency).toHaveBeenCalledTimes(1);
   });
 });
 

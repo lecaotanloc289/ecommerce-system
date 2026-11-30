@@ -238,6 +238,46 @@ describe('applications: detail, approve, reject', () => {
   });
 });
 
+const VENDOR = {
+  id: 'V1',
+  slug: 'gom-viet',
+  displayName: 'Gốm Việt',
+  status: 'ACTIVE',
+  suspendedReason: null,
+  ownerName: 'An',
+  ownerEmail: 'an@example.com',
+  createdAt: '2026-11-20T03:00:00.000Z',
+};
+const VENDORS_LIST = 'GET /v1/platform/vendors';
+const SUSPEND_VENDOR = 'POST /v1/platform/vendors/V1/suspend';
+
+describe('vendors: suspend', () => {
+  it('tells the moderator that auto-complete and payouts are held until reactivation', async () => {
+    signInAs(['PLATFORM_STAFF']);
+    const api = fakeApi({
+      [VENDORS_LIST]: () => json({ items: [VENDOR], nextCursor: null }),
+      [SUSPEND_VENDOR]: () => json({ ...VENDOR, status: 'SUSPENDED', suspendedReason: 'Fake' }),
+    });
+    renderAt('/platform/vendors');
+    const user = ui();
+
+    await user.click(await screen.findByRole('button', { name: 'Suspend' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Suspend shop' });
+    expect(
+      within(dialog).getByText(
+        /not auto-completed and its payouts are held by the platform; both resume when it is reactivated/,
+      ),
+    ).toBeTruthy();
+    await user.type(within(dialog).getByLabelText('Suspension reason'), 'Fake');
+    await user.click(within(dialog).getByRole('button', { name: 'Suspend' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Suspend shop' })).toBeNull());
+    const post = nth(api.posts(SUSPEND_VENDOR), 0);
+    expect(JSON.parse(await post.text())).toEqual({ reason: 'Fake' });
+    expect(post.headers.get('Idempotency-Key')).toMatch(/^[0-9A-Z]{26}$/);
+  });
+});
+
 describe('ADMIN-only gating for PLATFORM_STAFF', () => {
   const nav = () => screen.getByRole('navigation', { name: 'Main navigation' });
 
@@ -624,6 +664,40 @@ describe('users page: role changes', () => {
     const post = nth(api.posts('POST /v1/platform/users/U3/roles'), 0);
     expect(JSON.parse(await post.text())).toEqual({ role: 'PLATFORM_STAFF' });
     expect(post.headers.get('Idempotency-Key')).toMatch(/^[0-9A-Z]{26}$/);
+  });
+});
+
+describe('forbidden reasons: own shop, removed platform role', () => {
+  it('explains a refusal to moderate a shop the user belongs to', async () => {
+    signInAs(['PLATFORM_STAFF']);
+    const api = fakeApi({
+      [VENDORS_LIST]: () => json({ items: [VENDOR], nextCursor: null }),
+      [SUSPEND_VENDOR]: () => err(403, 'common.error.forbidden', { reason: 'self-moderation' }),
+    });
+    renderAt('/platform/vendors');
+    const user = ui();
+
+    await user.click(await screen.findByRole('button', { name: 'Suspend' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Suspend shop' });
+    await user.type(within(dialog).getByLabelText('Suspension reason'), 'Fake');
+    await user.click(within(dialog).getByRole('button', { name: 'Suspend' }));
+
+    expect(
+      await within(dialog).findByText(
+        'You cannot moderate a shop you belong to. Ask another platform member.',
+      ),
+    ).toBeTruthy();
+    expect(api.posts(SUSPEND_VENDOR)).toHaveLength(1);
+  });
+
+  it('explains a refusal once the platform role was removed', async () => {
+    signInAs(['PLATFORM_STAFF']);
+    fakeApi({
+      [VENDORS_LIST]: () => err(403, 'common.error.forbidden', { reason: 'platform-role-revoked' }),
+    });
+    renderAt('/platform/vendors');
+
+    expect(await screen.findByText('Your platform role was removed — sign in again.')).toBeTruthy();
   });
 });
 

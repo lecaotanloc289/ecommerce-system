@@ -1,0 +1,18 @@
+<!doctype html>
+<!--
+  Answer for a missing /assets/* file (e.g. an old chunk requested by a tab left open across a
+  deploy). Without it Pages would serve the SPA's index.html with 200 there, and public/_headers
+  would mark that HTML immutable for a year at the chunk's URL. Pages serves the nearest 404.html
+  with status 404 and Cache-Control: no-store instead. Other paths keep the SPA fallback: there is
+  no top-level 404.html.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="robots" content="noindex" />
+    <title>404</title>
+  </head>
+  <body>
+    404
+  </body>
+</html>

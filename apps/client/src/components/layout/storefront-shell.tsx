@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { NextIntlClientProvider } from 'next-intl';
 import type { AppLocale } from '@repo/i18n';
 import '@/app/globals.css';
+import '@/fonts/fonts.css';
 import { AuthProvider } from '@/store/auth-provider';
 import { CartProvider } from '@/store/cart-store';
 import { CheckoutProvider } from '@/store/checkout-store';
@@ -31,18 +32,9 @@ export function StorefrontShell({ locale, children }: { locale: AppLocale; child
     <html lang={locale} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: noFlashScript }} />
-        {/* Elma design system fonts — Rubik (heading) + Roboto (body). See DESIGN.md §4.
-            Inter (vietnamese subset) overrides both for lang="vi" — full Vietnamese
-            diacritic coverage; see globals.css html[lang='vi']. */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Roboto:wght@400;500;700&family=Inter:wght@400;500;700&display=swap"
-          rel="stylesheet"
-        />
       </head>
       <body className="flex min-h-screen flex-col bg-bg-page text-text-body antialiased">
-        {/* Locale only: text is translated with @repo/i18n's createTranslator (useT/useLocale),
+        {/* Locale only: text is translated with @repo/i18n's createWebTranslator (useT/useLocale),
             so next-intl gets no message catalog. */}
         <NextIntlClientProvider locale={locale} messages={null}>
           <AppearanceProvider>

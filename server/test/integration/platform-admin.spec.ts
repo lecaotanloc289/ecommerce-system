@@ -1,4 +1,5 @@
 import { ulid } from 'ulid';
+import { TokenService } from '../../src/auth/token.service';
 import {
   type TestApp,
   createTestApp,
@@ -114,6 +115,86 @@ describe('platform admin API (Testcontainers)', () => {
       expect(
         (await call(s, 'DELETE', `/platform/users/${target.id}/roles/PLATFORM_STAFF`)).status,
       ).toBe(403);
+    });
+
+    it('a demoted staff member or admin loses platform access at once (stale token)', async () => {
+      const { vendor } = await makeVendor(t.db);
+      const product = await makeProduct(t.db, { vendorId: vendor.id });
+      // Role rows gone, but the access tokens (≤ 15 min old) still carry the platform roles.
+      const demotedStaff = await makeUser(t.db);
+      const demotedAdmin = await makeUser(t.db);
+      const staffToken = await t.signAccessToken(demotedStaff, ['PLATFORM_STAFF']);
+      const adminToken = await t.signAccessToken(demotedAdmin, ['PLATFORM_ADMIN']);
+      const stale = async (token: string, method: string, url: string, payload?: object) => {
+        const res = await t.app.inject({
+          method: method as 'GET',
+          url: `/v1${url}`,
+          headers: { authorization: `Bearer ${token}`, 'idempotency-key': ulid() },
+          ...(payload && { payload }),
+        });
+        return { status: res.statusCode, errorCode: code(res.json()) };
+      };
+      const forbidden = { status: 403, errorCode: 'common.error.forbidden' };
+
+      for (const token of [staffToken, adminToken]) {
+        expect(
+          await stale(token, 'POST', `/platform/vendors/${vendor.id}/suspend`, { reason: 'r' }),
+        ).toEqual(forbidden);
+        expect(
+          await stale(token, 'POST', `/platform/products/${product.id}/block`, { reason: 'r' }),
+        ).toEqual(forbidden);
+        expect(await stale(token, 'GET', '/platform/vendors')).toEqual(forbidden);
+        expect(await stale(token, 'GET', '/platform/orders')).toEqual(forbidden);
+      }
+      expect(await stale(adminToken, 'GET', '/platform/settings')).toEqual(forbidden);
+      expect((await t.db.vendor.findUniqueOrThrow({ where: { id: vendor.id } })).status).toBe(
+        'ACTIVE',
+      );
+      expect((await t.db.product.findUniqueOrThrow({ where: { id: product.id } })).status).not.toBe(
+        'BLOCKED',
+      );
+
+      // A stale PLATFORM_ADMIN claim does not ride on a still-held PLATFORM_STAFF row either.
+      const nowStaff = await staff();
+      const promotedClaim = await t.signAccessToken(nowStaff, ['PLATFORM_ADMIN']);
+      expect(
+        await stale(promotedClaim, 'PATCH', '/platform/settings', { holdPeriodDays: 3 }),
+      ).toEqual(forbidden);
+    });
+
+    it('a storefront session never mints platform or vendor roles', async () => {
+      // A platform admin who also owns a shop and shops on the storefront.
+      const user = await makeUser(t.db, { roles: ['CUSTOMER', 'PLATFORM_ADMIN'] });
+      await makeVendor(t.db, { ownerId: user.id });
+      const tokens = t.app.get(TokenService);
+      const accessVia = async (app: 'web' | 'admin') => {
+        const refresh = await t.app.inject({
+          method: 'POST',
+          url: '/v1/auth/refresh',
+          cookies: { refresh_token: await tokens.startSession(user.id, app) },
+        });
+        expect(refresh.statusCode).toBe(200);
+        const { accessToken } = refresh.json<{ accessToken: string }>();
+        return { token: accessToken, claims: await tokens.verifyAccessToken(accessToken) };
+      };
+      const get = (token: string, url: string) =>
+        t.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${token}` } });
+
+      const web = await accessVia('web');
+      expect(web.claims.roles).toEqual(['CUSTOMER']);
+      expect(web.claims.vendorId).toBeUndefined();
+      expect((await get(web.token, '/v1/platform/settings')).statusCode).toBe(403);
+      expect((await get(web.token, '/v1/vendor/products')).statusCode).toBe(403);
+      expect((await get(web.token, '/v1/cart')).statusCode).toBe(200);
+
+      const admin = await accessVia('admin');
+      expect([...admin.claims.roles].sort()).toEqual([
+        'CUSTOMER',
+        'PLATFORM_ADMIN',
+        'VENDOR_OWNER',
+      ]);
+      expect((await get(admin.token, '/v1/platform/settings')).statusCode).toBe(200);
+      expect((await get(admin.token, '/v1/vendor/products')).statusCode).toBe(200);
     });
 
     it('admins can do everything staff can, plus settings and roles', async () => {
@@ -266,6 +347,67 @@ describe('platform admin API (Testcontainers)', () => {
       });
       expect(res.statusCode).toBe(403);
       expect(code(res.json())).toBe('vendor.error.suspended');
+    });
+
+    it('a platform user cannot moderate a vendor they own or staff (self-moderation)', async () => {
+      const { vendor, owner } = await makeVendor(t.db);
+      const product = await makeProduct(t.db, { vendorId: vendor.id });
+      // The shop's owner also holds PLATFORM_STAFF; a shop staff member holds PLATFORM_ADMIN.
+      await t.db.userRole.create({
+        data: { id: ulid(), userId: owner.id, role: 'PLATFORM_STAFF' },
+      });
+      const shopStaff = await makeUser(t.db, { roles: ['PLATFORM_ADMIN'] });
+      await t.db.userRole.create({
+        data: { id: ulid(), userId: shopStaff.id, role: 'VENDOR_STAFF', vendorId: vendor.id },
+      });
+      const colleague = await staff();
+      expect(
+        (await call(colleague, 'POST', `/platform/vendors/${vendor.id}/suspend`, { reason: 'r' }))
+          .status,
+      ).toBe(200);
+      expect(
+        (
+          await call(colleague, 'POST', `/platform/products/${product.id}/block`, {
+            reason: 'r',
+          })
+        ).status,
+      ).toBe(200);
+
+      for (const member of [owner, shopStaff]) {
+        for (const url of [
+          `/platform/vendors/${vendor.id}/reactivate`,
+          `/platform/products/${product.id}/unblock`,
+        ]) {
+          const res = await call(member, 'POST', url);
+          expect({ url, status: res.status, code: code(res.body) }).toEqual({
+            url,
+            status: 403,
+            code: 'common.error.forbidden',
+          });
+        }
+      }
+      // the member's own shop cannot be suspended / its products blocked by them either
+      const other = await makeProduct(t.db, { vendorId: vendor.id });
+      expect(
+        (await call(owner, 'POST', `/platform/products/${other.id}/block`, { reason: 'r' })).status,
+      ).toBe(403);
+      expect((await t.db.vendor.findUniqueOrThrow({ where: { id: vendor.id } })).status).toBe(
+        'SUSPENDED',
+      );
+      expect((await t.db.product.findUniqueOrThrow({ where: { id: product.id } })).status).toBe(
+        'BLOCKED',
+      );
+      expect((await t.db.product.findUniqueOrThrow({ where: { id: other.id } })).status).not.toBe(
+        'BLOCKED',
+      );
+
+      // another platform user still can
+      expect(
+        (await call(colleague, 'POST', `/platform/vendors/${vendor.id}/reactivate`)).status,
+      ).toBe(200);
+      expect(
+        (await call(colleague, 'POST', `/platform/products/${product.id}/unblock`)).status,
+      ).toBe(200);
     });
 
     it('guards transitions, unknown ids and a blank reason', async () => {

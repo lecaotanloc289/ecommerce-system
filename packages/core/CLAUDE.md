@@ -29,7 +29,7 @@ Read shapes use Money, ISO-datetime strings and branded ids. Input shapes never 
 
 - `money`, `common`: `Money`, `NonNegativeMoney`; `Slug`, `HttpUrl`. `datetime`: `IsoDateTime` (UTC ISO string on the wire).
 - `address`: `AddressInput` (create), `AddressUpdate` (partial PATCH body), `AddressParams`, `Address`, `CountryCode`, `Phone`. `category`, `product`: `Category`, `CategoryTranslation`, `Product`, `ProductVariant`, `ProductImage`, `VariantAttributes`.
-- `cart`, `checkout`: `CartLineInput`, `CartLine` (+ `lineTotal`, `unavailable`), `Cart` (grouped by vendor via `CartVendorGroup`), `CartQuery`, `CartItemSet`, `CartMergeInput`, `CartMergeResult` / `CartMergeAdjustment`, `CartShippingOptions`, `Checkout`, `CouponCode` (trim + uppercase: case-insensitive codes).
+- `cart`, `checkout`: `CartLineInput`, `CartLine` (+ `lineTotal`, `unavailable`), `Cart` (grouped by vendor via `CartVendorGroup`), `CartQuery`, `CartItemSet`, `CartMergeInput`, `CartMergeResult` / `CartMergeAdjustment`, `CartShippingOptions`, `Checkout`, `CouponCode` (trim + uppercase: case-insensitive codes), `MAX_OPEN_UNPAID_ORDERS` (unpaid orders one customer may hold; checkout answers 409 `checkout.error.too-many-unpaid-orders` past it).
 - `me`: `TokenResponse`, `MeResponse` (moved from the server), `ProfileUpdate`.
 - `upload`: `UploadPurpose`, `UploadKey`, `PresignRequest`, `PresignResponse`. Clients send upload **keys**, never URLs (D13).
 - `vendor`: `VendorPublic`, `VendorApplicationCreate` (KYC + the proposed shop `displayName` / `slug`, both required), `VendorApplication` (`displayName` / `slug` nullable: applications older than the columns have none), `VendorReject`, `VendorApprove {slug, displayName}` (the final values; the application only proposes), `VendorApplicationMe {latest, history}`, `VendorApplicationListQuery` (+ `status`), `VendorApplicationListItem` / `ListPage` (KYC numbers masked: `taxIdMasked`, …; proposed `displayName` / `slug` unmasked), `VendorApplicationDetail` (full + presigned document URLs), `VendorApplicationReviewResult` (list item + `vendorId`). Document keys map to DB `businessLicenseUrl` / `nationalIdUrl`.
@@ -96,6 +96,12 @@ Checked at checkout and payment retry (`payment.error.provider-currency-unsuppor
 
 ## Rules specific to this package
 
+- **No module side effects:** `package.json` declares `"sideEffects": false`, so the storefront
+  (webpack) and admin (Vite) bundles skip every module of this package whose exports they do not use
+  (T10.3: −3 to −12 kB First Load JS per storefront page, admin entry chunk 839 → 813 kB). Module scope
+  may only define things: no zod global registry (`.meta()`, `z.globalRegistry.add`), `z.config()`,
+  prototype patches or other code that must run just because a file was imported. The server and the
+  workers do not bundle this package, so the flag changes nothing there.
 - **Money:** integer minor units only. Arithmetic ops (`of`, `add`, `subtract`, `sum`, `multiply`,
   `applyBps`, `allocate`) validate safe integers and compute in BigInt; overflow throws
   `money.error.overflow`. `applyBps` has no default rounding — pick `floor` / `ceil` / `half-up` /

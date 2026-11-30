@@ -1,5 +1,5 @@
 import { REVIEW_BODY_MAX_LENGTH, ReviewCreateBodySchema, type ReviewCreateBody } from '@repo/core';
-import type { MessageKey } from '@repo/i18n';
+import type { WebMessageKey } from '@repo/i18n';
 
 export type ReviewFormProblem = 'rating' | 'body' | 'subOrder';
 
@@ -37,7 +37,7 @@ export function isReviewDone(errorCode: string | null): boolean {
 }
 
 /** Message key for a client-side problem. */
-export function reviewProblemKey(problem: ReviewFormProblem): MessageKey {
+export function reviewProblemKey(problem: ReviewFormProblem): WebMessageKey {
   switch (problem) {
     case 'rating':
       return 'review.ratingRequired';

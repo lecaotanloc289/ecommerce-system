@@ -6,6 +6,7 @@ import type { AuthUser } from '../auth/auth.schemas';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PlatformRoleGuard } from '../auth/guards/platform-role.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Idempotent } from '../common/idempotency/idempotent.decorator';
 import { BEARER_AUTH } from '../openapi/openapi';
@@ -16,7 +17,7 @@ import { PlatformSettingsService } from './platform-settings.service';
 @ApiTags('platform')
 @ApiBearerAuth(BEARER_AUTH)
 @Controller('platform/settings')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, PlatformRoleGuard)
 export class PlatformSettingsController {
   constructor(private readonly settings: PlatformSettingsService) {}
 

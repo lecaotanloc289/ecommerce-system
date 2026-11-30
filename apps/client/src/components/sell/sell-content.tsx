@@ -8,13 +8,13 @@ import { getMyVendorApplications } from '@/lib/api/account';
 import { vendorPortalUrl } from '@/lib/api/config';
 import { applicationView, canApply, type ApplicationView } from '@/lib/vendor-application';
 import { Link } from '@/i18n/navigation';
-import { useLocale, type MessageKey } from '@/i18n/use-locale';
+import { useLocale, type WebMessageKey } from '@/i18n/use-locale';
 import { useAuth } from '@/store/auth-provider';
 import { Container } from '../layout/container';
 import { ButtonLink } from '../common/button-link';
 import { VendorApplicationForm } from './vendor-application-form';
 
-const STATUS_LABEL: Record<VendorApplication['status'], MessageKey> = {
+const STATUS_LABEL: Record<VendorApplication['status'], WebMessageKey> = {
   PENDING: 'sell.statusPending',
   APPROVED: 'sell.statusApproved',
   REJECTED: 'sell.statusRejected',

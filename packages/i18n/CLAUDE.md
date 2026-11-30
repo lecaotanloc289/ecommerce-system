@@ -7,14 +7,15 @@ Depends on `@repo/core` (Money, Locale, ErrorCode types); never on apps or serve
 
 ## Layout
 
-| File                     | What                                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------------------- |
-| `src/messages/en.ts`     | English catalog — **the shape source**. `Messages` type is derived from it.                 |
-| `src/messages/vi.ts`     | Vietnamese catalog, typed `Messages` (a missing/extra key is a compile error).              |
-| `src/messages/errors.ts` | `errorsEn` / `errorsVi`: `Record<ErrorCode, string>` for every core error code.             |
-| `src/translator.ts`      | `MessageKey` (dot paths), `createTranslator(locale)`, `interpolate`, `translateError`.      |
-| `src/format.ts`          | `formatMoney`, `formatDate` / `formatDateTime` (fixed `Asia/Ho_Chi_Minh`), `formatCompact`. |
-| `src/locale.ts`          | `AppLocale`, `DEFAULT_LOCALE`, `isAppLocale`, `toCoreLocale` / `fromCoreLocale`.            |
+| File                            | What                                                                                                                                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/messages/en.ts`            | English catalog of every namespace except `admin.*` — **the shape source** of `WebMessages`.                                                                                                      |
+| `src/messages/vi.ts`            | Vietnamese catalog, typed `WebMessages` (a missing/extra key is a compile error).                                                                                                                 |
+| `src/messages/admin-{en,vi}.ts` | `adminEn` / `adminVi`: the `admin.*` namespace (`AdminMessages`, shaped by `adminEn`).                                                                                                            |
+| `src/messages/errors.ts`        | `errorsEn` / `errorsVi`: `Record<ErrorCode, string>` for every core error code.                                                                                                                   |
+| `src/translator.ts`             | `Messages` (whole tree), `MessageKey` / `WebMessageKey` (dot paths), `createTranslator(locale)` (every namespace), `createWebTranslator(locale)` (no `admin.*`), `interpolate`, `translateError`. |
+| `src/format.ts`                 | `formatMoney`, `formatDate` / `formatDateTime` (fixed `Asia/Ho_Chi_Minh`), `formatCompact`.                                                                                                       |
+| `src/locale.ts`                 | `AppLocale`, `DEFAULT_LOCALE`, `isAppLocale`, `toCoreLocale` / `fromCoreLocale`.                                                                                                                  |
 
 Root export only (`@repo/i18n`), built by tsup to `dist/`.
 
@@ -23,7 +24,12 @@ Root export only (`@repo/i18n`), built by tsup to `dist/`.
 - **Locale casing:** UI code uses `AppLocale` = `'vi' | 'en'` (BCP 47, matches `<html lang>`, storage,
   next-intl). `@repo/core` `Locale` = `'VI' | 'EN'` mirrors Prisma and is only for persisted values
   (`User.primaryLocale`). Convert at that boundary with `toCoreLocale` / `fromCoreLocale`.
-- **Adding text:** add the key to `en.ts`, then `vi.ts` (the compiler forces it). Interpolate with
+- **Two translators, split catalogs:** `createTranslator` serves every namespace (admin app, server, workers);
+  `createWebTranslator` serves all but `admin.*` and is the only one the storefront may import — it references
+  only `en` / `vi`, so the storefront bundle leaves out the admin text (about half of each catalog: First Load
+  JS −19 kB on every storefront page, T10.3). Admin text goes in `admin-en.ts` / `admin-vi.ts` (keys stay
+  `admin.*`), everything else in `en.ts` / `vi.ts`.
+- **Adding text:** add the key to `en.ts` (or `admin-en.ts`), then `vi.ts` (`admin-vi.ts`) — the compiler forces it. Interpolate with
   `{name}` placeholders; `test/catalog.test.ts` fails if vi and en use different placeholders.
 - **Error codes:** a new code in core's `ERROR_CODES` must get a message in both `errorsEn` and
   `errorsVi` (compile error + test). Error messages carry no `{params}` until the server guarantees them.

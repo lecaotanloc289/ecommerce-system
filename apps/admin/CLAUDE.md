@@ -46,8 +46,9 @@ src/
   lib/                     api-error (ApiError, unwrap, errorMessage), idempotency, use-api-mutation, query-client,
                            money-input, use-cursor-list, upload, row-id, compact, bps, slug, settings-form
   i18n/use-locale.ts       useLocale() / useT() + locale store
-test/                      Vitest: guards.test.tsx, auth-store.test.ts, idempotency.test.tsx, lib.test.ts, v1-proxy.test.ts
+test/                      Vitest: guards.test.tsx, auth-store.test.ts, idempotency.test.tsx, lib.test.ts, v1-proxy.test.ts, portal-layout.test.tsx, security-headers.test.ts
 functions/v1/[[path]].ts   Cloudflare Pages Function: same-origin `/v1/*` → API (see "Same-origin `/v1` proxy")
+public/_headers            Cloudflare Pages security headers for the SPA (see "Security headers")
 wrangler.jsonc             Pages project config: `dist` output + `API_ORIGIN` per environment
 ```
 
@@ -62,6 +63,8 @@ wrangler.jsonc             Pages project config: `dist` output + `API_ORIGIN` pe
 | `/vendor`, `/vendor/*`     | `VENDOR_OWNER`, `VENDOR_STAFF`     | dashboard, products (+`new`, `:id`), orders (+`:id`), shipping, live (+`:id`); wallet + staff **owner only** |
 | `/platform`, `/platform/*` | `PLATFORM_STAFF`, `PLATFORM_ADMIN` | applications, vendors, products, orders, refunds, live; settings, users + seasonal events **admin only**     |
 | `*`                        | —                                  | 404 (inside the portal layout under `/vendor/*`, `/platform/*`)                                              |
+
+**Code splitting (T10.3):** every portal page is a `React.lazy` chunk declared in `router/portals.tsx`; `PortalLayout` wraps the outlet in `Suspense` (`admin.splash.loadingPage` under the header, sidebar kept), keyed by the leaf route id: the router navigates inside a React transition, where an already-shown boundary keeps the old page on screen with no sign of progress, so each route gets a fresh boundary that shows its fallback (same route with other params keeps the page; `test/portal-layout.test.tsx`). The entry chunk holds the shell, auth, sign-in / callback / invite / home pages and the shared libraries: 1,008 → 839 kB (294 → 257 kB gzip), then 813 kB (250 kB gzip) once `@repo/core` declared `"sideEffects": false` (its unused schemas moved into the lazy pages; `vite build`), and a vendor never downloads the platform console or the other way round. A chunk that fails to load (tab left open across a deploy) hits the route error page, whose button reloads. **Caching:** `public/_headers` (copied into `dist/`) marks `/assets/*` (content-hashed) `public, max-age=31536000, immutable`; Pages would otherwise send `max-age=0, must-revalidate`. Never list `/` or `index.html` there. Pages matches header rules on the request path, and for a path with no file it serves the SPA's `index.html` (200) — so a missing chunk (old tab across a deploy, once Pages' week-long asset preservation misses) would get the HTML cached as immutable at the chunk's URL. `public/assets/404.html` prevents that: Pages serves the nearest `404.html`, so `/assets/*` misses answer 404 with `no-store`, while every other path keeps the SPA fallback (no top-level `404.html` — never add one).
 
 A user without the portal role is redirected to `/` (which re-routes them); a user lacking a page's
 narrower role is redirected to the portal dashboard, and the sidebar hides that link. Guards are UX
@@ -92,6 +95,10 @@ automation".
   `true` (2xx, or 401 = no live session). Offline / 5xx resolves `false` and **keeps** the session — the
   cookie was not revoked and would sign the user back in on reload; `SignOutButton` shows a toast.
 - Roles come from `/v1/auth/me` at boot; vendor roles count only while the vendor is ACTIVE (server).
+  The API scopes each session to the app that started the login (`server/CLAUDE.md` "Sessions are
+  scoped"): `?app=admin` sessions carry every role, a storefront session only `CUSTOMER`. Locally both
+  apps share the `localhost` refresh cookie, so after signing in on the storefront this console shows the
+  portals (from `/auth/me`) but the API answers 403 — sign out here and sign in again.
 
 ## Data layer
 
@@ -134,7 +141,7 @@ automation".
 ## i18n
 
 - `useT()` / `useLocale()` from `@/i18n/use-locale`; all text under `admin.*` in
-  `packages/i18n/src/messages/{en,vi}.ts` (en first — it is the shape source). Vietnamese uses Inter
+  `packages/i18n/src/messages/admin-{en,vi}.ts` (en first — it is the shape source). Vietnamese uses Inter
   (`src/index.css`, `html[lang='vi']`).
 - **Locale storage:** a Zustand store remembered in `localStorage` (`admin.locale`, default `vi`). An SPA
   has no locale URL segment or server cookie, and a locale preference is not sensitive. `App` keeps
@@ -234,6 +241,18 @@ function. Cookies are therefore first-party on the admin origin and sign-in pers
 - Tests: `test/v1-proxy.test.ts` (the function with a fake `fetch`), `normalizeApiUrl` in `test/lib.test.ts`;
   the forwarding rules themselves are tested in `packages/sdk/test/proxy.test.ts`.
 
+## Security headers
+
+`public/_headers` (Vite copies it into `dist/`; Cloudflare Pages and `wrangler pages dev` serve it, the Vite dev
+server does not) sets on every SPA path: `Content-Security-Policy: script-src 'self'; object-src 'none'; base-uri
+'self'; frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security: max-age=31536000`. No other site
+may frame the consoles, and only the bundle's own scripts run — so **never add an inline `<script>` to
+`index.html`** or load a script from another origin without widening `script-src`. There is no `default-src`
+on purpose: images, fonts, styles and connections stay open (Google Fonts, R2 media + presigned uploads,
+OAuth avatars, `data:` QR codes). Pages Function responses (`/v1/*`) do not get these headers; they carry
+the API's. Test: `test/security-headers.test.ts` (parses `_headers`, checks `index.html` has no inline script).
+
 ## Platform console (`/platform/*`, T5.4)
 
 Pages live in `src/pages/platform/`; all use cursor lists (`useCursorList` + `<CursorTable>`, "Load more"),
@@ -244,7 +263,7 @@ admin-only rows below (sidebar + route guard + in-page gating; the API enforces 
 | ------------------------ | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/platform`              | any   | Pending applications / refunds counts (first 100, shown "100+" beyond) + 5 recent orders                                                                                                                                                                                                                        |
 | `/platform/applications` | any   | Masked list + status filter. `?id=` opens the detail dialog: full numbers + KYC links (`target=_blank rel=noopener`), fetched on every open with `gcTime: 0` (60 s presigned URLs, never cached). Approve (name + slug, prefilled from the application (see below), 409 → "slug taken") / Reject (reason ≤ 500) |
-| `/platform/vendors`      | any   | Status filter + search; Suspend (reason) / Reactivate                                                                                                                                                                                                                                                           |
+| `/platform/vendors`      | any   | Status filter + search; Suspend (reason) / Reactivate. The suspend dialog tells the moderator that, while suspended, the shop's delivered orders are not auto-completed and its payouts are held, both resuming on reactivation (worker rule, `workers/jobs/CLAUDE.md`)                                         |
 | `/platform/products`     | any   | Status / shop / search; Block (reason) / Unblock                                                                                                                                                                                                                                                                |
 | `/platform/orders`       | any   | Search by id prefix / customer email + status. `?id=` opens detail: sub-orders + items, payments (no raw payload), ledger, refunds. **ADMIN only:** "Refund sub-order" (reason; server `not-refundable` reason shown)                                                                                           |
 | `/platform/refunds`      | any   | Status filter; links to the order. **ADMIN only:** "Retry refund" on FAILED rows (`POST /v1/platform/refunds/:id/retry`, confirm dialog, `RetryRefundAction` in `retry-refund.tsx`; also on FAILED refunds in the order detail)                                                                                 |
@@ -262,14 +281,20 @@ categories; "Edit" opens a dialog — switch + category checkboxes from `GET /v1
 `SEASONAL_EVENT_MAX_CATEGORIES`, saved in the order they were ticked, shown as "Order: A → B") →
 `PUT /v1/platform/seasonal-events/:eventId` (the whole setting). Event names come from the shared
 `events.<id>.name` catalog; dates and artwork are code. No categories = the storefront shows top-rated
-products. Like settings and users it is hidden from staff (sidebar + route guard).
+products. Like settings and users it is hidden from staff (sidebar + route guard). The page description
+tells admins that shoppers see a change within 5 minutes: browsers may reuse the public list that long
+(`Cache-Control: public, max-age=300`, server `CLAUDE.md` "Seasonal events").
 
 Reusable widgets in `src/components/`: `status-badge` (enum → translated coloured badge), `money-text`
 (core `Money` via `formatMoney`), `confirm-reason-dialog` (required trimmed `minLength`..500 reason, default 1: suspend, block,
 reject, refund, live terminate (3), CRM stop (3)), `cursor-table`, `filter-bar` (`FilterSelect`, `SearchForm`, `FilterBar`).
 `errorMessage` (lib/api-error.ts) also turns `refund.error.not-refundable` `params.reason` (incl. the retry's
 `refund-not-failed` and the duplicate-payment reasons `payment-not-confirmed` / `duplicate-refund-exists` /
-`not-duplicate`) into an extra sentence.
+`not-duplicate`) into an extra sentence, and replaces the generic text of `common.error.forbidden` /
+`common.error.conflict` for the role-related `params.reason` values (`ROLE_REASON_KEYS`): the users page ones
+(above), `self-moderation` (suspend / reactivate / block / unblock of a shop the user owns or staffs) and
+`platform-role-revoked` (`PlatformRoleGuard`: the platform role was removed since sign-in — "sign in again"),
+texts under `admin.platform.forbiddenReason.*`. Any page that shows `ErrorAlert` / `errorMessage` gets them.
 
 **Duplicate payments** (`/platform/refunds`, plan 2026-11-26 T8.4): above the refunds list,
 `DuplicatePaymentsSection` (`pages/platform/duplicate-payments.tsx`) shows
@@ -281,7 +306,7 @@ then leaves the section and appears in the refunds list tagged "Duplicate paymen
 where a FAILED one is retried like any other refund. STAFF see the section without the action column.
 
 Tests: `test/platform-lib.test.ts` (bps, slug, settings validation, reason mapping) and
-`test/platform-pages.test.tsx` (approve / reject dialogs, role gating, refund, refund retry, duplicate payments, settings, users, dashboard;
+`test/platform-pages.test.tsx` (approve / reject dialogs, suspend dialog text, forbidden reasons (self-moderation, platform-role-revoked), role gating, refund, refund retry, duplicate payments, settings, users, dashboard;
 global `fetch` faked), `test/platform-seasonal-events.test.tsx` (staff gating, list, edit dialog → PUT body +
 Idempotency-Key, category cap, server error). Signed-in flows need the OAuth round-trip, so they are covered by these tests, not
 exercised in a real browser.
@@ -357,13 +382,13 @@ API, roles and error codes: `server/CLAUDE.md` "Vendor CRM"; decisions C1–C13 
 
 1. Create the page in `src/pages/<portal>/<name>-page.tsx` (kebab-case file, `export function XxxPage`),
    starting with `<PageHeader title={t('admin.nav.<name>')} />`.
-2. In `src/router/portals.tsx`, replace that entry's `comingSoon(...)` with
+2. In `src/router/portals.tsx`, declare the page lazily (`const XxxPage = lazy(() => import('@/pages/<portal>/<name>-page').then((m) => ({ default: m.XxxPage })))`, never a static import — it would pull the page into the entry chunk) and add
    `{ path, labelKey, icon, roles?, element: <XxxPage /> }`. Keep `roles` for owner/admin-only pages —
    it drives both the sidebar and the route guard. Sub-routes (`products/:id`) go in `routes.tsx` under
    the same portal (wrap them in `RequireRole` with the same `roles`).
 3. Reads: `useQuery` + `unwrap(api.GET(...))`; writes: `useApiMutation` (forward its `headers`), then
    `queryClient.invalidateQueries`. Forms validate with the `@repo/core` schema.
-4. Text: add `admin.<area>.*` keys to `en.ts` then `vi.ts` (with diacritics).
+4. Text: add `admin.<area>.*` keys to `packages/i18n/src/messages/admin-en.ts` then `admin-vi.ts` (with diacritics).
 5. Test: component test under `test/` (render with `createMemoryRouter(appRoutes, …)` + set
    `authStore` state, see `test/guards.test.tsx`); mock `fetch` like `test/auth-store.test.ts`.
 

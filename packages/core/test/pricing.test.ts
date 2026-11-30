@@ -98,14 +98,40 @@ describe('resolveCommissionBps', () => {
       resolveCommissionBps({ vendorOverride: 0, categoryOverrides: [100], platformBps: 1000 }),
     ).toBe(0);
   });
-  it('takes the lowest category override, ignoring nulls', () => {
+  it('takes the highest category rate, a category without override counting at the platform rate', () => {
     expect(
       resolveCommissionBps({
         vendorOverride: null,
         categoryOverrides: [800, null, 300],
         platformBps: 1000,
       }),
+    ).toBe(1000);
+    expect(
+      resolveCommissionBps({
+        vendorOverride: null,
+        categoryOverrides: [800, 300],
+        platformBps: 1000,
+      }),
+    ).toBe(800);
+    expect(
+      resolveCommissionBps({
+        vendorOverride: null,
+        categoryOverrides: [1500, 300],
+        platformBps: 1000,
+      }),
+    ).toBe(1500);
+    // A single low-rate category is honoured (platform moderates category assignment).
+    expect(
+      resolveCommissionBps({ vendorOverride: null, categoryOverrides: [300], platformBps: 1000 }),
     ).toBe(300);
+  });
+  it('adding a cheap category never lowers the rate (vendor-chosen categories)', () => {
+    const base = { vendorOverride: null, platformBps: 1000 };
+    for (const real of [null, 500, 1000, 1500]) {
+      const before = resolveCommissionBps({ ...base, categoryOverrides: [real] });
+      const after = resolveCommissionBps({ ...base, categoryOverrides: [real, 300] });
+      expect(after).toBeGreaterThanOrEqual(before);
+    }
   });
   it('falls back to the platform rate', () => {
     expect(

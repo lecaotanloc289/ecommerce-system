@@ -7,6 +7,7 @@ import { RefreshTokenStore } from '../../src/auth/refresh-token.store';
 import {
   buildClaims,
   hashToken,
+  scopeClaimsToApp,
   type RotatedSession,
   TokenService,
 } from '../../src/auth/token.service';
@@ -56,6 +57,28 @@ describe('buildClaims', () => {
   });
 });
 
+describe('scopeClaimsToApp', () => {
+  const full = {
+    sub: USER_ID,
+    roles: ['CUSTOMER', 'PLATFORM_ADMIN', 'VENDOR_OWNER'] as const,
+    vendorId: VENDOR_ID,
+  };
+
+  it('a storefront session keeps CUSTOMER only and drops the vendor', () => {
+    expect(scopeClaimsToApp({ ...full, roles: [...full.roles] }, 'web')).toEqual({
+      sub: USER_ID,
+      roles: ['CUSTOMER'],
+    });
+  });
+
+  it('an admin session keeps every role', () => {
+    expect(scopeClaimsToApp({ ...full, roles: [...full.roles] }, 'admin')).toEqual({
+      ...full,
+      roles: [...full.roles],
+    });
+  });
+});
+
 describe('TokenService', () => {
   const env = testEnv();
   let service: TokenService;
@@ -83,7 +106,7 @@ describe('TokenService', () => {
 
   describe('access tokens', () => {
     it('issues a 15m Bearer token whose claims come from UserRole rows', async () => {
-      const issued = await service.issueAccessToken(USER_ID);
+      const issued = await service.issueAccessToken(USER_ID, 'admin');
       expect(issued).toMatchObject({ tokenType: 'Bearer', expiresIn: 15 * 60 });
       const claims = await service.verifyAccessToken(issued?.accessToken ?? '');
       expect(claims).toEqual({ sub: USER_ID, roles: ['CUSTOMER'] });
@@ -91,7 +114,7 @@ describe('TokenService', () => {
 
     it('returns null for a user that no longer exists', async () => {
       findUnique.mockResolvedValueOnce(null);
-      await expect(service.issueAccessToken(USER_ID)).resolves.toBeNull();
+      await expect(service.issueAccessToken(USER_ID, 'admin')).resolves.toBeNull();
     });
 
     it('rejects a token signed with another secret', async () => {
@@ -103,7 +126,7 @@ describe('TokenService', () => {
     });
 
     it('rejects a refresh token used as an access token', async () => {
-      const refresh = await service.startSession(USER_ID);
+      const refresh = await service.startSession(USER_ID, 'web');
       await expectDomainError(service.verifyAccessToken(refresh), 'auth.error.token-invalid');
     });
 
@@ -118,7 +141,7 @@ describe('TokenService', () => {
 
   describe('refresh rotation', () => {
     it('starts a family storing only the token hash', async () => {
-      const token = await service.startSession(USER_ID);
+      const token = await service.startSession(USER_ID, 'web');
       const [family] = [...store.families.values()];
       expect(store.families.size).toBe(1);
       expect(family).toEqual({ userId: USER_ID, current: hashToken(token), ttl: 30 * 86_400 });
@@ -126,7 +149,7 @@ describe('TokenService', () => {
     });
 
     it('rotates: returns a new refresh token + access token, and the old one stops working', async () => {
-      const first = await service.startSession(USER_ID);
+      const first = await service.startSession(USER_ID, 'web');
       const rotated = await service.rotate(first);
 
       const second = rotatedToken(rotated);
@@ -140,7 +163,7 @@ describe('TokenService', () => {
     });
 
     it('a concurrent retry of the just-rotated token (grace window) gets an access token only', async () => {
-      const first = await service.startSession(USER_ID);
+      const first = await service.startSession(USER_ID, 'web');
       const winner = rotatedToken(await service.rotate(first));
 
       const retry = await service.rotate(first);
@@ -152,7 +175,7 @@ describe('TokenService', () => {
     });
 
     it('a DB failure before the swap leaves the presented token usable (no false reuse)', async () => {
-      const first = await service.startSession(USER_ID);
+      const first = await service.startSession(USER_ID, 'web');
       findUnique.mockRejectedValueOnce(new Error('db blip'));
       await expect(service.rotate(first)).rejects.toThrow('db blip');
 
@@ -163,7 +186,7 @@ describe('TokenService', () => {
     });
 
     it('detects reuse of a rotated token and revokes the whole family', async () => {
-      const first = await service.startSession(USER_ID);
+      const first = await service.startSession(USER_ID, 'web');
       const second = rotatedToken(await service.rotate(first));
       store.skipGraceWindow();
 
@@ -176,7 +199,7 @@ describe('TokenService', () => {
     });
 
     it('a token two rotations old is reuse even inside the grace window', async () => {
-      const first = await service.startSession(USER_ID);
+      const first = await service.startSession(USER_ID, 'web');
       const second = rotatedToken(await service.rotate(first));
       await service.rotate(second);
 
@@ -184,8 +207,75 @@ describe('TokenService', () => {
       expect(store.families.size).toBe(0);
     });
 
+    describe('app scope', () => {
+      const elevated = {
+        id: USER_ID,
+        roles: [
+          { role: 'CUSTOMER', vendorId: null, vendor: null },
+          { role: 'PLATFORM_ADMIN', vendorId: null, vendor: null },
+          { role: 'VENDOR_OWNER', vendorId: VENDOR_ID, vendor: { status: 'ACTIVE' } },
+        ],
+      };
+      const accessClaims = async (session: RotatedSession) =>
+        service.verifyAccessToken(session.access.accessToken);
+
+      it('a web session mints CUSTOMER-only access tokens, on every rotation', async () => {
+        findUnique.mockResolvedValue(elevated);
+        const first = await service.startSession(USER_ID, 'web');
+        const once = await service.rotate(first);
+        expect(await accessClaims(once)).toEqual({ sub: USER_ID, roles: ['CUSTOMER'] });
+        const twice = await service.rotate(rotatedToken(once));
+        expect(await accessClaims(twice)).toEqual({ sub: USER_ID, roles: ['CUSTOMER'] });
+      });
+
+      it('an admin session mints every role', async () => {
+        findUnique.mockResolvedValue(elevated);
+        const rotated = await service.rotate(await service.startSession(USER_ID, 'admin'));
+        expect(await accessClaims(rotated)).toEqual({
+          sub: USER_ID,
+          roles: ['CUSTOMER', 'PLATFORM_ADMIN', 'VENDOR_OWNER'],
+          vendorId: VENDOR_ID,
+        });
+        // the app stays in the family's next refresh token
+        const again = await service.rotate(rotatedToken(rotated));
+        expect((await accessClaims(again)).roles).toContain('PLATFORM_ADMIN');
+      });
+
+      /** A refresh token signed before the `app` claim existed, with its live family. */
+      const legacySession = async () => {
+        const legacy = await jwt.signAsync(
+          { sub: USER_ID, fid: '01J9ZQ4V6N5X8Y7W3T2R1P0FAM', jti: '01J9ZQ4V6N5X8Y7W3T2R1P0JTA' },
+          { secret: env.JWT_REFRESH_SECRET, expiresIn: 60 },
+        );
+        store.families.set('01J9ZQ4V6N5X8Y7W3T2R1P0FAM', {
+          userId: USER_ID,
+          current: hashToken(legacy),
+          ttl: 60,
+        });
+        return legacy;
+      };
+
+      it("a customer's refresh token from before the app claim is scoped as web", async () => {
+        const rotated = await service.rotate(await legacySession());
+        expect(await accessClaims(rotated)).toEqual({ sub: USER_ID, roles: ['CUSTOMER'] });
+        // and the next token of the family carries the scope
+        findUnique.mockResolvedValue(elevated);
+        const again = await service.rotate(rotatedToken(rotated));
+        expect(await accessClaims(again)).toEqual({ sub: USER_ID, roles: ['CUSTOMER'] });
+      });
+
+      it("a privileged user's refresh token from before the app claim signs them out", async () => {
+        findUnique.mockResolvedValue(elevated);
+        await expectDomainError(
+          service.rotate(await legacySession()),
+          'auth.error.refresh-revoked',
+        );
+        expect(store.families.size).toBe(0);
+      });
+    });
+
     it('rejects tampered and expired refresh tokens without touching the store', async () => {
-      await service.startSession(USER_ID);
+      await service.startSession(USER_ID, 'web');
       await expectDomainError(service.rotate('not-a-jwt'), 'auth.error.token-invalid');
       const expired = await jwt.signAsync(
         { sub: USER_ID, fid: 'f', jti: 'j', exp: Math.floor(Date.now() / 1000) - 10 },
@@ -196,7 +286,7 @@ describe('TokenService', () => {
     });
 
     it('revokes the family when the user no longer exists', async () => {
-      const token = await service.startSession(USER_ID);
+      const token = await service.startSession(USER_ID, 'web');
       findUnique.mockResolvedValueOnce(null);
       await expectDomainError(service.rotate(token), 'auth.error.refresh-revoked');
       expect(store.families.size).toBe(0);
@@ -205,21 +295,21 @@ describe('TokenService', () => {
 
   describe('logout revoke', () => {
     it('revokes the family so the token can no longer be refreshed', async () => {
-      const token = await service.startSession(USER_ID);
+      const token = await service.startSession(USER_ID, 'web');
       await service.revoke(token);
       expect(store.families.size).toBe(0);
       await expectDomainError(service.rotate(token), 'auth.error.refresh-revoked');
     });
 
     it('only revokes the presented session, not other logins', async () => {
-      const laptop = await service.startSession(USER_ID);
-      const phone = await service.startSession(USER_ID);
+      const laptop = await service.startSession(USER_ID, 'web');
+      const phone = await service.startSession(USER_ID, 'web');
       await service.revoke(laptop);
       await expect(service.rotate(phone)).resolves.toHaveProperty('refreshToken');
     });
 
     it('ignores an invalid token (idempotent logout)', async () => {
-      await service.startSession(USER_ID);
+      await service.startSession(USER_ID, 'web');
       await expect(service.revoke('garbage')).resolves.toBeUndefined();
       expect(store.families.size).toBe(1);
     });
