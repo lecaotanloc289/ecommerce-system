@@ -389,6 +389,19 @@ env:
    - Hit dev endpoints (see Verification).
    - PR `dev` → `prod` → merge → confirm prod deploys.
 
+### Rollout notes for the hardening release (plan 2026-11-26, wave 10)
+
+Do these for each environment when the wave-10 `dev` first deploys:
+
+- **Before the deploy:**
+  - Set `SSR_CLIENT_KEY` and `API_PROXY_SECRET` on the API. The API refuses to boot in production without them, and they must differ from each other and not start with `change-me`.
+  - Set the same `SSR_CLIENT_KEY` on the storefront Worker, and the same `API_PROXY_SECRET` on the Worker and the Pages project (see "Same-origin `/v1` proxies").
+- **After the deploy:**
+  - Rotate `CLOUDFLARE_NOTIFICATIONS_WEBHOOK_SECRET` (API secret + the Cloudflare Stream notification): request logs written before this release contain it.
+  - Platform admins and vendor users must sign in to the admin console once more. Sessions are now scoped to the app that started them, so a privileged pre-release refresh token is revoked at its next refresh. Customer-only sessions are kept.
+- **Optional, recommended:** `ALTER ROLE <api role> SET statement_timeout = '15s'` on the Neon database, because the pooled connection string does not accept startup options. The worker and the API already bound their own Redis and outbound calls.
+- The new migrations are forward-only: products `max_per_customer`, rating counters + trigger, trigram slug index, payout index. A data-only restore of `reviews` needs `pg_restore --disable-triggers` (`packages/db/CLAUDE.md`).
+
 ---
 
 ## Verification

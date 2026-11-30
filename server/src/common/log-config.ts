@@ -8,7 +8,7 @@ import { SSR_CLIENT_KEY_HEADER } from './rate-limit';
  * The API's `pinoHttp` options (`LoggerModule.forRoot` in `app.module.ts`).
  *
  * Request headers are allow-listed by `serializeRequest` (anything not listed is dropped) and the
- * `?token=` query value is redacted. `redact` is the second layer: the known credential headers,
+ * `token` / `code` / `state` query values are redacted. `redact` is the second layer: the known credential headers,
  * should one ever be added to the allow-list, and the response's `set-cookie`.
  */
 export function pinoHttpOptions(isDev: boolean): Options {
