@@ -9,6 +9,7 @@ import {
   Package,
   Radio,
   RotateCcw,
+  ScrollText,
   Settings,
   ShoppingBag,
   Store,
@@ -28,6 +29,7 @@ import {
   VENDOR_ROLES,
   type Portal,
 } from '@/auth/roles';
+import { AuditLogPage } from '@/pages/audit/audit-log-page';
 import { ApplicationsPage } from '@/pages/platform/applications-page';
 import { LivePage as PlatformLivePage } from '@/pages/platform/live-page';
 import { PlatformCrmCampaignsPage } from '@/pages/platform/crm-campaigns-page';
@@ -134,6 +136,13 @@ export const VENDOR_PORTAL: PortalConfig = {
       roles: VENDOR_OWNER_ROLES,
       element: <StaffPage />,
     },
+    {
+      path: 'audit',
+      labelKey: 'admin.audit.nav',
+      icon: ScrollText,
+      roles: VENDOR_OWNER_ROLES,
+      element: <AuditLogPage scope="vendor" />,
+    },
   ],
   subRoutes: [
     { path: 'products/new', element: <ProductEditPage /> },
@@ -198,6 +207,13 @@ export const PLATFORM_PORTAL: PortalConfig = {
       icon: UserCog,
       roles: PLATFORM_ADMIN_ROLES,
       element: <UsersPage />,
+    },
+    {
+      path: 'audit',
+      labelKey: 'admin.audit.nav',
+      icon: ScrollText,
+      roles: PLATFORM_ADMIN_ROLES,
+      element: <AuditLogPage scope="platform" />,
     },
   ],
 };

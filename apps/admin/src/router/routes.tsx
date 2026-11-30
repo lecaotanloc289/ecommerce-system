@@ -1,6 +1,8 @@
 import type { RouteObject } from 'react-router';
 import { RequireAuth, RequireRole } from '@/auth/guards';
+import { RequireMfa } from '@/auth/require-mfa';
 import { PortalLayout } from '@/components/layout/portal-layout';
+import { SecurityPage } from '@/pages/account/security-page';
 import { AuthCallbackPage } from '@/pages/auth-callback-page';
 import { HomePage } from '@/pages/home-page';
 import { InvitePage } from '@/pages/invite-page';
@@ -57,9 +59,16 @@ export const appRoutes: RouteObject[] = [
       {
         element: <RequireAuth />,
         children: [
-          { path: '/', element: <HomePage /> },
-          portalRoute(VENDOR_PORTAL),
-          portalRoute(PLATFORM_PORTAL),
+          {
+            // Second factor (G9) before any console screen, when the API requires it.
+            element: <RequireMfa />,
+            children: [
+              { path: '/', element: <HomePage /> },
+              { path: '/security', element: <SecurityPage /> },
+              portalRoute(VENDOR_PORTAL),
+              portalRoute(PLATFORM_PORTAL),
+            ],
+          },
         ],
       },
       {

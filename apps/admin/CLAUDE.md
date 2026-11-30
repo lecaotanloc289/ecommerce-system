@@ -12,6 +12,7 @@ Read the root `CLAUDE.md` first — it is the constitution (Golden Rules, NEVER 
 
 - Vite 6 + React 19 + React Router 7 (data router, `createBrowserRouter`)
 - TanStack Query 5 (server state) + typed `api` from `@repo/sdk`; Zustand 5 (auth session, locale, UI state)
+- `uqr` (zero-dependency QR encoder) for the 2FA enrolment QR code
 - Tailwind v4 via **`@tailwindcss/vite`** (no postcss config); tokens + components from `@repo/ui` (same as `apps/client`). The old local shadcn `Button` in `src/components/ui/` is unused — prefer `@repo/ui`.
 - i18n: `@repo/i18n` catalogs under `admin.*` (vi + en)
 - Tooling: ESLint (`@repo/config/eslint` + `eslint-plugin-react-hooks`), Vitest 4 + Testing Library (jsdom)
@@ -34,6 +35,8 @@ src/
     guards.tsx             <RequireAuth>, <RequireRole roles fallback>
     roles.ts               role groups, portalsFor(), hasAnyRole(), role label keys
     return-path.ts         deep link kept across the OAuth round-trip (sessionStorage, path only)
+    mfa.ts                 2FA helpers: accessTokenMfaState (reads the token's `mfa` claim), useMfaStatus, useApplyVerifiedToken
+    require-mfa.tsx        <RequireMfa> layout route: enrolment / code screen while the session owes the second factor
   router/
     routes.tsx             appRoutes (route table, also used by tests with createMemoryRouter)
     portals.tsx            VENDOR_PORTAL / PLATFORM_PORTAL: pages = sidebar links + routes + role limits
@@ -41,6 +44,9 @@ src/
                            page-header, locale-switcher, sign-out-button, error-alert, data-table, money-input,
                            status-badge, form-field, confirm-dialog, image-list-editor
   pages/vendor/            vendor portal pages (see "Vendor portal")
+  components/mfa/          MfaEnrolment (start → QR → confirm → recovery codes), MfaVerify, MfaCodeForm, RecoveryCodes; components/qr-code (uqr)
+  pages/account/           security-page (`/security`: own 2FA + login sessions)
+  pages/audit/             audit-log-page (`/platform/audit` + `/vendor/audit`)
   pages/                   login, auth-callback, invite, home (redirect / chooser / no access),
                            dashboard, coming-soon, not-found, route-error; vendor/ (T5.3 portal pages); platform/ (T5.4 console pages)
   lib/                     api-error (ApiError, unwrap, errorMessage), idempotency, use-api-mutation, query-client,
@@ -53,15 +59,16 @@ wrangler.jsonc             Pages project config: `dist` output + `API_ORIGIN` pe
 
 ## Routes
 
-| Path                       | Access                             | Notes                                                                                                        |
-| -------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `/login`                   | public (authenticated → `/`)       | Google / Facebook buttons → `${API}/v1/auth/<provider>?app=admin`                                            |
-| `/auth/callback`           | public                             | OAuth landing; shows `?error=<errorCode>` translated                                                         |
-| `/invite?token=`           | public                             | Staff invitation: signed out → `/login` (deep link kept); signed in → Accept → `/vendor`                     |
-| `/`                        | signed in                          | 0 portals → "no access" + sign out; 1 → redirect; 2 → workspace chooser                                      |
-| `/vendor`, `/vendor/*`     | `VENDOR_OWNER`, `VENDOR_STAFF`     | dashboard, products (+`new`, `:id`), orders (+`:id`), shipping, live (+`:id`); wallet + staff **owner only** |
-| `/platform`, `/platform/*` | `PLATFORM_STAFF`, `PLATFORM_ADMIN` | applications, vendors, products, orders, refunds, live; settings, users + seasonal events **admin only**     |
-| `*`                        | —                                  | 404 (inside the portal layout under `/vendor/*`, `/platform/*`)                                              |
+| Path                       | Access                             | Notes                                                                                                                    |
+| -------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `/login`                   | public (authenticated → `/`)       | Google / Facebook buttons → `${API}/v1/auth/<provider>?app=admin`                                                        |
+| `/auth/callback`           | public                             | OAuth landing; shows `?error=<errorCode>` translated                                                                     |
+| `/invite?token=`           | public                             | Staff invitation: signed out → `/login` (deep link kept); signed in → Accept → `/vendor`                                 |
+| `/`                        | signed in                          | 0 portals → "no access" + sign out; 1 → redirect; 2 → workspace chooser                                                  |
+| `/security`                | signed in                          | Own two-step verification + login sessions (user menu → "Security"); see "Admin 2FA + sessions"                          |
+| `/vendor`, `/vendor/*`     | `VENDOR_OWNER`, `VENDOR_STAFF`     | dashboard, products (+`new`, `:id`), orders (+`:id`), shipping, live (+`:id`); wallet + staff + audit log **owner only** |
+| `/platform`, `/platform/*` | `PLATFORM_STAFF`, `PLATFORM_ADMIN` | applications, vendors, products, orders, refunds, live; settings, users, seasonal events + audit log **admin only**      |
+| `*`                        | —                                  | 404 (inside the portal layout under `/vendor/*`, `/platform/*`)                                                          |
 
 A user without the portal role is redirected to `/` (which re-routes them); a user lacking a page's
 narrower role is redirected to the portal dashboard, and the sidebar hides that link. Guards are UX
@@ -96,6 +103,21 @@ automation".
   scoped"): `?app=admin` sessions carry every role, a storefront session only `CUSTOMER`. Locally both
   apps share the `localhost` refresh cookie, so after signing in on the storefront this console shows the
   portals (from `/auth/me`) but the API answers 403 — sign out here and sign in again.
+
+## Admin 2FA + sessions (T11.5, decision G9)
+
+Server contract: `server/CLAUDE.md` "Admin 2FA" and "Sessions". Text under `admin.mfa.*`, `admin.security.*`, `admin.mfaReset.*`.
+
+- **Gate (`<RequireMfa>`, `auth/require-mfa.tsx`):** a layout route under `RequireAuth` wrapping `/`, `/security` and both portals. It reads the `mfa` claim of the in-memory access token **without verifying it** (`accessTokenMfaState`, UX only — the API enforces): `enroll` → "Set up two-step verification" (`MfaEnrolment`: `POST /v1/auth/mfa/enrollment` → QR drawn in the browser by `uqr` from `otpauthUri` (an `<img>` of an SVG data URL, never injected markup) + the manual key → code → `POST …/enrollment/confirm` → the 10 recovery codes (copy button, "I have saved these codes")); `pending` → "Two-step verification" (`MfaVerify`, `POST /v1/auth/mfa/verify`, a 6-digit code or a recovery code). Success stores the returned verified access token in the auth store (`useApplyVerifiedToken`) — later SDK refreshes keep the claim (the session remembers it) — and the console opens. Users without a portal role, and tokens without the claim (or not a JWT, as in tests), pass straight through, so no request is added to the boot. The screens offer "Sign out" instead.
+- **No automatic retries / no Idempotency-Key** on enrolment, confirm, verify and recovery-code regeneration (`useMutation` with `retry: false`): the API does not make them idempotent (their responses hold secrets) and a 429 `auth.error.mfa-locked` is definite. `disable` (`params.header`), session revocations and the platform reset go through `useApiMutation`.
+- **Codes:** `MfaCodeForm` checks the format first (core `isTotpCode` / `isRecoveryCode`; enrolment confirmation accepts 6 digits only), `autoComplete="one-time-code"`.
+- **`/security` (`pages/account/security-page.tsx`):** 2FA state from `GET /v1/auth/mfa` — off: "Turn on two-step verification" (same `MfaEnrolment`; opt-in for shop owners); on: recovery codes left, "New recovery codes" (`POST /v1/auth/mfa/recovery-codes`, shows the new set once) and "Turn off" (`POST /v1/auth/mfa/disable`), both behind a code dialog. Sessions from `GET /v1/me/sessions` (app, device = user agent, last active, IP, "This session", "2-step passed"): "Sign out" per other session (`DELETE /v1/me/sessions/:id`) and "Sign out of all other sessions" (`POST /v1/me/sessions/revoke-all`). Linked from the user menu.
+- **Platform reset (`/platform/users`, ADMIN):** "Reset 2FA" per row → `ConfirmReasonDialog` (reason ≥ 3) → `POST /v1/platform/users/:id/mfa/reset`; the toast says how many sessions were signed out; resetting yourself shows `admin.mfaReset.self`.
+- Tests: `test/mfa-audit.test.tsx` (claim decoding, enrolment gate end to end incl. the code-format check and the stored verified token, pending gate with a wrong then right code, verified session passes, security page sessions + disable, users reset with reason + Idempotency-Key).
+
+## Audit log pages (T11.5, decision G10)
+
+`pages/audit/audit-log-page.tsx`, one component for both portals, text under `admin.audit.*`: `/platform/audit` (sidebar "Audit log", **PLATFORM_ADMIN only**, `GET /v1/platform/audit-logs`) and `/vendor/audit` (**owner only**, `GET /v1/vendor/audit-logs`, the shop's own entries). Filters applied on submit (user id, action prefix, from / to as `datetime-local` in browser time → ISO; platform adds shop id, target type + id); cursor list of 50 ("Load more"); columns time, actor (name, email on the platform view, id), action (monospace), target, IP (platform only — the API never returns it to shops), and the redacted request in a `<details>` block. Read only: the API has no edit / delete. Tests in `test/mfa-audit.test.tsx` (list + filters → query, staff kept out, vendor view without IP).
 
 ## Data layer
 
@@ -253,7 +275,8 @@ admin-only rows below (sidebar + route guard + in-page gating; the API enforces 
 | `/platform/orders`       | any   | Search by id prefix / customer email + status. `?id=` opens detail: sub-orders + items, payments (no raw payload), ledger, refunds. **ADMIN only:** "Refund sub-order" (reason; server `not-refundable` reason shown)                                                                                           |
 | `/platform/refunds`      | any   | Status filter; links to the order. **ADMIN only:** "Retry refund" on FAILED rows (`POST /v1/platform/refunds/:id/retry`, confirm dialog, `RetryRefundAction` in `retry-refund.tsx`; also on FAILED refunds in the order detail)                                                                                 |
 | `/platform/settings`     | ADMIN | Commission as percent (`lib/bps.ts`: exact integer bps ↔ percent, ≤ 2 decimals), hold / refund-window days, payment timeout, max coupon stack, currencies. `lib/settings-form.ts` mirrors the server bounds (default ∈ supported)                                                                               |
-| `/platform/users`        | ADMIN | Search; grant / revoke PLATFORM_STAFF / PLATFORM_ADMIN. `params.reason` (`last-platform-admin`, `self-demotion`, `not-platform-admin`) maps to specific texts in `errorMessage`                                                                                                                                 |
+| `/platform/users`        | ADMIN | Search; grant / revoke PLATFORM_STAFF / PLATFORM_ADMIN; "Reset 2FA" (see "Admin 2FA + sessions"). `params.reason` (`last-platform-admin`, `self-demotion`, `not-platform-admin`, `self-mfa-reset`) maps to specific texts in `errorMessage`                                                                     |
+| `/platform/audit`        | ADMIN | Audit log (see "Audit log pages")                                                                                                                                                                                                                                                                               |
 
 **Approve form prefill (T8.5):** the detail shows the shop `displayName` / `slug` the applicant proposed (labelled
 "Proposed …": the shop created on approval may carry other values), and the approve form starts from them (a proposed slug is kept when the reviewer only edits the name). Applications

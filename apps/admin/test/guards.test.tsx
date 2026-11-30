@@ -103,6 +103,7 @@ describe('vendor roles', () => {
       'Zalo',
       'Wallet',
       'Staff',
+      'Audit log',
     ]);
   });
 

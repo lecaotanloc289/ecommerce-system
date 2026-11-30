@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { PlatformRole, Role } from '@repo/core';
-import { Badge, Button } from '@repo/ui';
+import { Badge, Button, toast } from '@repo/ui';
 import { api } from '@/auth/session';
 import { ROLE_LABEL_KEYS } from '@/auth/roles';
+import { ConfirmReasonDialog } from '@/components/confirm-reason-dialog';
 import { CursorTable, type Column } from '@/components/cursor-table';
 import { ErrorAlert } from '@/components/error-alert';
 import { FilterBar, SearchForm } from '@/components/filter-bar';
@@ -48,6 +49,24 @@ export function UsersPage() {
             }),
           ),
     { onSettled: () => queryClient.invalidateQueries({ queryKey: USERS_KEY }) },
+  );
+
+  // Reset a lost second factor (T11.5): removes it and signs the user out everywhere.
+  const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
+  const reset = useApiMutation(
+    (v: { id: string; reason: string }, headers) =>
+      unwrap(
+        api.POST('/v1/platform/users/{id}/mfa/reset', {
+          params: { path: { id: v.id }, header: headers },
+          body: { reason: v.reason },
+        }),
+      ),
+    {
+      onSuccess: (result) => {
+        setResetTarget(null);
+        toast.success(t('admin.mfaReset.done', { count: result.revokedSessions }));
+      },
+    },
   );
 
   const roleButton = (user: UserRow, role: PlatformRole, labelKey: Parameters<typeof t>[0]) => {
@@ -103,6 +122,16 @@ export function UsersPage() {
               ? 'admin.platform.users.revokeAdmin'
               : 'admin.platform.users.grantAdmin',
           )}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              reset.reset();
+              setResetTarget(u);
+            }}
+          >
+            {t('admin.mfaReset.action')}
+          </Button>
         </div>
       ),
     },
@@ -124,6 +153,18 @@ export function UsersPage() {
         columns={columns}
         rowKey={(u) => u.id}
         caption={t('admin.nav.users')}
+      />
+      <ConfirmReasonDialog
+        open={resetTarget !== null}
+        onOpenChange={(open) => !open && setResetTarget(null)}
+        title={t('admin.mfaReset.title', { name: resetTarget?.name ?? '' })}
+        description={t('admin.mfaReset.description')}
+        confirmLabel={t('admin.mfaReset.confirm')}
+        minLength={3}
+        destructive
+        pending={reset.isPending}
+        error={reset.error}
+        onConfirm={(reason) => resetTarget && reset.mutate({ id: resetTarget.id, reason })}
       />
     </>
   );

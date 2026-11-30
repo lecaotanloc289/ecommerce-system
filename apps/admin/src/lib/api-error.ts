@@ -83,6 +83,8 @@ const ROLE_REASON_KEYS: Readonly<Record<string, MessageKey>> = {
   'last-platform-admin': 'admin.platform.users.lastAdmin',
   'self-demotion': 'admin.platform.users.selfDemotion',
   'not-platform-admin': 'admin.platform.users.notPlatformAdmin',
+  // Admin 2FA reset of one's own factor.
+  'self-mfa-reset': 'admin.mfaReset.self',
 };
 
 /**
