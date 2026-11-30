@@ -8,6 +8,20 @@ export { prisma };
 /** Silent logger for tests. */
 export const silentLog = pino({ level: 'silent' });
 
+/** Logger that keeps every line it writes (parsed JSON), for assertions on ops logs. */
+export function captureLog() {
+  const lines: unknown[] = [];
+  const log = pino(
+    { level: 'info' },
+    {
+      write: (line: string) => {
+        lines.push(JSON.parse(line));
+      },
+    },
+  );
+  return { log, lines };
+}
+
 /** Empties every table the worker tests write (CASCADE follows users → orders → payments, …). */
 export async function resetDb(): Promise<void> {
   await prisma.$executeRawUnsafe('TRUNCATE outbox_events, platform_settings, users CASCADE');

@@ -17,9 +17,32 @@ export interface JobSummary {
   skipped: number;
   /** Rows whose transaction threw (logged; retried on the next run). */
   failed: number;
+  /**
+   * `auto-complete-sub-orders` / `release-payouts` only: due rows the candidate scan leaves out
+   * because their vendor is not ACTIVE (not in `candidates`; see `logHeld`).
+   */
+  held?: number;
 }
 
 export type ItemOutcome = 'done' | 'skipped';
+
+/** Due rows of one non-ACTIVE vendor that a job leaves alone this run. */
+export interface HeldRows {
+  vendorId: string;
+  vendorStatus: string;
+  subOrders: number;
+}
+
+/**
+ * Ops visibility for the rows the candidate scan leaves out because their vendor is not ACTIVE:
+ * one `warn` line per run that has any, with vendor ids and counts only (no names, no suspension
+ * reason). Returns the total for the run summary (`held`).
+ */
+export function logHeld(log: Logger, rows: readonly HeldRows[], message: string): number {
+  const held = rows.reduce((sum, row) => sum + row.subOrders, 0);
+  if (held > 0) log.warn({ held, vendors: rows }, message);
+  return held;
+}
 
 /** One interactive transaction per row: bounded, never holding locks across rows. */
 export const JOB_TX_OPTIONS = { timeout: 15_000, maxWait: 10_000 } as const;

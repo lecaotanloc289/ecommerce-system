@@ -9,10 +9,18 @@ import {
 import { prisma, toDbAmount, toMoney } from '@repo/db';
 import { ulid } from 'ulid';
 import { insertLedger, ledgerGroup, type Posting } from '../domain/ledger';
-import { loadTunables, lockOrder } from '../domain/orders';
+import { loadTunables, lockOrder, lockVendorStatus } from '../domain/orders';
 import type { Logger } from '../logger';
 import type { Tx } from '../outbox/handler';
-import { forEachCandidate, JOB_TX_OPTIONS, type ItemOutcome, type JobContext } from './run';
+import {
+  forEachCandidate,
+  JOB_TX_OPTIONS,
+  logHeld,
+  type HeldRows,
+  type ItemOutcome,
+  type JobContext,
+  type JobSummary,
+} from './run';
 
 interface Candidate {
   id: string;
@@ -24,11 +32,31 @@ interface Candidate {
  * (`completedAt + holdPeriodDays <= now`, DB clock), that carry no PENDING/SUCCEEDED refund and
  * whose vendor is ACTIVE → the vendor's net goes from escrow to its wallet, one transaction per
  * sub-order. A suspended (or otherwise non-ACTIVE) vendor's payouts are held in escrow, not
- * dropped: they are picked up again once the platform reactivates the vendor.
+ * dropped: they are picked up again once the platform reactivates the vendor; each run counts them
+ * (`held`) and logs them per vendor.
  */
-export async function releasePayouts(ctx: JobContext) {
+export async function releasePayouts(ctx: JobContext): Promise<JobSummary> {
   const { holdPeriodDays } = await loadTunables();
-  return forEachCandidate<Candidate>(
+  const held = logHeld(
+    ctx.log,
+    // The scan's predicate without its vendor filter, for vendors that are not ACTIVE.
+    await prisma.$queryRaw<HeldRows[]>`
+      SELECT so.vendor_id AS "vendorId", v.status::text AS "vendorStatus",
+             count(*)::int AS "subOrders"
+      FROM sub_orders so JOIN vendors v ON v.id = so.vendor_id
+      WHERE so.status = 'COMPLETED'
+        AND so.payout_released_at IS NULL
+        AND so.completed_at + make_interval(days => ${holdPeriodDays}::int)
+            <= (now() AT TIME ZONE 'UTC')
+        AND NOT EXISTS (
+          SELECT 1 FROM refunds r
+          WHERE r.sub_order_id = so.id AND r.status IN ('PENDING', 'SUCCEEDED'))
+        AND v.status <> 'ACTIVE'
+      GROUP BY so.vendor_id, v.status
+      ORDER BY so.vendor_id`,
+    'payouts held in escrow: vendor not ACTIVE — released after reactivation',
+  );
+  const summary = await forEachCandidate<Candidate>(
     ctx,
     (afterId, limit) => prisma.$queryRaw<Candidate[]>`
       SELECT so.id, so.order_id AS "orderId" FROM sub_orders so
@@ -46,6 +74,7 @@ export async function releasePayouts(ctx: JobContext) {
     (so) =>
       prisma.$transaction((tx) => releasePayout(tx, so, holdPeriodDays, ctx.log), JOB_TX_OPTIONS),
   );
+  return { ...summary, held };
 }
 
 /**
@@ -54,8 +83,10 @@ export async function releasePayouts(ctx: JobContext) {
  * 1. Lock the ORDER row first (refunds / fulfilment / confirmation take the same first lock), so
  *    two concurrent runs — or a run and an admin refund — serialise here.
  * 2. Re-check under the lock: COMPLETED, `payout_released_at IS NULL`, hold passed (DB clock), no
- *    PENDING/SUCCEEDED refund. Otherwise `skipped` (the other run already paid it). Vendor not
- *    ACTIVE (suspended since the candidate scan) → `skipped` + warn log; retried after reactivation.
+ *    PENDING/SUCCEEDED refund. Otherwise `skipped` (the other run already paid it). Then lock the
+ *    vendor row `FOR SHARE` (`lockVendorStatus`) and require it ACTIVE: a suspension committed
+ *    before this transaction is seen, one started later waits for this commit. Not ACTIVE
+ *    (suspended since the candidate scan) → `skipped` + warn log; retried after reactivation.
  * 3. Wallet must exist in the sub-order currency — else `skipped` + error log (needs a human).
  * 4. `payout_released_at = now` `WHERE … IS NULL AND status = 'COMPLETED'` (1 row or throw).
  * 5. Ledger group `PAYOUT_OUT` from `computePayoutPostings`: `PLATFORM_ESCROW −paid`,
@@ -72,7 +103,7 @@ export async function releasePayout(
 ): Promise<ItemOutcome> {
   const order = await lockOrder(tx, ref.orderId);
   if (!order) return 'skipped';
-  const [check] = await tx.$queryRaw<{ due: boolean; vendorId: string; vendorStatus: string }[]>`
+  const [check] = await tx.$queryRaw<{ due: boolean; vendorId: string }[]>`
     SELECT (so.status = 'COMPLETED'
             AND so.payout_released_at IS NULL
             AND so.completed_at + make_interval(days => ${holdPeriodDays}::int)
@@ -80,13 +111,14 @@ export async function releasePayout(
             AND NOT EXISTS (
               SELECT 1 FROM refunds r
               WHERE r.sub_order_id = so.id AND r.status IN ('PENDING', 'SUCCEEDED'))) AS due,
-           v.id AS "vendorId", v.status::text AS "vendorStatus"
-    FROM sub_orders so JOIN vendors v ON v.id = so.vendor_id
+           so.vendor_id AS "vendorId"
+    FROM sub_orders so
     WHERE so.id = ${ref.id} AND so.order_id = ${ref.orderId}`;
   if (!check?.due) return 'skipped';
-  if (check.vendorStatus !== 'ACTIVE') {
+  const vendorStatus = await lockVendorStatus(tx, check.vendorId);
+  if (vendorStatus !== 'ACTIVE') {
     log.warn(
-      { subOrderId: ref.id, vendorId: check.vendorId, vendorStatus: check.vendorStatus },
+      { subOrderId: ref.id, vendorId: check.vendorId, vendorStatus },
       'payout held: vendor is not ACTIVE — released after reactivation',
     );
     return 'skipped';
