@@ -801,7 +801,12 @@ describe('dashboard', () => {
     signInAs(['PLATFORM_STAFF']);
     fakeApi({
       'GET /v1/platform/analytics/queues': () =>
-        json({ pendingApplications: 137, pendingRefunds: 2, failedRefunds: 1, openWithdrawals: 3 }),
+        json({
+          pendingApplications: 137,
+          pendingRefunds: 2,
+          failedRefunds: 1,
+          openWithdrawals: null,
+        }),
       'GET /v1/platform/orders': () =>
         json({
           items: [

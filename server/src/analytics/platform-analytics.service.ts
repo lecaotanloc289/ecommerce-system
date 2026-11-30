@@ -141,16 +141,28 @@ export class PlatformAnalyticsService {
     );
   }
 
-  /** Exact counts (indexed `COUNT`s, not cached) — replaces "first 100 of a list" on the dashboard. */
-  async queues(): Promise<PlatformQueueCounts> {
+  /**
+   * Exact counts (indexed `COUNT`s, not cached) — replaces "first 100 of a list" on the dashboard.
+   * `openWithdrawals` is counted only for a PLATFORM_ADMIN (the payouts queue is admin only, T11.1);
+   * staff get null. The role is re-checked in the DB, as `PlatformRoleGuard` does on the payouts
+   * routes, so a demoted admin's still-valid token does not keep the count.
+   */
+  async queues(caller: { id: string; roles: readonly string[] }): Promise<PlatformQueueCounts> {
+    const isAdmin =
+      caller.roles.includes('PLATFORM_ADMIN') &&
+      (await this.prisma.client.userRole.count({
+        where: { userId: caller.id, vendorId: null, role: 'PLATFORM_ADMIN' },
+      })) > 0;
     const [pendingApplications, pendingRefunds, failedRefunds, openWithdrawals] = await Promise.all(
       [
         this.prisma.client.vendorApplication.count({ where: { status: 'PENDING' } }),
         this.prisma.client.refund.count({ where: { status: 'PENDING' } }),
         this.repo.failedRefundTargets(),
-        this.prisma.client.vendorWithdrawal.count({
-          where: { status: { in: ['REQUESTED', 'APPROVED'] } },
-        }),
+        isAdmin
+          ? this.prisma.client.vendorWithdrawal.count({
+              where: { status: { in: ['REQUESTED', 'APPROVED'] } },
+            })
+          : null,
       ],
     );
     return PlatformQueueCountsSchema.parse({

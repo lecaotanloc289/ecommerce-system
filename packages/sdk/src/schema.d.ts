@@ -986,7 +986,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Exact counts of the staff work queues (applications, refunds pending / failed, open withdrawals) */
+        /** Exact counts of the staff work queues (applications, refunds pending / failed, open withdrawals — admin only, null for staff) */
         get: operations["PlatformAnalyticsController_queues"];
         put?: never;
         post?: never;
@@ -5210,7 +5210,7 @@ export interface components {
         };
         PlatformQueueCountsDto_Output: {
             failedRefunds: number;
-            openWithdrawals: number;
+            openWithdrawals: number | null;
             pendingApplications: number;
             pendingRefunds: number;
         };

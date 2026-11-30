@@ -8,6 +8,8 @@ import type {
   PlatformTopVendors,
 } from '@repo/core';
 import { ZodResponse } from 'nestjs-zod';
+import type { AuthUser } from '../auth/auth.schemas';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PlatformRoleGuard } from '../auth/guards/platform-role.guard';
@@ -77,11 +79,11 @@ export class PlatformAnalyticsController {
 
   @ApiOperation({
     summary:
-      'Exact counts of the staff work queues (applications, refunds pending / failed, open withdrawals)',
+      'Exact counts of the staff work queues (applications, refunds pending / failed, open withdrawals — admin only, null for staff)',
   })
   @ZodResponse({ status: 200, description: 'The counts', type: PlatformQueueCountsDto })
   @Get('queues')
-  queues(): Promise<PlatformQueueCounts> {
-    return this.analytics.queues();
+  queues(@CurrentUser() user: AuthUser): Promise<PlatformQueueCounts> {
+    return this.analytics.queues(user);
   }
 }

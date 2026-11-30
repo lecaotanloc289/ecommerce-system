@@ -748,7 +748,8 @@ describe('analytics (Testcontainers)', () => {
         await withdrawal(w.a.vendor.id, w.a.owner.id, closed);
       }
 
-      const res = await get('/v1/platform/analytics/queues', w.staffH);
+      const admin = await makeUser(t.db, { roles: ['PLATFORM_ADMIN'] });
+      const res = await get('/v1/platform/analytics/queues', await t.authHeader(admin));
       expect(res.statusCode).toBe(200);
       expect(PlatformQueueCountsSchema.parse(res.json())).toEqual({
         pendingApplications: 101,
@@ -756,6 +757,24 @@ describe('analytics (Testcontainers)', () => {
         failedRefunds: 2, // the stuck sub-order + the failed duplicate-payment refund
         openWithdrawals: 2, // REQUESTED + APPROVED; PAID / REJECTED / CANCELLED are done
       });
+
+      // The payouts queue is PLATFORM_ADMIN only: staff get the other counts, not this one.
+      const staffRes = await get('/v1/platform/analytics/queues', w.staffH);
+      expect(staffRes.statusCode).toBe(200);
+      expect(PlatformQueueCountsSchema.parse(staffRes.json())).toEqual({
+        pendingApplications: 101,
+        pendingRefunds: 1,
+        failedRefunds: 2,
+        openWithdrawals: null,
+      });
+
+      // An admin demoted to staff keeps an ADMIN claim in their token for up to 15 min: the DB wins.
+      const demoted = await makeUser(t.db, { roles: ['PLATFORM_STAFF'] });
+      const stale = await get('/v1/platform/analytics/queues', {
+        authorization: `Bearer ${await t.signAccessToken(demoted, ['PLATFORM_STAFF', 'PLATFORM_ADMIN'])}`,
+      });
+      expect(stale.statusCode).toBe(200);
+      expect(PlatformQueueCountsSchema.parse(stale.json()).openWithdrawals).toBeNull();
     });
   });
 

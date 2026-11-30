@@ -9139,9 +9139,16 @@
             "type": "integer"
           },
           "openWithdrawals": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "pendingApplications": {
             "maximum": 9007199254740991,
@@ -20819,7 +20826,7 @@
             "bearer": []
           }
         ],
-        "summary": "Exact counts of the staff work queues (applications, refunds pending / failed, open withdrawals)",
+        "summary": "Exact counts of the staff work queues (applications, refunds pending / failed, open withdrawals — admin only, null for staff)",
         "tags": [
           "platform-analytics"
         ]
