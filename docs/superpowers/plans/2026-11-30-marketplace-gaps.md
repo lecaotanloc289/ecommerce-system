@@ -121,19 +121,62 @@
 - **Env:** khoá sandbox / production của từng cổng, `.env.example`, `docs/ci-cd-plan.md` (URL IPN cần khai báo với cổng).
 - **Xong khi:** test adapter (chữ ký đúng / sai, ánh xạ trạng thái), test tích hợp IPN (chữ ký sai → bị từ chối, replay, số tiền lệch → không xác nhận), test handler worker; docs `packages/payments`, `server`, `workers/jobs`.
 
-### Pha B (viết chi tiết sau khi đợt 11 gộp)
+### Pha B — tách nhánh từ `w11/integration` (đợt 11 đã gộp)
 
-- **T12.4 Hậu mãi:** yêu cầu đổi trả sau giao (trong `refundWindowDays`), shop duyệt / từ chối, khách gửi trả, hoàn một phần theo dòng hàng / phí ship, thu hồi sau payout (G4), tranh chấp (khách → sàn phân xử), webhook dispute của Stripe.
-- **T12.5 Chat khách ↔ shop + ticket hỗ trợ:** hội thoại theo shop / đơn, realtime SSE như live chat, đính kèm ảnh, ticket gửi sàn.
+### T12.4 — Hậu mãi: đổi trả, hoàn một phần, thu hồi sau payout, tranh chấp (G4) · `w12/after-sales` · migration `20261201100000_add_returns_partial_refunds_disputes`
 
-## Đợt 13 — Tin cậy & khám phá (khung)
+- **Hoàn một phần:** một sub-order có thể có nhiều refund miễn tổng ≤ số đã thanh toán (thay ràng buộc "tối đa một refund active" bằng kiểm tra tổng trong transaction có khoá); số tiền theo dòng hàng × số lượng (+ phí ship tuỳ chọn); hoa hồng của phần hoàn được đảo theo tỉ lệ; tính payout (D7) + khấu trừ thuế (G2) trừ phần đã hoàn. Postings trong `@repo/core`, zero-sum, có test. Admin platform hoàn một phần được từ console.
+- **Đổi trả:** khách yêu cầu trên đơn con DELIVERED / COMPLETED trong `refundWindowDays` kể từ khi giao: chọn dòng + số lượng, mã lý do, ghi chú, ảnh bằng chứng (purpose upload mới). Yêu cầu mở **tạm dừng** auto-complete và payout của đơn con đó. Shop duyệt / từ chối (lý do) trong `returnResponseHours` (mặc định 72, quá hạn → chuyển sàn phân xử); duyệt → khách gửi trả (nhập mã vận đơn; vận đơn hãng để sau) → shop xác nhận đã nhận → hoàn một phần tự động (trả kho tuỳ chọn). Hoàn không cần trả hàng (shop chọn) cũng được.
+- **Tranh chấp:** khách khiếu nại lên sàn khi bị từ chối / quá hạn; `PLATFORM_STAFF` xem bằng chứng hai bên, `PLATFORM_ADMIN` quyết (hoàn toàn bộ / một phần / bác). Webhook Stripe `charge.dispute.*` → bản ghi dispute, tạm dừng payout, admin xem; thua → xử lý như refund (thu hồi nếu đã payout).
+- **Thu hồi sau payout (G4):** refund / dispute sau khi đã payout → ví shop bị trừ (có thể âm), payout sau bù trừ trước, không cho rút khi số dư ≤ 0; bút toán zero-sum.
+- **Thông báo + UI:** thông báo / email từng bước cho khách và shop (dùng `Notification.type` của T11.2); storefront: nút "Yêu cầu trả hàng" + theo dõi trạng thái trên trang đơn; admin: `/vendor/returns`, `/platform/disputes`.
+- **Xong khi:** test core (hoàn một phần nhiều lần, đảo hoa hồng, thuế, thu hồi âm ví), test tích hợp (quá hạn đổi trả → 409, tổng hoàn > đã trả → 409, race hai refund đồng thời, payout bị tạm dừng khi có yêu cầu mở, webhook dispute giả chữ ký, IDOR), test trang; docs (D12 cũ được thay — ghi rõ).
 
-- **T13.1 COD (G1):** phương thức COD qua hãng tích hợp, xác nhận khi giao thành công, đối soát tiền hãng chuyển về.
-- **T13.2 Kiểm duyệt sản phẩm:** hàng đợi duyệt trước khi lên sàn, khách báo cáo vi phạm, mã lý do, lịch sử.
-- **T13.3 Đánh giá & hỏi đáp:** ảnh, shop trả lời, ẩn / kiểm duyệt, hữu ích, điểm đánh giá shop, Q&A sản phẩm.
-- **T13.4 Tìm kiếm:** lọc + sắp xếp khi có từ khoá, facet thuộc tính / thương hiệu / còn hàng, gợi ý khi gõ, bán chạy (`soldCount`), sản phẩm liên quan / đã xem.
-- **T13.5 Wishlist + theo dõi shop + nhắc giỏ bỏ dở + báo có hàng lại / giảm giá.**
-- **T13.6 SEO:** sitemap, robots, JSON-LD (Product / Offer / AggregateRating / Organization), hreflang, `metadataBase`, OG.
+### T12.5 — Chat khách ↔ shop + ticket hỗ trợ · `w12/messaging` · migration `20261201110000_add_conversations_and_tickets`
+
+- **Chat:** hội thoại (khách, shop, ngữ cảnh tuỳ chọn: sản phẩm / đơn con), tin nhắn (người gửi, nội dung, ảnh đính kèm qua purpose upload mới, đã đọc theo từng bên). Realtime qua SSE + Redis pub/sub như live chat (`server/src/live/realtime`), rate limit, giới hạn độ dài. Owner + staff của shop trả lời. Quy tắc liên hệ CRM: shop không thấy email / SĐT khách. Thông báo tin mới (type mới `MESSAGE`), gộp để không spam. Khách / shop báo cáo hội thoại → sàn xem.
+- **Ticket hỗ trợ:** khách hoặc shop gửi sàn (chủ đề, loại, đơn liên quan, tin nhắn, đính kèm), trạng thái `OPEN → PENDING → RESOLVED → CLOSED`, `PLATFORM_STAFF` nhận / trả lời / đóng, email khi có phản hồi. Trang `/contact` (T11.4) dẫn tới ticket khi đã đăng nhập.
+- **UI:** storefront nút "Chat với shop" (trang sản phẩm / shop / đơn), `/account/messages`, `/account/support`; admin `/vendor/messages`, `/vendor/support`, `/platform/support`.
+- **Xong khi:** test tích hợp (người ngoài hội thoại không đọc / gửi được, staff shop khác không thấy, SSE chỉ đẩy cho thành viên, rate limit, ticket chỉ chủ ticket + staff sàn xem), test trang; docs.
+
+## Đợt 13 — Tin cậy & khám phá
+
+**T13.1 COD** chạy sau khi T12.2 (GHN / GHTK) đã gộp. **T13.2–T13.6** tách nhánh từ `w11/integration`, song song với pha B đợt 12.
+
+- **T13.1 COD (G1):** phương thức COD qua hãng tích hợp, xác nhận khi giao thành công, đối soát tiền hãng chuyển về. (Viết chi tiết sau.)
+
+### T13.2 — Kiểm duyệt sản phẩm + báo cáo vi phạm · `w13/moderation` · migration `20261201120000_add_product_moderation_and_reports`
+
+- `ProductStatus` thêm `PENDING_REVIEW`, `REJECTED`. `PlatformSettings.productReviewRequired` (mặc định bật): publish → `PENDING_REVIEW`; shop được đánh dấu tin cậy (`Vendor.isTrusted`, platform đặt) lên thẳng `ACTIVE`. Sửa nội dung (tên, mô tả, ảnh, danh mục) của sản phẩm `ACTIVE` vẫn giữ hiển thị nhưng vào hàng đợi hậu kiểm. Platform duyệt / từ chối với mã lý do + ghi chú; shop sửa rồi gửi lại. Lịch sử kiểm duyệt (append-only).
+- **Báo cáo vi phạm:** khách đã đăng nhập báo cáo **sản phẩm** hoặc **shop** (mã lý do, ghi chú, rate limit, chống trùng); hàng đợi platform → khoá sản phẩm / tạm ngưng shop (luồng có sẵn) / bỏ qua. (Báo cáo đánh giá thuộc T13.3.)
+- **UI:** `/platform/moderation` (hàng đợi duyệt, hậu kiểm, báo cáo); shop thấy trạng thái + lý do; storefront nút "Báo cáo" trên trang sản phẩm / shop.
+- **Xong khi:** test tích hợp (publish chờ duyệt không lên storefront, shop tin cậy lên thẳng, từ chối có lý do, báo cáo trùng bị chặn, staff vs admin), test trang; docs + seed (sản phẩm demo vẫn ACTIVE).
+
+### T13.3 — Đánh giá nâng cao + hỏi đáp sản phẩm · `w13/reviews-qa` · migration `20261201130000_add_review_media_and_questions`
+
+- **Đánh giá:** tối đa 5 ảnh (purpose upload mới), sửa / xoá đánh giá của mình (trong N ngày), shop trả lời (một câu trả lời, sửa được), "hữu ích", báo cáo đánh giá, platform ẩn / hiện có lý do, nhãn "đã mua hàng", sắp xếp (mới / hữu ích / sao), lọc theo sao. Điểm sản phẩm loại đánh giá bị ẩn; **điểm shop** (`ratingAvg`, `ratingCount` trên Vendor, cập nhật trong transaction) hiển thị ở trang shop + thẻ sản phẩm.
+- **Hỏi đáp:** khách hỏi trên trang sản phẩm; owner / staff shop trả lời; platform ẩn; thông báo cho shop (câu hỏi mới) và người hỏi (có trả lời).
+- **UI:** storefront phần đánh giá + Q&A trên trang sản phẩm, điểm shop; admin `/vendor/reviews` (trả lời đánh giá + câu hỏi), platform kiểm duyệt đánh giá / câu hỏi bị báo cáo.
+- **Xong khi:** test tích hợp (chỉ người mua viết được, sửa quá hạn → 409, shop chỉ trả lời sản phẩm của mình, đánh giá ẩn không tính điểm, điểm shop đúng), test trang; docs.
+
+### T13.4 — Tìm kiếm & khám phá · `w13/search` · migration `20261201140000_add_search_facets_and_sold_count`
+
+- `GET /v1/search` nhận bộ lọc (danh mục, shop, giá, sao, còn hàng, thuộc tính biến thể, thương hiệu — `Product.brand` tuỳ chọn) + sắp xếp (liên quan / mới / giá / sao / bán chạy) + trả facet đếm. `GET /v1/search/suggest?q` (sản phẩm, danh mục, shop; trigram, cache Redis ngắn). `Product.soldCount` cập nhật khi thanh toán được xác nhận / hoàn (trong transaction hoặc outbox) → sort bán chạy + khối "Bán chạy" trang chủ. Sản phẩm liên quan tốt hơn (cùng danh mục + thường mua cùng, đơn giản).
+- **Storefront:** bảng lọc + chip facet trên `/search` và trang danh mục, ô tìm kiếm gợi ý khi gõ (bàn phím + screen reader), dải "Đã xem gần đây" (lưu phía trình duyệt, chỉ slug).
+- Index mới theo `packages/db/CLAUDE.md` "Search-index drift"; đo `EXPLAIN` trên dữ liệu seed lớn hơn nếu thêm index.
+- **Xong khi:** test tích hợp (lọc kết hợp từ khoá, facet đếm đúng, bán chạy cập nhật khi xác nhận / hoàn), test component; docs.
+
+### T13.5 — Wishlist, theo dõi shop, nhắc giỏ bỏ dở, báo có hàng / giảm giá · `w13/engagement` · migration `20261201150000_add_wishlist_follows_and_alerts`
+
+- **Wishlist** (`/account/wishlist`, nút tim trên thẻ + trang sản phẩm, bật lại nút navbar đang disabled). **Theo dõi shop** + số người theo dõi trên trang shop; khi shop lên live → thông báo in-app cho người theo dõi (thay placeholder trong `workers/jobs` live-session). Theo dõi **không** phải consent marketing.
+- **Báo có hàng lại:** đăng ký trên biến thể hết hàng; tồn kho từ 0 lên > 0 → outbox → thông báo in-app + email (một lần mỗi đăng ký). **Giảm giá:** giá biến thể trong wishlist giảm → thông báo in-app.
+- **Nhắc giỏ bỏ dở:** giỏ server có hàng, không đổi quá `cartReminderHours` (mặc định 24) → một nhắc in-app; email chỉ khi người dùng bật nhận email từ sàn (tuỳ chọn mới trong `/account/preferences`, mặc định tắt, ghi consent như CRM). Tối đa một lần mỗi giỏ mỗi 7 ngày.
+- **Xong khi:** test tích hợp + job (chỉ gửi một lần, không gửi khi chưa consent email, biên thời gian), test trang; docs.
+
+### T13.6 — SEO · `w13/seo` · không migration
+
+- `app/sitemap.ts` (sitemap index + trang theo locale cho sản phẩm / danh mục / shop, phân trang qua API, ≤ 50k URL mỗi file), `app/robots.ts` (chặn account / checkout / cart / kết quả search), JSON-LD (`Product` + `Offer` + `AggregateRating` + `BreadcrumbList` trang sản phẩm; `Organization` + `WebSite`/`SearchAction` trang chủ; shop), `alternates` hreflang vi / en + `x-default`, canonical, `metadataBase` từ env URL công khai, Twitter card. Kiểm tra chạy đúng trên build OpenNext / Workers.
+- **Xong khi:** test (sinh sitemap / JSON-LD hợp lệ theo schema.org, hreflang đúng), `next build` xanh; docs `apps/client`.
 
 ## Đợt 14 — Khuyến mãi, kho, hiệu năng, vận hành (khung)
 
