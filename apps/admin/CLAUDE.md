@@ -39,12 +39,14 @@ src/
     portals.tsx            VENDOR_PORTAL / PLATFORM_PORTAL: pages = sidebar links + routes + role limits
   components/              layout/ (portal-layout, sidebar-nav, user-menu), splash, centered-card,
                            page-header, locale-switcher, sign-out-button, error-alert, data-table, money-input,
-                           status-badge, form-field, confirm-dialog, image-list-editor
+                           status-badge, form-field, confirm-dialog, image-list-editor,
+                           analytics/ (daily-bar-chart, analytics-parts: filter bar, stat tile, metric tabs, panel)
   pages/vendor/            vendor portal pages (see "Vendor portal")
   pages/                   login, auth-callback, invite, home (redirect / chooser / no access),
                            dashboard, coming-soon, not-found, route-error; vendor/ (T5.3 portal pages); platform/ (T5.4 console pages)
   lib/                     api-error (ApiError, unwrap, errorMessage), idempotency, use-api-mutation, query-client,
-                           money-input, use-cursor-list, upload, row-id, compact, bps, slug, settings-form
+                           money-input, use-cursor-list, upload, row-id, compact, bps, slug, settings-form,
+                           analytics (period in the URL, presets, CSV, money → decimal)
   i18n/use-locale.ts       useLocale() / useT() + locale store
 test/                      Vitest: guards.test.tsx, auth-store.test.ts, idempotency.test.tsx, lib.test.ts, v1-proxy.test.ts
 functions/v1/[[path]].ts   Cloudflare Pages Function: same-origin `/v1/*` → API (see "Same-origin `/v1` proxy")
@@ -148,7 +150,7 @@ automation".
 
 | Page (file)                                                           | API                                                                                                                       | Notes                                                                                                                                                                                                             |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/vendor` (`vendor-dashboard-page`)                                   | `GET /v1/vendor/sub-orders?status=PAID\|PROCESSING&limit=100`; owner: `GET /v1/vendor/wallet`                             | counts cap at "100+"; tiles link to the filtered list; wallet tile owner only                                                                                                                                     |
+| `/vendor` (`vendor-dashboard-page`)                                   | `GET /v1/vendor/sub-orders/counts`; owner: `GET /v1/vendor/wallet`; reports: see "Analytics dashboards"                   | exact counts (PAID to accept, PROCESSING to ship); tiles link to the filtered list; wallet tile owner only; reports below the tiles                                                                               |
 | `products` (`products-page`)                                          | `GET /v1/vendor/products` (cursor, status filter)                                                                         | BLOCKED rows show `blockedReason`                                                                                                                                                                                 |
 | `products/new`, `products/:id` (`product-edit-page` + `product-form`) | `POST/PUT /v1/vendor/products[/:id]`, `/publish`, `/archive`, `PATCH /v1/vendor/variants/:id/stock`, `GET /v1/categories` | vi + en both required; stock cannot go below `stockReserved`; BLOCKED = read-only; create → DRAFT; after a save the form remounts so new variants/images carry their ids                                          |
 | `orders`, `orders/:id`                                                | `GET /v1/vendor/sub-orders[/:id]`, `POST …/accept\|ship\|deliver`                                                         | one action per status (`actionFor`): PAID accept, PROCESSING ship (carrier + tracking dialog), SHIPPED deliver; 409 `order.error.invalid-status-transition` refetches `['vendor','orders']`                       |
@@ -246,7 +248,7 @@ admin-only rows below (sidebar + route guard + in-page gating; the API enforces 
 
 | Path                     | Role  | Notes                                                                                                                                                                                                                                                                                                           |
 | ------------------------ | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/platform`              | any   | Pending applications / refunds counts (first 100, shown "100+" beyond) + 5 recent orders                                                                                                                                                                                                                        |
+| `/platform`              | any   | Exact queue counts (`GET /v1/platform/analytics/queues`: applications to review, refunds in progress, refunds to retry) + reports (see "Analytics dashboards") + 5 recent orders                                                                                                                                |
 | `/platform/applications` | any   | Masked list + status filter. `?id=` opens the detail dialog: full numbers + KYC links (`target=_blank rel=noopener`), fetched on every open with `gcTime: 0` (60 s presigned URLs, never cached). Approve (name + slug, prefilled from the application (see below), 409 → "slug taken") / Reject (reason ≤ 500) |
 | `/platform/vendors`      | any   | Status filter + search; Suspend (reason) / Reactivate                                                                                                                                                                                                                                                           |
 | `/platform/products`     | any   | Status / shop / search; Block (reason) / Unblock                                                                                                                                                                                                                                                                |
@@ -356,6 +358,43 @@ API, roles and error codes: `server/CLAUDE.md` "Vendor CRM"; decisions C1–C13 
   staff gating, list stats, weekly limit shown without retries, preview reset after save) and
   `test/platform-crm.test.tsx` (filters, message column, stop with reason (min length) + Idempotency-Key, API
   refusal, sidebar).
+
+## Analytics dashboards (plan 2026-11-30 T11.6, decision G11)
+
+API, metric definitions and roles: `server/CLAUDE.md` "Analytics". Text under `admin.analytics.*`. Both dashboards
+(`/platform` → `pages/platform/platform-analytics.tsx`, `/vendor` → `pages/vendor/vendor-analytics.tsx`) share
+`components/analytics/*` and `lib/analytics.ts`.
+
+- **Period + currency in the URL** (`useAnalyticsFilter`: `?from=&to=&currency=`, malformed values ignored).
+  `effectiveRange` = the URL range when valid, else the last 30 days up to today **in Vietnam**
+  (`presetRange`, core `vietnamTodayIso`) — always sent explicitly, so the query key names the real period.
+  Presets 7 / 30 / 90 days (`aria-pressed` on the active one), a custom from / to applied on submit
+  (`isValidRange` mirrors the server: `from ≤ to`, ≤ 366 days; otherwise an inline error and no request), a
+  currency select (VND / USD; empty = the API default: platform default currency, or the shop currency for
+  vendors — the select then shows the response's `currency`). Money of one currency only, never summed across.
+- **KPIs:** platform — GMV, orders, AOV, refunds (+ count), net GMV, platform revenue (ledger), commission,
+  platform coupons, shops with sales (+ active shops), new customers; vendor — sales, orders, AOV, units, refunds,
+  net sales, customers, and the **earnings panel only when the API returns `earnings`** (owner; staff get `null`,
+  and the dashboard never requests the wallet for staff).
+- **Chart (`DailyBarChart`):** hand-rolled SVG, no chart dependency. One series at a time picked with
+  `MetricTabs` (no dual axis, no legend — the heading names it), one bar per day with a 4 px rounded data end
+  on a zero baseline (negative values go below, e.g. platform revenue), 2 px gaps, faint grid; colours from the
+  tokens (`fill-brand-solid`, `dark:fill-indigo-7` for contrast on the dark surface, `stroke-border-*`, muted
+  text). Hover shows the day + value (column-wide hit targets, `<title>` per day); every value is also in a
+  "Show the data table" `<details>` table (screen readers, low contrast). Day labels: `formatDay` (UTC formatting
+  of the Vietnam calendar day).
+- **Rankings:** top shops + top categories (platform), top products (vendor), 10 rows, names in the UI locale.
+- **CSV export:** the daily series of the period (`date, money columns as exact decimals via moneyToDecimal,
+counts`), headers translated + currency, RFC 4180 quoting (`toCsv`), UTF-8 BOM, file
+  `platform-analytics_<from>_<to>_<currency>.csv` / `shop-analytics_…`.
+- **Queue counts** come from the count endpoints (`/v1/platform/analytics/queues`, `/v1/vendor/sub-orders/counts`)
+  — the old "first 100 of the list, shown 100+" hack is gone. The vendor count query key is
+  `['vendor', 'orders', 'counts']`, so the order actions' `['vendor', 'orders']` invalidation refreshes it.
+- Tests: `test/analytics.test.tsx` (CSV decimals + quoting, Vietnam presets, range validation; platform KPIs,
+  chart bars, rankings, default 30-day request, metric switch incl. negative bars, preset → URL + request,
+  currency switch, invalid custom range without request, CSV content; vendor owner counts past 100 + earnings
+  panel, staff without earnings or wallet request) and the dashboard case in `test/platform-pages.test.tsx`
+  (exact counts past 100).
 
 ## Adding a portal page (T5.3 / T5.4)
 
