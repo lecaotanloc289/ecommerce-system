@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { OUTBOX_EVENT_SCHEMAS } from '@repo/core';
+import { maskAccountNumber, Money, OUTBOX_EVENT_SCHEMAS } from '@repo/core';
 import { toMoney } from '@repo/db';
 import { DEFAULT_LOCALE, fromCoreLocale, type AppLocale } from '@repo/i18n';
 import type { EmailContent, Mailer } from '../email/mailer';
@@ -14,6 +14,8 @@ import {
   renderVendorApplicationApproved,
   renderVendorApplicationRejected,
   renderVendorInvitation,
+  renderWithdrawalPaid,
+  renderWithdrawalRejected,
 } from '../email/templates';
 import { PermanentError } from '../outbox/errors';
 import { defineHandler, type HandlerContext, type OutboxHandler } from '../outbox/handler';
@@ -99,6 +101,31 @@ async function loadSubOrder(
   return subOrder;
 }
 
+/** The withdrawal of a `vendor.withdrawal.*` event, checked against the vendor it names. */
+async function loadWithdrawal(
+  ctx: HandlerContext,
+  event: { withdrawalId: string; vendorId: string },
+) {
+  const withdrawal = await ctx.tx.vendorWithdrawal.findUnique({
+    where: { id: event.withdrawalId },
+    select: {
+      vendorId: true,
+      status: true,
+      amount: true,
+      currency: true,
+      bankName: true,
+      bankAccountNumber: true,
+      transferReference: true,
+      rejectReason: true,
+      vendor: { select: { displayName: true, ownerId: true } },
+    },
+  });
+  if (!withdrawal || withdrawal.vendorId !== event.vendorId) {
+    throw new PermanentError(`withdrawal ${event.withdrawalId} not found`);
+  }
+  return withdrawal;
+}
+
 /** True when `token` hashes (sha256 hex, as the API stores it) to `tokenHash`. */
 function tokenMatches(token: string, tokenHash: string): boolean {
   const actual = createHash('sha256').update(token).digest();
@@ -109,6 +136,7 @@ function tokenMatches(token: string, tokenHash: string): boolean {
 /** Email handlers by event type. Recipients and data are always re-read from the DB. */
 export function emailHandlers(deps: EmailDeps) {
   const portalUrl = new URL('/', deps.adminOrigin).toString();
+  const walletUrl = new URL('/vendor/wallet', deps.adminOrigin).toString();
 
   return {
     'order.created': defineHandler(OUTBOX_EVENT_SCHEMAS['order.created'], async (event, ctx) => {
@@ -215,13 +243,71 @@ export function emailHandlers(deps: EmailDeps) {
           );
           return;
         }
+        // Tax withheld from it (G2): the TAX_WITHHOLDING debit of the same wallet, if any.
+        const withheld = await ctx.tx.ledgerEntry.aggregate({
+          where: {
+            subOrderId: event.subOrderId,
+            vendorId: event.vendorId,
+            account: 'VENDOR_WALLET',
+            entryType: 'TAX_WITHHOLDING',
+          },
+          _sum: { amount: true },
+        });
+        const gross = toMoney(credit.amount, credit.currency);
+        const tax = toMoney(-(withheld._sum.amount ?? 0n), credit.currency);
         await sendToUser(deps, ctx, subOrder.vendor.ownerId, (r) =>
           renderPayoutReleased({
             ...r,
             orderId: subOrder.orderId,
             vendorName: subOrder.vendor.displayName,
-            amount: toMoney(credit.amount, credit.currency),
+            amount: Money.subtract(gross, tax),
+            taxWithheld: { tax, gross },
             portalUrl,
+          }),
+        );
+      },
+    ),
+
+    'vendor.withdrawal.paid': defineHandler(
+      OUTBOX_EVENT_SCHEMAS['vendor.withdrawal.paid'],
+      async (event, ctx) => {
+        const withdrawal = await loadWithdrawal(ctx, event);
+        if (withdrawal.status !== 'PAID') {
+          ctx.log.info({ withdrawalId: event.withdrawalId }, 'withdrawal not PAID; email skipped');
+          return;
+        }
+        await sendToUser(deps, ctx, withdrawal.vendor.ownerId, (r) =>
+          renderWithdrawalPaid({
+            ...r,
+            vendorName: withdrawal.vendor.displayName,
+            amount: toMoney(withdrawal.amount, withdrawal.currency),
+            bankName: withdrawal.bankName,
+            accountMasked: maskAccountNumber(withdrawal.bankAccountNumber),
+            transferReference: withdrawal.transferReference,
+            walletUrl,
+          }),
+        );
+      },
+    ),
+
+    'vendor.withdrawal.rejected': defineHandler(
+      OUTBOX_EVENT_SCHEMAS['vendor.withdrawal.rejected'],
+      async (event, ctx) => {
+        const withdrawal = await loadWithdrawal(ctx, event);
+        if (withdrawal.status !== 'REJECTED') {
+          ctx.log.info(
+            { withdrawalId: event.withdrawalId },
+            'withdrawal not REJECTED; email skipped',
+          );
+          return;
+        }
+        await sendToUser(deps, ctx, withdrawal.vendor.ownerId, (r) =>
+          renderWithdrawalRejected({
+            ...r,
+            vendorName: withdrawal.vendor.displayName,
+            amount: toMoney(withdrawal.amount, withdrawal.currency),
+            reason: withdrawal.rejectReason,
+            walletUrl,
           }),
         );
       },

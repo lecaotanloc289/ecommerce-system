@@ -8,7 +8,8 @@ import { requireState } from '../support/state';
 
 // Flow d — payouts. There is no fake clock: time is moved by back-dating timestamps and lowering
 // the hold period, then the real `release-payouts` job runs once. Each vendor wallet must grow by
-// exactly the net of its sub-order:  net = subtotal + shipping − vendorDiscount − commission.
+// exactly the net of its sub-order minus the tax withheld from household shops (G2):
+// net = subtotal + shipping − vendorDiscount − commission; tax = 1.5% of (subtotal − vendorDiscount).
 
 // Independent arithmetic from the seed prices, at the seed commission of 10 % of the subtotal.
 const COMMISSION_BPS = 1_000;
@@ -16,17 +17,36 @@ const NET = {
   vendorA: 199_000 + 30_000 - (199_000 * COMMISSION_BPS) / 10_000, // 209 100
   vendorB: 89_000 + 25_000 - (89_000 * COMMISSION_BPS) / 10_000, // 105 100
 } as const;
+// Seeded shops are HOUSEHOLD taxpayers (T11.1, G2): 1% VAT + 0.5% PIT of the goods value
+// (subtotal − vendor discount, shipping excluded) is withheld at payout.
+const VAT_BPS = 100;
+const PIT_BPS = 50;
+const TAX = {
+  vendorA: (199_000 * VAT_BPS) / 10_000 + (199_000 * PIT_BPS) / 10_000, // 1 990 + 995 = 2 985
+  vendorB: (89_000 * VAT_BPS) / 10_000 + (89_000 * PIT_BPS) / 10_000, // 890 + 445 = 1 335
+} as const;
+/** What each wallet actually gains: net − tax withheld. */
+const CREDIT = {
+  vendorA: NET.vendorA - TAX.vendorA, // 206 115
+  vendorB: NET.vendorB - TAX.vendorB, // 103 765
+} as const;
 
 test('released payouts credit each vendor wallet with the exact net', async ({ browser }) => {
   const { vendorA, vendorB } = requireState('subOrders');
   const orderId = requireState('orderId');
 
-  const settings = await one<{ commission_bps: number }>(
-    'SELECT commission_bps FROM platform_settings',
-  );
+  const settings = await one<{
+    commission_bps: number;
+    vat_withhold_bps: number;
+    pit_withhold_bps: number;
+  }>('SELECT commission_bps, vat_withhold_bps, pit_withhold_bps FROM platform_settings');
   expect(settings.commission_bps, 'seed commission changed — update NET above').toBe(
     COMMISSION_BPS,
   );
+  expect(
+    [settings.vat_withhold_bps, settings.pit_withhold_bps],
+    'withholding rates changed — update TAX above',
+  ).toEqual([VAT_BPS, PIT_BPS]);
 
   // Drive time: the customer confirmed one sub-order (flow c); the other has been DELIVERED for
   // longer than the refund window, so auto-complete finishes it.
@@ -56,8 +76,16 @@ test('released payouts credit each vendor wallet with the exact net', async ({ b
        FROM wallets w JOIN vendors v ON v.id = w.vendor_id ORDER BY v.slug`,
   );
   expect(wallets).toEqual([
-    { slug: 'vendor-a', balance: String(NET.vendorA) },
-    { slug: 'vendor-b', balance: String(NET.vendorB) },
+    { slug: 'vendor-a', balance: String(CREDIT.vendorA) },
+    { slug: 'vendor-b', balance: String(CREDIT.vendorB) },
+  ]);
+  const withheld = await query<{ slug: string; total: string }>(
+    `SELECT v.slug, (t.vat_amount + t.pit_amount)::text AS total
+       FROM vendor_tax_withholdings t JOIN vendors v ON v.id = t.vendor_id ORDER BY v.slug`,
+  );
+  expect(withheld).toEqual([
+    { slug: 'vendor-a', total: String(TAX.vendorA) },
+    { slug: 'vendor-b', total: String(TAX.vendorB) },
   ]);
   // The system's own commission figures agree with the pure pricing function of @repo/core.
   const rows = await query<{ id: string; subtotal: string; shipping: string; commission: string }>(
@@ -81,15 +109,18 @@ test('released payouts credit each vendor wallet with the exact net', async ({ b
   expect(nets.sort()).toEqual([NET.vendorA, NET.vendorB].sort());
   expect(vendorA).toBeTruthy();
   expect(vendorB).toBeTruthy();
-  const { sum } = await one<{ sum: string }>(
-    `SELECT coalesce(sum(amount), 0)::text AS sum FROM ledger_entries WHERE entry_type = 'PAYOUT_OUT'`,
-  );
-  expect(sum).toBe('0');
+  for (const entryType of ['PAYOUT_OUT', 'TAX_WITHHOLDING']) {
+    const { sum } = await one<{ sum: string }>(
+      `SELECT coalesce(sum(amount), 0)::text AS sum FROM ledger_entries WHERE entry_type = $1::"LedgerEntryType"`,
+      [entryType],
+    );
+    expect(sum, `${entryType} groups are zero-sum`).toBe('0');
+  }
 
   // What each vendor owner sees in the portal.
   for (const [account, net] of [
-    ['vendorA', NET.vendorA],
-    ['vendorB', NET.vendorB],
+    ['vendorA', CREDIT.vendorA],
+    ['vendorB', CREDIT.vendorB],
   ] as const) {
     const context = await browser.newContext({ locale: 'en-US' });
     await context.addInitScript(() => localStorage.setItem('admin.locale', 'en'));

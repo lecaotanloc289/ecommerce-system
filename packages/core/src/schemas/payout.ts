@@ -18,6 +18,15 @@ export const BankAccountNumberSchema = z
   .trim()
   .regex(/^[0-9]{6,24}$/, { message: 'Invalid bank account number' });
 
+/**
+ * Masks a bank account number for display: all but the last 4 characters become `*` (at most
+ * half of a short value stays visible, as for KYC numbers). "0123456789" → "******6789".
+ */
+export function maskAccountNumber(value: string): string {
+  const visible = value.slice(value.length - Math.min(4, Math.floor(value.length / 2)));
+  return '*'.repeat(value.length - visible.length) + visible;
+}
+
 // ---------------------------------------------------------------- bank account (vendor)
 
 /** Body of `PUT /v1/vendor/bank-account` (owner). Any change clears the verification. */

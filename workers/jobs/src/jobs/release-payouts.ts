@@ -1,15 +1,19 @@
 import {
   computePayoutPostings,
+  computeTaxWithholding,
   Money,
   ORDER_AGGREGATE_TYPE,
   PayoutReleasedEventSchema,
   subOrderNet,
   subOrderPaid,
+  type TaxpayerType,
+  taxWithholdingPostings,
+  withholdsTax,
 } from '@repo/core';
 import { prisma, toDbAmount, toMoney } from '@repo/db';
 import { ulid } from 'ulid';
 import { insertLedger, ledgerGroup, type Posting } from '../domain/ledger';
-import { loadTunables, lockOrder } from '../domain/orders';
+import { loadTunables, loadWithholdingRates, lockOrder } from '../domain/orders';
 import type { Logger } from '../logger';
 import type { Tx } from '../outbox/handler';
 import { forEachCandidate, JOB_TX_OPTIONS, type ItemOutcome, type JobContext } from './run';
@@ -57,12 +61,17 @@ export async function releasePayouts(ctx: JobContext) {
  *    PENDING/SUCCEEDED refund. Otherwise `skipped` (the other run already paid it). Vendor not
  *    ACTIVE (suspended since the candidate scan) → `skipped` + warn log; retried after reactivation.
  * 3. Wallet must exist in the sub-order currency — else `skipped` + error log (needs a human).
- * 4. `payout_released_at = now` `WHERE … IS NULL AND status = 'COMPLETED'` (1 row or throw).
- * 5. Ledger group `PAYOUT_OUT` from `computePayoutPostings`: `PLATFORM_ESCROW −paid`,
+ * 4. Tax withholding (G2) for a HOUSEHOLD / INDIVIDUAL vendor: `computeTaxWithholding` with the
+ *    settings' rates (base = subtotal − vendor discount, half-even); tax > net throws (failed,
+ *    retried next run). COMPANY → nothing withheld, no record.
+ * 5. `payout_released_at = now` `WHERE … IS NULL AND status = 'COMPLETED'` (1 row or throw).
+ * 6. Ledger group `PAYOUT_OUT` from `computePayoutPostings`: `PLATFORM_ESCROW −paid`,
  *    `VENDOR_WALLET +net` (vendorId set), `PLATFORM_REVENUE +(commission − platformDiscount)`;
- *    zero postings dropped; `assertZeroSum`.
- * 6. `UPDATE wallets SET balance_amount = balance_amount + net` (currency-guarded).
- * 7. Outbox `payout.released {subOrderId, vendorId}` (vendor email reads the ledger amount).
+ *    zero postings dropped; `assertZeroSum`. Then, when tax > 0, its own `TAX_WITHHOLDING` group
+ *    `VENDOR_WALLET −tax`, `TAX_PAYABLE +tax` (both with vendorId), and for every withholding
+ *    vendor a `vendor_tax_withholdings` row (base, rates, VAT, PIT, group id; `createdAt` = now).
+ * 7. `UPDATE wallets SET balance_amount = balance_amount + (net − tax)` (currency-guarded).
+ * 8. Outbox `payout.released {subOrderId, vendorId}` (vendor email reads the ledger amounts).
  */
 export async function releasePayout(
   tx: Tx,
@@ -72,7 +81,9 @@ export async function releasePayout(
 ): Promise<ItemOutcome> {
   const order = await lockOrder(tx, ref.orderId);
   if (!order) return 'skipped';
-  const [check] = await tx.$queryRaw<{ due: boolean; vendorId: string; vendorStatus: string }[]>`
+  const [check] = await tx.$queryRaw<
+    { due: boolean; vendorId: string; vendorStatus: string; taxpayerType: TaxpayerType }[]
+  >`
     SELECT (so.status = 'COMPLETED'
             AND so.payout_released_at IS NULL
             AND so.completed_at + make_interval(days => ${holdPeriodDays}::int)
@@ -80,7 +91,8 @@ export async function releasePayout(
             AND NOT EXISTS (
               SELECT 1 FROM refunds r
               WHERE r.sub_order_id = so.id AND r.status IN ('PENDING', 'SUCCEEDED'))) AS due,
-           v.id AS "vendorId", v.status::text AS "vendorStatus"
+           v.id AS "vendorId", v.status::text AS "vendorStatus",
+           v.taxpayer_type::text AS "taxpayerType"
     FROM sub_orders so JOIN vendors v ON v.id = so.vendor_id
     WHERE so.id = ${ref.id} AND so.order_id = ${ref.orderId}`;
   if (!check?.due) return 'skipped';
@@ -139,6 +151,20 @@ export async function releasePayout(
     return 'skipped';
   }
 
+  // Tax withheld for HOUSEHOLD / INDIVIDUAL vendors (G2), rates read in this transaction. Throws
+  // (row failed, retried next run, sub-order stays in escrow) if the tax would exceed the net.
+  const rates = withholdsTax(check.taxpayerType) ? await loadWithholdingRates(tx) : null;
+  const withholding = rates
+    ? computeTaxWithholding({
+        taxpayerType: check.taxpayerType,
+        subtotal: charges.subtotal,
+        vendorDiscount: charges.vendorDiscount,
+        net,
+        ...rates,
+      })
+    : null;
+  const withheld = withholding?.total ?? Money.zero(so.currency);
+
   const marked = await tx.subOrder.updateMany({
     where: { id: ref.id, status: 'COMPLETED', payoutReleasedAt: null },
     data: { payoutReleasedAt: order.dbNow },
@@ -147,9 +173,40 @@ export async function releasePayout(
 
   await insertLedger(tx, ledgerGroup(postings, 'PAYOUT_OUT', ref.orderId, ref.id));
 
+  if (withholding && rates) {
+    // Own group right after the payout: VENDOR_WALLET −tax, TAX_PAYABLE +tax (both carry the
+    // vendor so the tax can be attributed per shop from the ledger too).
+    const taxRows = Money.isZero(withheld)
+      ? []
+      : ledgerGroup(
+          taxWithholdingPostings(withheld).map((p) => ({ ...p, vendorId: so.vendorId })),
+          'TAX_WITHHOLDING',
+          ref.orderId,
+          ref.id,
+        );
+    await insertLedger(tx, taxRows);
+    await tx.vendorTaxWithholding.create({
+      data: {
+        id: ulid(),
+        vendorId: so.vendorId,
+        subOrderId: ref.id,
+        taxpayerType: check.taxpayerType,
+        currency: so.currency,
+        baseAmount: toDbAmount(withholding.base),
+        vatBps: rates.vatBps,
+        pitBps: rates.pitBps,
+        vatAmount: toDbAmount(withholding.vat),
+        pitAmount: toDbAmount(withholding.pit),
+        txnGroupId: taxRows[0]?.txnGroupId ?? null,
+        createdAt: order.dbNow,
+      },
+    });
+  }
+
+  const credit = Money.subtract(net, withheld);
   const credited = await tx.$executeRaw`
     UPDATE wallets
-    SET balance_amount = balance_amount + ${toDbAmount(net)},
+    SET balance_amount = balance_amount + ${toDbAmount(credit)},
         updated_at = (now() AT TIME ZONE 'UTC')
     WHERE id = ${wallet.id} AND balance_currency = ${so.currency}::"Currency"`;
   if (credited !== 1) throw new Error(`payout: wallet ${wallet.id} changed under the lock`);
@@ -163,6 +220,9 @@ export async function releasePayout(
       payload: PayoutReleasedEventSchema.parse({ subOrderId: ref.id, vendorId: so.vendorId }),
     },
   });
-  log.info({ subOrderId: ref.id, vendorId: so.vendorId, net }, 'payout released');
+  log.info(
+    { subOrderId: ref.id, vendorId: so.vendorId, net, taxWithheld: withheld },
+    'payout released',
+  );
   return 'done';
 }

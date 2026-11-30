@@ -44,5 +44,7 @@ export {
   ZaloAccountStatus,
   ZaloMessageEvent,
   ZaloMessageStatus,
+  TaxpayerType,
+  WithdrawalStatus,
 } from '@prisma/client';
 export type { Prisma } from '@prisma/client';

@@ -785,7 +785,21 @@ export const en = {
     payoutReleased: {
       subject: 'Payout released for order {orderId}',
       intro: '{amount} for order {orderId} has been added to the {vendor} wallet.',
+      taxWithheld:
+        'Tax withheld and paid to the tax authority on your behalf: {tax} (of a {gross} payout).',
     },
+    withdrawalPaid: {
+      subject: 'Your withdrawal of {amount} has been paid',
+      intro: 'We transferred {amount} from the {vendor} wallet to {bank} account {account}.',
+      reference: 'Transfer reference: {reference}.',
+    },
+    withdrawalRejected: {
+      subject: 'Your withdrawal of {amount} was not approved',
+      intro:
+        'Your withdrawal of {amount} from the {vendor} wallet was rejected; the money is back in the wallet.',
+      reason: 'Reason: {reason}',
+    },
+    viewWallet: 'Open your wallet',
   },
   /** Shared form field problems (core schema issues are mapped to one of these). */
   form: {

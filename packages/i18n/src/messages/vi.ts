@@ -778,7 +778,20 @@ export const vi: Messages = {
     payoutReleased: {
       subject: 'Đã chuyển tiền cho đơn hàng {orderId}',
       intro: '{amount} của đơn hàng {orderId} đã được cộng vào ví của {vendor}.',
+      taxWithheld: 'Thuế đã khấu trừ và nộp thay bạn: {tax} (trên khoản chi {gross}).',
     },
+    withdrawalPaid: {
+      subject: 'Yêu cầu rút {amount} đã được chi',
+      intro: 'Chúng tôi đã chuyển {amount} từ ví của {vendor} đến tài khoản {account} tại {bank}.',
+      reference: 'Mã giao dịch chuyển khoản: {reference}.',
+    },
+    withdrawalRejected: {
+      subject: 'Yêu cầu rút {amount} không được duyệt',
+      intro:
+        'Yêu cầu rút {amount} từ ví của {vendor} đã bị từ chối; số tiền đã được hoàn lại vào ví.',
+      reason: 'Lý do: {reason}',
+    },
+    viewWallet: 'Mở ví của bạn',
   },
   form: {
     required: 'Vui lòng nhập thông tin này.',

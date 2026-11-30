@@ -4,6 +4,7 @@ import {
   computePayoutPostings,
   computeTaxWithholding,
   DomainError,
+  maskAccountNumber,
   Money,
   PlatformSettingsUpdateSchema,
   TaxWithholdingReportQuerySchema,
@@ -177,6 +178,14 @@ describe('withdrawal postings (G3)', () => {
     expect(() => withdrawalRequestPostings(vnd(0))).toThrow(DomainError);
     expect(() => withdrawalPaidPostings(vnd(-5))).toThrow(DomainError);
     expect(() => withdrawalReversalPostings(vnd(0))).toThrow(DomainError);
+  });
+});
+
+describe('maskAccountNumber', () => {
+  it('keeps the last 4 digits (at most half of a short value)', () => {
+    expect(maskAccountNumber('0123456789')).toBe('******6789');
+    expect(maskAccountNumber('123456')).toBe('***456');
+    expect(maskAccountNumber('1234')).toBe('**34');
   });
 });
 
