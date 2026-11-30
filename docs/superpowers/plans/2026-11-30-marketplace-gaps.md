@@ -178,14 +178,42 @@
 - `app/sitemap.ts` (sitemap index + trang theo locale cho sản phẩm / danh mục / shop, phân trang qua API, ≤ 50k URL mỗi file), `app/robots.ts` (chặn account / checkout / cart / kết quả search), JSON-LD (`Product` + `Offer` + `AggregateRating` + `BreadcrumbList` trang sản phẩm; `Organization` + `WebSite`/`SearchAction` trang chủ; shop), `alternates` hreflang vi / en + `x-default`, canonical, `metadataBase` từ env URL công khai, Twitter card. Kiểm tra chạy đúng trên build OpenNext / Workers.
 - **Xong khi:** test (sinh sitemap / JSON-LD hợp lệ theo schema.org, hreflang đúng), `next build` xanh; docs `apps/client`.
 
-## Đợt 14 — Khuyến mãi, kho, hiệu năng, vận hành (khung)
+## Đợt 14 — Khuyến mãi, kho, hiệu năng, vận hành
 
-- **T14.1 CMS banner / khối trang chủ** do admin quản lý (thay hero hardcode).
-- **T14.2 Giá khuyến mãi + flash sale** (giá gốc / giá bán theo lịch, giới hạn số lượng).
-- **T14.3 Kho:** nhiều kho, lịch sử xuất nhập, cảnh báo sắp hết, nhập / xuất sản phẩm hàng loạt (CSV).
-- **T14.4 Hiệu năng:** cache catalog (Cache-Control + ISR / Redis), tối ưu ảnh, load test (k6).
-- **T14.5 Vận hành:** deploy chỉ chạy sau CI xanh, `migrate deploy` khi release, cấu hình Fly riêng cho prod, Sentry + cảnh báo dead-letter, CodeQL + quét dependency npm (phần nào đợt 10 đã làm thì bỏ).
-- **T14.6 Gate cuối:** lint / typecheck / test / build / e2e (thêm luồng mới), docs toàn repo.
+**14A** (T14.1–T14.3) tách nhánh từ `w11/integration` khi đủ 6 nhánh đợt 11 đã merge. **14B** (T14.4–T14.5) tách từ `dev` khi đợt 10 đã vào `dev` hết (không làm lại việc đợt 10 đã làm). **T14.6** chạy cuối cùng, sau khi mọi nhánh đợt 11–14 đã gộp.
+
+### T14.1 — CMS trang chủ: banner, khối nội dung, thanh thông báo · `w14/cms` · migration `20261201160000_add_home_content`
+
+- Model banner (ảnh desktop / mobile qua purpose upload mới, tiêu đề / mô tả / CTA vi-en, đích là đường dẫn nội bộ hoặc tham chiếu sản phẩm / danh mục / shop đã kiểm tra tồn tại, khung giờ hiển thị, thứ tự, bật / tắt), khối trang chủ (sản phẩm theo danh mục, sản phẩm chọn tay, shop nổi bật, bán chạy, hàng mới — tiêu đề vi-en, cấu hình id, thứ tự, khung giờ), thanh thông báo.
+- `GET /v1/home` (public, đã giải quyết khung giờ + loại đối tượng đã lưu trữ / bị khoá, cache ngắn), `/v1/platform/home/*` (`PLATFORM_ADMIN` + MFA). Admin `/platform/home` (sắp xếp, xem trước theo locale).
+- Storefront trang chủ dựng từ API, bỏ hero hardcode (link chết), có fallback khi rỗng, cùng tồn tại với sự kiện theo mùa.
+- **Xong khi:** test (khung giờ, tham chiếu sai → 422, đối tượng bị khoá không hiển thị, thứ tự), test component; docs.
+
+### T14.2 — Giá khuyến mãi + flash sale · `w14/promotions` · migration `20261201170000_add_sale_prices_and_flash_sales`
+
+- Biến thể có giá gốc (gạch ngang) + giá bán theo lịch do shop đặt. **Một hàm thuần trong `@repo/core`** quyết định giá hiệu lực tại thời điểm t — dùng cho catalog, giỏ, price preview, checkout. `OrderItem` snapshot giá đã trả (+ giá gốc).
+- Flash sale do sàn tổ chức: chiến dịch (khung giờ), shop đăng ký biến thể, sàn duyệt; mỗi mục có giá, số lượng giới hạn, giới hạn mỗi khách. Giữ suất atomic khi checkout (`UPDATE … WHERE sold < limit`), trả suất khi hết hạn thanh toán / huỷ / hoàn. Storefront: khối flash sale + đếm ngược trên trang chủ, trang `/flash-sale`, nhãn giảm giá trên thẻ sản phẩm. Admin: shop đăng ký, sàn duyệt / quản lý.
+- **Xong khi:** test biên thời gian, chống bán vượt khi đồng thời, giới hạn mỗi khách, hết hạn trả suất, giá checkout = giá hiển thị; docs.
+
+### T14.3 — Kho: nhiều kho, lịch sử xuất nhập, cảnh báo sắp hết, nhập / xuất hàng loạt · `w14/inventory` · migration `20261201180000_add_warehouses_and_stock_movements`
+
+- Kho theo shop (tên, địa chỉ có mã tỉnh / phường-xã), migration tạo kho mặc định từ tồn kho hiện có; tồn theo (biến thể, kho). **2 pha:** `ProductVariant.stockOnHand/stockReserved` giữ làm tổng, cập nhật trong cùng transaction để code đọc cũ vẫn đúng. Checkout giữ hàng từ một kho đủ hàng (ưu tiên kho mặc định), atomic. T12.1 (địa chỉ gửi hàng của shop) → kho mặc định là nơi gửi; ghi chú cho lead.
+- Lịch sử xuất nhập append-only (nhập, điều chỉnh, giữ / trả / chốt bán, trả hàng, chuyển kho) có người thực hiện; trang lịch sử.
+- Ngưỡng sắp hết theo biến thể (mặc định theo shop) → thông báo in-app cho shop một lần mỗi lần vượt ngưỡng.
+- Xuất / nhập CSV sản phẩm + biến thể + tồn: xuất toàn bộ; nhập qua upload → worker xử lý, chạy thử (báo lỗi từng dòng, không ghi) rồi áp dụng; chống CSV injection.
+- **Xong khi:** test (không bán vượt qua nhiều kho, tổng lịch sử = tồn, nhập lỗi có báo cáo, chạy thử không ghi, cảnh báo một lần); docs.
+
+### T14.4 — Hiệu năng · `w14/perf` (từ `dev` sau đợt 10)
+
+- Cache-Control + stale-while-revalidate cho API catalog public; storefront bỏ `force-dynamic` ở trang có thể cache (ISR / incremental cache của OpenNext Cloudflare nếu hỗ trợ — kiểm chứng); cache Redis cho truy vấn catalog nóng, vô hiệu khi sản phẩm / danh mục đổi; ảnh responsive (resize qua Cloudflare hoặc `srcset`); kịch bản k6 (duyệt, tìm kiếm, checkout) có ngưỡng + hướng dẫn chạy. Mỗi tối ưu có số đo trước / sau.
+
+### T14.5 — Vận hành · `w14/ops` (từ `dev` sau đợt 10)
+
+- Deploy chỉ chạy khi CI xanh; `prisma migrate deploy` khi release API (Fly `release_command` hoặc bước workflow); cấu hình Fly prod riêng (không scale về 0, đủ RAM); deploy `workers/zalo` (Dockerfile + Fly + workflow); Sentry tuỳ chọn theo DSN cho API / worker / web / admin; cảnh báo dead-letter + refund thất bại; CodeQL + Dependabot npm; runbook backup / khôi phục (Neon PITR). Bỏ phần đợt 10 đã làm (đọc `dev` trước).
+
+### T14.6 — Gate cuối · sau khi mọi nhánh đợt 11–14 (và T13.1 COD) đã gộp
+
+- `pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm e2e` xanh, thêm luồng e2e cho rút tiền, huỷ / từ chối đơn, đổi trả, MoMo (fake), vận đơn (fake); docs toàn repo (`CLAUDE.md` gốc: trạng thái, số model) phản ánh đúng code.
 
 ---
 
