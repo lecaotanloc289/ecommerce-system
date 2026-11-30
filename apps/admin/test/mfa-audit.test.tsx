@@ -318,3 +318,22 @@ describe('security page', () => {
     expect(await request?.clone().json()).toEqual({ code: '654321' });
   });
 });
+
+describe('handleMfaRequiredError', () => {
+  it('restores the session once per token when the API asks for the second factor', async () => {
+    const { handleMfaRequiredError } = await import('@/auth/mfa');
+    const { ApiError } = await import('@/lib/api-error');
+    const restoreSession = vi.fn(() => Promise.resolve());
+    authStore.setState({ accessToken: 'stale-token', restoreSession });
+    const refused = new ApiError(403, 'auth.error.mfa-required', { reason: 'enrollment-required' });
+
+    handleMfaRequiredError(new ApiError(403, 'common.error.forbidden'));
+    expect(restoreSession).not.toHaveBeenCalled();
+    handleMfaRequiredError(refused);
+    handleMfaRequiredError(refused);
+    expect(restoreSession).toHaveBeenCalledTimes(1);
+    authStore.setState({ accessToken: 'fresh-token' });
+    handleMfaRequiredError(refused);
+    expect(restoreSession).toHaveBeenCalledTimes(2);
+  });
+});

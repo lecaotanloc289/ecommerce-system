@@ -1,8 +1,14 @@
-import { QueryClient } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import { retryTransient } from './api-error';
 
-export function createQueryClient(): QueryClient {
+/** `onError`: called for every failed query and mutation (the app's 2FA re-check hook). */
+export function createQueryClient(options: { onError?: (error: Error) => void } = {}): QueryClient {
+  const onError = options.onError;
   return new QueryClient({
+    ...(onError && {
+      queryCache: new QueryCache({ onError }),
+      mutationCache: new MutationCache({ onError }),
+    }),
     defaultOptions: {
       queries: {
         staleTime: 30_000,

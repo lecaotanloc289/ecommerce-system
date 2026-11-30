@@ -24,7 +24,7 @@ import {
   toast,
 } from '@repo/ui';
 import { MFA_STATUS_KEY, useApplyVerifiedToken, useMfaStatus } from '@/auth/mfa';
-import { api } from '@/auth/session';
+import { api, authStore } from '@/auth/session';
 import { ErrorAlert } from '@/components/error-alert';
 import { LocaleSwitcher } from '@/components/locale-switcher';
 import { MfaCodeForm } from '@/components/mfa/mfa-code-form';
@@ -89,6 +89,9 @@ function MfaSection() {
       onSuccess: () => {
         setAction(null);
         toast.success(t('admin.security.disabled'));
+        // The current token still says `verified`: get one with the new claim (platform staff
+        // under the 2FA policy then see the enrolment screen).
+        void authStore.getState().restoreSession();
         void refresh();
       },
     },

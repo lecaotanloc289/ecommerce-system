@@ -8,7 +8,7 @@ import {
   type MfaStatus,
   type TokenResponse,
 } from '@repo/core';
-import { unwrap } from '@/lib/api-error';
+import { ApiError, unwrap } from '@/lib/api-error';
 import { api, authStore } from './session';
 
 /** Query key of `GET /v1/auth/mfa` (the caller's 2FA state for this session). */
@@ -55,4 +55,22 @@ export function accessTokenMfaState(accessToken: string | null): MfaSessionState
   } catch {
     return null;
   }
+}
+
+/** The token a `mfa-required` answer last triggered a refresh for (one refresh per token). */
+let refreshedForToken: string | null = null;
+
+/**
+ * Query / mutation cache error hook: the API refused this session with 403
+ * `auth.error.mfa-required` although its token did not show the 2FA screen — a token minted before
+ * the policy applied, or one still `verified` after the factor was turned off elsewhere. A fresh
+ * token carries the current claim, so restore the session once for that token; `RequireMfa` then
+ * shows the right screen. A 403 does not trigger the SDK's own 401 refresh.
+ */
+export function handleMfaRequiredError(error: unknown): void {
+  if (!(error instanceof ApiError) || error.errorCode !== 'auth.error.mfa-required') return;
+  const { accessToken, restoreSession } = authStore.getState();
+  if (accessToken === null || accessToken === refreshedForToken) return;
+  refreshedForToken = accessToken;
+  void restoreSession();
 }

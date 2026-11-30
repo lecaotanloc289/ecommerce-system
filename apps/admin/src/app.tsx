@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { Toaster } from '@repo/ui';
+import { handleMfaRequiredError } from '@/auth/mfa';
 import { authStore } from '@/auth/session';
 import { useLocale } from '@/i18n/use-locale';
 import { createQueryClient } from '@/lib/query-client';
@@ -10,7 +11,7 @@ import { appRoutes } from '@/router/routes';
 const router = createBrowserRouter(appRoutes);
 
 export function App() {
-  const [queryClient] = useState(createQueryClient);
+  const [queryClient] = useState(() => createQueryClient({ onError: handleMfaRequiredError }));
   const { locale, t } = useLocale();
 
   useEffect(() => {
