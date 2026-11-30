@@ -110,6 +110,11 @@ export default function CartPage() {
                 <span className="text-body-s text-text-muted">
                   {[attributesLabel(line.attributes), line.vendorName].filter(Boolean).join(' · ')}
                 </span>
+                {line.maxPerCustomer !== null && !line.unavailable ? (
+                  <span className="text-body-s text-text-muted">
+                    {t('product.maxPerCustomer', { count: line.maxPerCustomer })}
+                  </span>
+                ) : null}
                 {line.unavailable ? (
                   <p role="status" className="text-body-s text-warning-fg">
                     <span className="font-semibold">{t('cart.unavailable')}.</span>{' '}

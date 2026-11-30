@@ -118,6 +118,7 @@ export const vi: Messages = {
     description: 'Mô tả',
     variant: 'Phân loại',
     stockLeft: 'Còn {count} sản phẩm',
+    maxPerCustomer: 'Mỗi khách tối đa {count} sản phẩm',
     added: 'Đã thêm vào giỏ',
     noRating: 'Chưa có đánh giá',
     reviewsCount: '{count} đánh giá',
@@ -152,7 +153,8 @@ export const vi: Messages = {
     loadFailed: 'Không tải được giỏ hàng của bạn.',
     merge: {
       adjustedTitle: 'Chúng tôi đã điều chỉnh giỏ hàng của bạn',
-      clamped: '{count} sản phẩm đã được giảm theo số lượng tồn kho.',
+      clamped:
+        '{count} sản phẩm đã được giảm theo số lượng tồn kho hoặc giới hạn mỗi khách của cửa hàng.',
       unavailable: '{count} sản phẩm không còn bán và đã được bỏ qua.',
       failed: 'Không thể thêm giỏ hàng đã lưu vào tài khoản của bạn',
     },

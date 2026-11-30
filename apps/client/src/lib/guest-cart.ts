@@ -30,14 +30,17 @@ const quantitiesOf = (cart: GuestCart) =>
 const itemsOf = (cart: GuestCart) =>
   new Map<string, CartItemSnapshot>(cart.items.map((i) => [i.variantId, i] as const));
 
-/** Keep lines that have a snapshot, clamp to stock, drop what can't be bought (qty < 1). */
+/**
+ * Keep lines that have a snapshot, clamp to stock and the product's per-customer limit, drop what
+ * can't be bought (qty < 1).
+ */
 function normalize(quantities: Quantities, items: Items): GuestCart {
   const lines: CartLineInput[] = [];
   const kept: CartItemSnapshot[] = [];
   for (const [variantId, quantity] of quantities) {
     const item = items.get(variantId);
     if (!item) continue;
-    const clamped = Math.min(quantity, maxQtyFor(item.stockAvailable));
+    const clamped = Math.min(quantity, maxQtyFor(item.stockAvailable, item.maxPerCustomer));
     if (clamped < 1) continue;
     lines.push({ variantId: item.variantId, quantity: clamped });
     kept.push(item);
@@ -79,7 +82,7 @@ export function addBlocker(
   return null;
 }
 
-/** Add `quantity` of a variant (summed with an existing line, clamped to stock). */
+/** Add `quantity` of a variant (summed with an existing line, clamped to stock and the limit). */
 export function addItem(cart: GuestCart, item: CartItemSnapshot, quantity: number): GuestCart {
   if (addBlocker(cart, item)) return cart;
   const quantities = quantitiesOf(cart);
@@ -89,7 +92,7 @@ export function addItem(cart: GuestCart, item: CartItemSnapshot, quantity: numbe
   return normalize(quantities, items);
 }
 
-/** Set a line's quantity (at least 1, at most the stock). Unknown variant → unchanged. */
+/** Set a line's quantity (at least 1, at most the stock and the limit). Unknown variant → unchanged. */
 export function setItemQuantity(cart: GuestCart, variantId: string, quantity: number): GuestCart {
   const quantities = quantitiesOf(cart);
   if (!quantities.has(variantId)) return cart;
@@ -138,7 +141,7 @@ export function cartViews(cart: GuestCart): CartLineView[] {
             ...item,
             quantity: line.quantity,
             unavailable: false,
-            maxQty: maxQtyFor(item.stockAvailable),
+            maxQty: maxQtyFor(item.stockAvailable, item.maxPerCustomer),
           },
         ]
       : [];

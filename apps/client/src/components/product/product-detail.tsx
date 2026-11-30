@@ -66,7 +66,9 @@ export function ProductDetail({
 
   const [variantId, setVariantId] = React.useState(() => defaultVariant(product)?.id);
   const selected = product.variants.find((v) => v.id === variantId);
-  const maxQty = selected ? maxQtyFor(selected.stockAvailable) : 0;
+  // Never more than the stock or the shop's per-customer limit (null = none).
+  const limit = product.maxPerCustomer;
+  const maxQty = selected ? maxQtyFor(selected.stockAvailable, limit) : 0;
   const canBuy = maxQty > 0;
   const [qty, setQty] = React.useState(1);
   const [message, setMessage] = React.useState<{ tone: 'success' | 'error'; text: string } | null>(
@@ -230,7 +232,9 @@ export function ProductDetail({
                         disabled={soldOut}
                         onClick={() => {
                           setVariantId(v.id);
-                          setQty((q) => Math.max(1, Math.min(q, maxQtyFor(v.stockAvailable))));
+                          setQty((q) =>
+                            Math.max(1, Math.min(q, maxQtyFor(v.stockAvailable, limit))),
+                          );
                           setMessage(null);
                         }}
                         className={cn(
@@ -272,6 +276,11 @@ export function ProductDetail({
                   ? t('product.stockLeft', { count: selected?.stockAvailable ?? 0 })
                   : t('product.outOfStock')}
               </span>
+              {limit !== null ? (
+                <span className="pb-2 text-body-s text-text-muted">
+                  {t('product.maxPerCustomer', { count: limit })}
+                </span>
+              ) : null}
             </div>
 
             {/* Actions */}

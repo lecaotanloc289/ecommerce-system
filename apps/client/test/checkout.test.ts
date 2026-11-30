@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CartShippingOptionsSchema } from '@repo/core';
+import { formatDateTime } from '@repo/i18n';
+import { describeError, displayParams } from '../src/lib/api/error-message';
+import { ApiError } from '../src/lib/api/errors';
 import { CartItemSnapshotSchema, type CartLineView } from '../src/lib/cart';
 import {
   EMPTY_CHOICES,
@@ -253,9 +256,45 @@ describe('stepForError', () => {
     ['coupon.error.expired', 'review'],
     ['coupon.error.not-found', 'review'],
     ['coupon.error.min-spend-not-met', 'review'],
+    // Purchase limits are fixed by lowering a quantity in the cart; the unpaid-order caps by
+    // nothing on the page (the message says what to do), so they stay on the review step.
+    ['checkout.error.purchase-limit-exceeded', 'cart'],
+    ['cart.error.purchase-limit-exceeded', 'cart'],
+    ['checkout.error.too-many-unpaid-orders', null],
+    ['checkout.error.too-many-recent-unpaid-orders', null],
     ['common.error.internal', null],
     [null, null],
   ] as const)('%s → %s', (code, step) => {
     expect(stepForError(code)).toBe(step);
+  });
+});
+
+describe('describeError', () => {
+  const retryAt = '2026-12-01T03:04:00.000Z';
+  const capped = new ApiError(409, 'checkout.error.too-many-recent-unpaid-orders', {
+    limit: 5,
+    retryAt,
+  });
+
+  it.each(['en', 'vi'] as const)(
+    'shows the rolling-cap refusal with retryAt formatted by the i18n formatter (%s)',
+    (locale) => {
+      const text = describeError(locale, capped);
+      expect(text).toContain(formatDateTime(retryAt, locale));
+      expect(text).toContain('5');
+      expect(text).not.toContain(retryAt);
+      expect(text).not.toMatch(/\{\w+\}/);
+    },
+  );
+
+  it('fills the purchase-limit params and leaves an unparsable retryAt as sent', () => {
+    const limited = new ApiError(409, 'checkout.error.purchase-limit-exceeded', {
+      productId: ulid(1),
+      limit: 3,
+      alreadyOrdered: 2,
+    });
+    expect(describeError('en', limited)).toMatch(/at most 3 .* the 2 already/);
+    expect(displayParams('en', { retryAt: 'soon' })).toEqual({ retryAt: 'soon' });
+    expect(displayParams('en', undefined)).toBeUndefined();
   });
 });

@@ -20,9 +20,10 @@ export function cartToViews(cart: Cart): CartLineView[] {
         stockAvailable: line.stockAvailable,
         vendorName: group.vendorName,
         vendorSlug: group.vendorSlug,
+        maxPerCustomer: line.maxPerCustomer,
         quantity: line.quantity,
         unavailable: line.unavailable,
-        maxQty: maxQtyFor(line.stockAvailable),
+        maxQty: maxQtyFor(line.stockAvailable, line.maxPerCustomer),
       }),
     ),
   );

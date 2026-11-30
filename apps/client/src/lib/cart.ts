@@ -16,7 +16,8 @@ export const MAX_LINE_QTY = MAX_CART_LINE_QUANTITY;
  * Display data the guest cart keeps per variant, captured from the catalog API when the item
  * is added and refreshed from `GET /v1/products/:slug` on the cart page. Same field names as the
  * server `CartLine` / `CartVendorGroup` (core), so T5.1's server cart renders through the same UI.
- * Prices are only shown — checkout re-reads every price server-side.
+ * Prices are only shown — checkout re-reads every price server-side. `maxPerCustomer` defaults to
+ * null (no limit) for snapshots stored before the field existed; the next refresh fills it in.
  */
 export const CartItemSnapshotSchema = CartLineSchema.pick({
   variantId: true,
@@ -31,6 +32,7 @@ export const CartItemSnapshotSchema = CartLineSchema.pick({
 }).extend({
   vendorName: CartVendorGroupSchema.shape.vendorName,
   vendorSlug: CartVendorGroupSchema.shape.vendorSlug,
+  maxPerCustomer: CartLineSchema.shape.maxPerCustomer.default(null),
 });
 export type CartItemSnapshot = ReturnType<typeof CartItemSnapshotSchema.parse>;
 
@@ -39,7 +41,7 @@ export interface CartLineView extends CartItemSnapshot {
   quantity: number;
   /** Product or vendor no longer sellable (server cart only): greyed out, excluded from totals. */
   unavailable: boolean;
-  /** Max purchasable quantity (stock, capped at `MAX_LINE_QTY`). */
+  /** Max purchasable quantity (stock and the product's per-customer limit, capped at `MAX_LINE_QTY`). */
   maxQty: number;
 }
 
@@ -61,9 +63,13 @@ export function mixesCurrency(
   return existing.some((i) => i.unitPrice.currency !== item.unitPrice.currency);
 }
 
-/** Max quantity a shopper may pick for a variant with `stockAvailable` units left. */
-export function maxQtyFor(stockAvailable: number): number {
-  return Math.max(0, Math.min(stockAvailable, MAX_LINE_QTY));
+/**
+ * Max quantity a shopper may pick for a variant with `stockAvailable` units left: never above the
+ * product's per-customer limit (`maxPerCustomer`, null = none). The limit covers all variants of the
+ * product and the customer's earlier orders too — the API enforces that part (cart PUT / checkout).
+ */
+export function maxQtyFor(stockAvailable: number, maxPerCustomer: number | null = null): number {
+  return Math.max(0, Math.min(stockAvailable, maxPerCustomer ?? MAX_LINE_QTY, MAX_LINE_QTY));
 }
 
 /** "M / black" from `{ size: 'M', color: 'black' }`; '' when there are no attributes. */
@@ -104,6 +110,7 @@ export function toCartSnapshot(product: ProductDetail, variant: ProductVariant):
     stockAvailable: variant.stockAvailable,
     vendorName: product.vendor.displayName,
     vendorSlug: product.vendor.slug,
+    maxPerCustomer: product.maxPerCustomer,
   };
 }
 

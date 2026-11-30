@@ -245,7 +245,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (maxQtyFor(item.stockAvailable) < 1) return 'out-of-stock';
       if (mixesCurrency(payableLines(existing), item)) return 'currency-mismatch';
       const current = existing.find((l) => l.variantId === item.variantId)?.quantity ?? 0;
-      const next = Math.min(current + Math.max(1, quantity), maxQtyFor(item.stockAvailable));
+      const next = Math.min(
+        current + Math.max(1, quantity),
+        maxQtyFor(item.stockAvailable, item.maxPerCustomer),
+      );
       // Throws ApiError: the caller shows the translated message.
       const cart = await enqueue(() => putCartItem(item.variantId, next, localeRef.current));
       setServerCart(cart);

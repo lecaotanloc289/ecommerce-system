@@ -118,6 +118,7 @@ export const en = {
     description: 'Description',
     variant: 'Option',
     stockLeft: '{count} in stock',
+    maxPerCustomer: 'Limit {count} per customer',
     added: 'Added to cart',
     noRating: 'No ratings yet',
     reviewsCount: '{count} reviews',
@@ -152,7 +153,8 @@ export const en = {
     loadFailed: 'We couldn’t load your cart.',
     merge: {
       adjustedTitle: 'We adjusted your cart',
-      clamped: '{count} item(s) were reduced to the available stock.',
+      clamped:
+        '{count} item(s) were reduced to the available stock or the shop’s limit per customer.',
       unavailable: '{count} item(s) are no longer available and were skipped.',
       failed: 'We couldn’t add your saved cart to your account',
     },

@@ -4,6 +4,8 @@ import {
   attributesLabel,
   computeTotals,
   defaultVariant,
+  maxQtyFor,
+  MAX_LINE_QTY,
   toCartSnapshot,
   variantLabel,
   type CartItemSnapshot,
@@ -27,6 +29,7 @@ function product(
     currency?: 'VND' | 'USD';
     slug?: string;
     name?: string;
+    maxPerCustomer?: number | null;
   } = {},
 ): ProductDetail {
   const currency = overrides.currency ?? 'VND';
@@ -58,6 +61,7 @@ function product(
       description: null,
     },
     rating: { average: null, count: 0, distribution: [0, 0, 0, 0, 0] },
+    maxPerCustomer: overrides.maxPerCustomer ?? null,
   });
 }
 
@@ -226,5 +230,40 @@ describe('guest cart', () => {
     const [line] = cartViews(addItem(EMPTY_CART, snapshot(product()), 1));
     if (!line) throw new Error('no line');
     expect(computeTotals([{ ...line, unavailable: true }], [])).toBeNull();
+  });
+});
+
+describe('per-customer purchase limit (decision H12)', () => {
+  it('maxQtyFor never offers more than min(stock, limit)', () => {
+    expect(maxQtyFor(5)).toBe(5);
+    expect(maxQtyFor(5, null)).toBe(5);
+    expect(maxQtyFor(5, 2)).toBe(2);
+    expect(maxQtyFor(1, 3)).toBe(1);
+    expect(maxQtyFor(0, 3)).toBe(0);
+    expect(maxQtyFor(5_000)).toBe(MAX_LINE_QTY);
+  });
+
+  it('snapshots the limit and clamps adds, quantity changes and views to it', () => {
+    const item = snapshot(
+      product({ maxPerCustomer: 2, variants: [{ id: 11, price: 1, stock: 5 }] }),
+    );
+    expect(item.maxPerCustomer).toBe(2);
+    let cart = addItem(EMPTY_CART, item, 3);
+    expect(cart.lines).toEqual([{ variantId: ulid(11), quantity: 2 }]);
+    cart = setItemQuantity(cart, ulid(11), 9);
+    expect(cart.lines[0]?.quantity).toBe(2);
+    expect(cartViews(cart)[0]).toMatchObject({ quantity: 2, maxQty: 2, maxPerCustomer: 2 });
+  });
+
+  it('keeps snapshots stored before the field existed (no limit) and refresh brings it in', () => {
+    const { maxPerCustomer, ...legacy } = snapshot(product());
+    expect(maxPerCustomer).toBeNull();
+    const stored = { lines: [{ variantId: ulid(11), quantity: 4 }], items: [legacy] };
+    const cart = sanitizeCart(stored);
+    expect(cart.lines).toEqual([{ variantId: ulid(11), quantity: 4 }]);
+
+    const limited = product({ maxPerCustomer: 1 });
+    const next = applyRefresh(cart, [{ slug: 'basic-tee', ok: true, product: limited }]);
+    expect(cartViews(next)[0]).toMatchObject({ quantity: 1, maxQty: 1, maxPerCustomer: 1 });
   });
 });
