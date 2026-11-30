@@ -238,6 +238,46 @@ describe('applications: detail, approve, reject', () => {
   });
 });
 
+const VENDOR = {
+  id: 'V1',
+  slug: 'gom-viet',
+  displayName: 'Gốm Việt',
+  status: 'ACTIVE',
+  suspendedReason: null,
+  ownerName: 'An',
+  ownerEmail: 'an@example.com',
+  createdAt: '2026-11-20T03:00:00.000Z',
+};
+const VENDORS_LIST = 'GET /v1/platform/vendors';
+const SUSPEND_VENDOR = 'POST /v1/platform/vendors/V1/suspend';
+
+describe('vendors: suspend', () => {
+  it('tells the moderator that auto-complete and payouts are held until reactivation', async () => {
+    signInAs(['PLATFORM_STAFF']);
+    const api = fakeApi({
+      [VENDORS_LIST]: () => json({ items: [VENDOR], nextCursor: null }),
+      [SUSPEND_VENDOR]: () => json({ ...VENDOR, status: 'SUSPENDED', suspendedReason: 'Fake' }),
+    });
+    renderAt('/platform/vendors');
+    const user = ui();
+
+    await user.click(await screen.findByRole('button', { name: 'Suspend' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Suspend shop' });
+    expect(
+      within(dialog).getByText(
+        /not auto-completed and its payouts are held by the platform; both resume when it is reactivated/,
+      ),
+    ).toBeTruthy();
+    await user.type(within(dialog).getByLabelText('Suspension reason'), 'Fake');
+    await user.click(within(dialog).getByRole('button', { name: 'Suspend' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Suspend shop' })).toBeNull());
+    const post = nth(api.posts(SUSPEND_VENDOR), 0);
+    expect(JSON.parse(await post.text())).toEqual({ reason: 'Fake' });
+    expect(post.headers.get('Idempotency-Key')).toMatch(/^[0-9A-Z]{26}$/);
+  });
+});
+
 describe('ADMIN-only gating for PLATFORM_STAFF', () => {
   const nav = () => screen.getByRole('navigation', { name: 'Main navigation' });
 

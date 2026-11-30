@@ -1430,7 +1430,7 @@ export const en = {
         reactivate: 'Reactivate',
         suspendTitle: 'Suspend shop',
         suspendDescription:
-          'The shop’s products are hidden and new checkouts are refused until it is reactivated.',
+          'The shop’s products are hidden and new checkouts are refused until it is reactivated. While it is suspended, its delivered orders are not auto-completed and its payouts are held by the platform; both resume when it is reactivated.',
         suspendedReason: 'Suspension reason',
       },
       products: {

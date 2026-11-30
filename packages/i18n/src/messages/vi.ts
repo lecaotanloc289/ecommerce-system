@@ -1416,7 +1416,7 @@ export const vi: Messages = {
         reactivate: 'Mở lại',
         suspendTitle: 'Tạm khóa cửa hàng',
         suspendDescription:
-          'Sản phẩm của cửa hàng sẽ bị ẩn và không thể đặt hàng mới cho đến khi được mở lại.',
+          'Sản phẩm của cửa hàng sẽ bị ẩn và không thể đặt hàng mới cho đến khi được mở lại. Trong thời gian tạm khóa, các đơn đã giao của cửa hàng không được tự động hoàn tất và khoản chi trả cho cửa hàng bị nền tảng giữ lại; cả hai sẽ tiếp tục khi cửa hàng được mở lại.',
         suspendedReason: 'Lý do tạm khóa',
       },
       products: {
