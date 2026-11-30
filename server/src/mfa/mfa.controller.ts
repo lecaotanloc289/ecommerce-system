@@ -19,11 +19,14 @@ import { ZodResponse } from 'nestjs-zod';
 import { TokenResponseDto } from '../auth/auth.dto';
 import type { AuthUser } from '../auth/auth.schemas';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { MfaExempt } from '../auth/decorators/mfa-exempt.decorator';
 import { ALL_ROLES, Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PlatformRoleGuard } from '../auth/guards/platform-role.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { AuditAction } from '../audit/audit-action';
+import type { AuditEntry } from '../audit/audit.service';
+import { PendingAudit } from '../audit/pending-audit.decorator';
 import { Idempotent } from '../common/idempotency/idempotent.decorator';
 import { RateLimit } from '../common/rate-limit';
 import { BEARER_AUTH } from '../openapi/openapi';
@@ -42,9 +45,9 @@ import {
 import { MfaService } from './mfa.service';
 
 /**
- * The caller's own second factor (decision G9). `@Roles(...ALL_ROLES)`: these routes admit
- * customers too, so the second-factor policy of RolesGuard never blocks the screens that let a
- * session pass it. Golden Rule #3 exemption: only `disable` is `@Idempotent()` — the others return
+ * The caller's own second factor (decision G9). `@Roles(...ALL_ROLES)` + `@MfaExempt()`: the
+ * second-factor policy of RolesGuard never blocks the screens that let a session pass it (the
+ * service still demands the caller's live admin session). Golden Rule #3 exemption: only `disable` is `@Idempotent()` — the others return
  * a secret (TOTP secret, recovery codes, an access token) that must not sit in the 24 h
  * idempotency cache, and a repeat has no extra effect (a new pending secret replaces the old one;
  * an already-used code is refused by the anti-replay check).
@@ -54,6 +57,7 @@ import { MfaService } from './mfa.service';
 @Controller('auth/mfa')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(...ALL_ROLES)
+@MfaExempt()
 export class MfaController {
   constructor(private readonly mfa: MfaService) {}
 
@@ -163,12 +167,13 @@ export class PlatformUserMfaController {
   @HttpCode(200)
   @RateLimit('strict')
   @Idempotent()
-  @AuditAction('user.mfa.reset', { targetType: 'user', targetParam: 'id' })
+  @AuditAction('user.mfa.reset', { targetType: 'user', targetParam: 'id', inTransaction: true })
   reset(
     @CurrentUser() user: AuthUser,
     @Param() params: MfaUserParamsDto,
     @Body() _body: MfaResetDto,
+    @PendingAudit() audit: AuditEntry,
   ): Promise<MfaResetResult> {
-    return this.mfa.reset(user.id, params.id);
+    return this.mfa.reset(user.id, params.id, audit);
   }
 }

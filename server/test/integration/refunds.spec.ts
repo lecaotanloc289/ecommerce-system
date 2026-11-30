@@ -244,6 +244,17 @@ describe('platform refunds API (Testcontainers)', () => {
     // PAID → stock comes back.
     expect(await stockOf(first.variant.id)).toBe(INITIAL_STOCK);
     expect(await stockOf(second.variant.id)).toBe(INITIAL_STOCK - 1);
+
+    // audited once, in the refund's own transaction (G10 `inTransaction`)
+    const audit = await t.db.auditLog.findMany();
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      actorId: a.id,
+      action: 'refund.sub-order',
+      targetType: 'sub-order',
+      targetId: first.subOrderId,
+      metadata: expect.objectContaining({ result: { refundId: body.id } }),
+    });
   });
 
   it('refunding both sub-orders makes the order REFUNDED and empties escrow', async () => {

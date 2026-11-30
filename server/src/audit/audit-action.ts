@@ -7,6 +7,13 @@ export interface AuditActionOptions {
   targetType?: string;
   /** Route param holding the target id (default: the first param of the route). */
   targetParam?: string;
+  /**
+   * The handler's service writes the row inside its own business transaction (atomic audit, for
+   * money-moving / role-changing actions): the interceptor builds the entry BEFORE the handler and
+   * hands it over through `@PendingAudit()`, the service passes it to `insertAuditLog(tx, entry)`,
+   * and the interceptor writes nothing afterwards.
+   */
+  inTransaction?: boolean;
 }
 
 export interface AuditActionMetadata extends AuditActionOptions {

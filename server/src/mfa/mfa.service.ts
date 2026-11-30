@@ -21,7 +21,7 @@ import type Redis from 'ioredis';
 import { ulid } from 'ulid';
 import type { AuthUser } from '../auth/auth.schemas';
 import { TokenService } from '../auth/token.service';
-import { AuditService } from '../audit/audit.service';
+import { type AuditEntry, AuditService, insertAuditLog } from '../audit/audit.service';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
 import { assertPlatformAdmin } from '../platform/platform-admin-guard';
@@ -40,20 +40,49 @@ const PRIVILEGED_ROLES: Role[] = [
 const PLATFORM_ROLES: Role[] = ['PLATFORM_STAFF', 'PLATFORM_ADMIN'];
 
 /**
- * Claims one code attempt for a user, atomically, BEFORE the code is checked — so parallel
- * guesses cannot all slip past a read-then-increment check. The window starts at the first attempt
- * and restarts at the `max`-th, so a lock lasts the full `ttl` after it; attempts beyond `max` do
- * not extend it. A successful attempt deletes the key. KEYS: counter. ARGV: ttl, max.
- * Returns { attempt number, seconds left }.
+ * Ceiling of code attempts per USER (all sessions together) within `MFA_LOCKOUT_SECONDS`; each
+ * session has its own, lower `MFA_MAX_FAILED_ATTEMPTS`. Twice the session limit: one session (a
+ * stolen refresh cookie) can never lock the real admin out, while brute force over many fresh
+ * sessions stays bounded.
+ */
+export const MFA_MAX_ATTEMPTS_PER_USER = 2 * MFA_MAX_FAILED_ATTEMPTS;
+
+/**
+ * Claims one code attempt, atomically, BEFORE the code is checked — so parallel guesses cannot
+ * all slip past a read-then-increment check — on two counters: the session's and (unless the
+ * session already passed the factor) the user's. Each window starts at its first attempt and
+ * restarts at its `max`-th, so a lock lasts the full `ttl` after it; attempts beyond `max` do not
+ * extend it. A successful attempt deletes both keys.
+ * KEYS: session counter, user counter. ARGV: ttl, session max, user max, count user (1 | 0).
+ * Returns { session attempt, session ttl, user attempt (0 = not counted), user ttl }.
  */
 const CLAIM_ATTEMPT_LUA = `
-local n = redis.call('INCR', KEYS[1])
-if n == 1 or n == tonumber(ARGV[2]) then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
-return { n, redis.call('TTL', KEYS[1]) }
+local function claim(key, max)
+  local n = redis.call('INCR', key)
+  if n == 1 or n == max then redis.call('EXPIRE', key, ARGV[1]) end
+  return n
+end
+local s = claim(KEYS[1], tonumber(ARGV[2]))
+local u = 0
+if ARGV[4] == '1' then u = claim(KEYS[2], tonumber(ARGV[3])) end
+return { s, redis.call('TTL', KEYS[1]), u, redis.call('TTL', KEYS[2]) }
 `;
 
-function attemptsKey(userId: string): string {
+/** Per-user attempt counter (all sessions). */
+export function mfaUserAttemptsKey(userId: string): string {
   return `auth:mfa:fail:${userId}`;
+}
+
+/** Per-session attempt counter. */
+export function mfaSessionAttemptsKey(userId: string, sessionId: string): string {
+  return `auth:mfa:fail:${userId}:${sessionId}`;
+}
+
+/** One claimed attempt: which counter, if any, reached its limit with it. */
+interface Attempt {
+  sessionId: string;
+  session: number;
+  user: number;
 }
 
 type Factor = Prisma.MfaFactorGetPayload<object>;
@@ -155,7 +184,7 @@ export class MfaService {
     const factor = await this.prisma.client.mfaFactor.findUnique({ where: { userId: user.id } });
     if (!factor) throw new DomainError('auth.error.mfa-not-enrolled');
     if (factor.enabledAt) throw new DomainError('auth.error.mfa-already-enabled');
-    const attempt = await this.claimAttempt(user.id);
+    const attempt = await this.claimAttempt(user, sessionId);
 
     const step = isTotpCode(code) ? await this.totpStep(factor, code, user.id, crypto) : null;
     if (step === null) return this.fail(user.id, attempt, request);
@@ -175,7 +204,7 @@ export class MfaService {
       await this.tokens.forgetSessionMfa(sessionId, factor.id);
       return this.fail(user.id, attempt, request);
     }
-    await this.clearAttempts(user.id);
+    await this.clearAttempts(user.id, sessionId);
     await this.audit.recordSafely({
       ...this.audit.contextFrom(request),
       action: 'mfa.enable',
@@ -191,10 +220,10 @@ export class MfaService {
     const crypto = this.requireCrypto();
     const sessionId = await this.requireAdminSession(user);
     const factor = await this.enabledFactor(user.id);
-    const attempt = await this.claimAttempt(user.id);
+    const attempt = await this.claimAttempt(user, sessionId);
     const kind = await this.consume(factor, code, user.id, crypto);
     if (!kind) return this.fail(user.id, attempt, request);
-    await this.clearAttempts(user.id);
+    await this.clearAttempts(user.id, sessionId);
     await this.tokens.markSessionMfa(user.id, sessionId, factor.id);
     await this.audit.recordSafely({
       ...this.audit.contextFrom(request),
@@ -209,12 +238,12 @@ export class MfaService {
   /** Turns the caller's own factor off (needs a valid code); codes go with it. */
   async disable(user: AuthUser, code: string, request: FastifyRequest): Promise<void> {
     const crypto = this.requireCrypto();
-    await this.requireAdminSession(user);
+    const sessionId = await this.requireAdminSession(user);
     const factor = await this.enabledFactor(user.id);
-    const attempt = await this.claimAttempt(user.id);
+    const attempt = await this.claimAttempt(user, sessionId);
     const kind = await this.consume(factor, code, user.id, crypto);
     if (!kind) return this.fail(user.id, attempt, request);
-    await this.clearAttempts(user.id);
+    await this.clearAttempts(user.id, sessionId);
     await this.removeFactor(this.prisma.client, user.id);
     await this.audit.recordSafely({
       ...this.audit.contextFrom(request),
@@ -232,12 +261,12 @@ export class MfaService {
     request: FastifyRequest,
   ): Promise<MfaRecoveryCodes> {
     const crypto = this.requireCrypto();
-    await this.requireAdminSession(user);
+    const sessionId = await this.requireAdminSession(user);
     const factor = await this.enabledFactor(user.id);
-    const attempt = await this.claimAttempt(user.id);
+    const attempt = await this.claimAttempt(user, sessionId);
     const kind = await this.consume(factor, code, user.id, crypto);
     if (!kind) return this.fail(user.id, attempt, request);
-    await this.clearAttempts(user.id);
+    await this.clearAttempts(user.id, sessionId);
     const codes = generateRecoveryCodes();
     await this.prisma.client.$transaction((tx) =>
       this.replaceRecoveryCodes(tx, user.id, codes, crypto),
@@ -253,9 +282,10 @@ export class MfaService {
 
   /**
    * Another admin removes a user's factor (lost device) and signs them out everywhere; they enrol
-   * again at their next sign-in. Audited by the interceptor (`user.mfa.reset`, with the reason).
+   * again at their next sign-in. Audited (`user.mfa.reset`, with the reason) inside the same
+   * transaction as the factor removal (`audit` = the request's `@PendingAudit()` entry).
    */
-  async reset(actorId: string, userId: string): Promise<MfaResetResult> {
+  async reset(actorId: string, userId: string, audit: AuditEntry): Promise<MfaResetResult> {
     if (actorId === userId) {
       throw new DomainError('common.error.forbidden', { reason: 'self-mfa-reset' });
     }
@@ -264,8 +294,10 @@ export class MfaService {
       const exists = await tx.user.findUnique({ where: { id: userId }, select: { id: true } });
       if (!exists) throw new DomainError('common.error.not-found', { id: userId });
       await this.removeFactor(tx, userId);
+      await insertAuditLog(tx, audit);
     });
-    await this.clearAttempts(userId);
+    // Session counters die with the sessions revoked below (and expire on their own).
+    await this.redis.del(mfaUserAttemptsKey(userId));
     const revokedSessions = await this.tokens.revokeAllForUser(userId);
     return { revokedSessions };
   }
@@ -365,44 +397,71 @@ export class MfaService {
   }
 
   /**
-   * Claims one attempt (atomic INCR before the check). Past `MFA_MAX_FAILED_ATTEMPTS` → 429
-   * `auth.error.mfa-locked {retryAfterSeconds}`, even for a right code. Returns the attempt number.
+   * Claims one attempt (atomic INCR before the check) on the session's counter and — unless the
+   * session already passed the factor (`mfa: verified`, e.g. disable / new recovery codes) — the
+   * user's. Past `MFA_MAX_FAILED_ATTEMPTS` for the session or `MFA_MAX_ATTEMPTS_PER_USER` for the
+   * user → 429 `auth.error.mfa-locked {retryAfterSeconds}`, even for a right code. So a session
+   * holding only the first factor locks itself, never the real admin's other sessions.
    */
-  private async claimAttempt(userId: string): Promise<number> {
+  private async claimAttempt(user: AuthUser, sessionId: string): Promise<Attempt> {
     const result = await this.redis.eval(
       CLAIM_ATTEMPT_LUA,
-      1,
-      attemptsKey(userId),
+      2,
+      mfaSessionAttemptsKey(user.id, sessionId),
+      mfaUserAttemptsKey(user.id),
       String(MFA_LOCKOUT_SECONDS),
       String(MFA_MAX_FAILED_ATTEMPTS),
+      String(MFA_MAX_ATTEMPTS_PER_USER),
+      user.mfa === 'verified' ? '0' : '1',
     );
-    const [attempt, ttl] = Array.isArray(result) ? result.map(Number) : [Number.NaN, 0];
-    if (attempt === undefined || Number.isNaN(attempt)) {
+    const [session, sessionTtl, userCount, userTtl] = Array.isArray(result)
+      ? result.map(Number)
+      : [];
+    if (session === undefined || Number.isNaN(session) || userCount === undefined) {
       throw new DomainError('common.error.internal', { reason: 'mfa-attempt-counter' });
     }
-    if (attempt > MFA_MAX_FAILED_ATTEMPTS) {
+    const lockedTtl =
+      session > MFA_MAX_FAILED_ATTEMPTS
+        ? sessionTtl
+        : userCount > MFA_MAX_ATTEMPTS_PER_USER
+          ? userTtl
+          : null;
+    if (lockedTtl !== null) {
       throw new DomainError('auth.error.mfa-locked', {
-        retryAfterSeconds: ttl !== undefined && ttl > 0 ? ttl : MFA_LOCKOUT_SECONDS,
+        retryAfterSeconds:
+          lockedTtl !== undefined && lockedTtl > 0 ? lockedTtl : MFA_LOCKOUT_SECONDS,
       });
     }
-    return attempt;
+    return { sessionId, session, user: userCount };
   }
 
-  /** A wrong code: audits the attempt that starts the lock, then 422 `mfa-code-invalid`. */
-  private async fail(userId: string, attempt: number, request: FastifyRequest): Promise<never> {
-    if (attempt === MFA_MAX_FAILED_ATTEMPTS) {
+  /**
+   * A wrong code: audits (and logs, as an ops alert) the attempt that starts a lock — of this
+   * session, or of the whole user — then 422 `mfa-code-invalid`.
+   */
+  private async fail(userId: string, attempt: Attempt, request: FastifyRequest): Promise<never> {
+    const scope =
+      attempt.user === MFA_MAX_ATTEMPTS_PER_USER
+        ? 'user'
+        : attempt.session === MFA_MAX_FAILED_ATTEMPTS
+          ? 'session'
+          : null;
+    if (scope) {
+      const failedAttempts = scope === 'user' ? attempt.user : attempt.session;
+      this.logger.warn({ userId, sessionId: attempt.sessionId, scope }, '2FA locked');
       await this.audit.recordSafely({
         ...this.audit.contextFrom(request),
         action: 'mfa.locked',
         targetType: 'user',
         targetId: userId,
-        metadata: { failedAttempts: attempt },
+        metadata: { scope, failedAttempts, sessionId: attempt.sessionId },
       });
     }
     throw new DomainError('auth.error.mfa-code-invalid');
   }
 
-  private async clearAttempts(userId: string): Promise<void> {
-    await this.redis.del(attemptsKey(userId));
+  /** After a success: this session's counter and the user's. */
+  private async clearAttempts(userId: string, sessionId: string): Promise<void> {
+    await this.redis.del(mfaSessionAttemptsKey(userId, sessionId), mfaUserAttemptsKey(userId));
   }
 }

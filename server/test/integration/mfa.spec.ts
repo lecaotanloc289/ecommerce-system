@@ -198,9 +198,53 @@ describe('Admin 2FA (ADMIN_MFA_REQUIRED off — default outside production)', ()
     await expect(
       t.db.auditLog.count({ where: { action: 'mfa.locked', targetId: admin.id } }),
     ).resolves.toBe(1);
-    // the lock clears with its Redis key (15 min in production)
-    await t.redis.del(`auth:mfa:fail:${admin.id}`);
+    // the lock clears with its Redis keys (15 min in production)
+    await t.redis.del(...(await t.redis.keys(`auth:mfa:fail:${admin.id}*`)));
     expect((await verify(t, session.header, await codeAt(secret))).statusCode).toBe(200);
+  });
+
+  it('a first-factor-only session that burns its attempts locks itself, not the real admin', async () => {
+    const admin = await makeUser(t.db, { roles: ['PLATFORM_ADMIN'] });
+    const { secret } = await enrol(t, (await adminLogin(t, admin)).header, -30);
+    const attacker = await adminLogin(t, admin);
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      expect((await verify(t, attacker.header, '000000')).statusCode).toBe(422);
+    }
+    expect((await verify(t, attacker.header, '000000')).statusCode).toBe(429);
+    await expect(
+      t.db.auditLog.findFirstOrThrow({ where: { action: 'mfa.locked' } }),
+    ).resolves.toMatchObject({ metadata: expect.objectContaining({ scope: 'session' }) });
+
+    // the real admin signs in on a new device and passes the factor
+    const real = await adminLogin(t, admin);
+    expect((await verify(t, real.header, await codeAt(secret))).statusCode).toBe(200);
+  });
+
+  it('a per-user ceiling bounds guesses over many sessions; a verified session is not locked by it', async () => {
+    const admin = await makeUser(t.db, { roles: ['PLATFORM_ADMIN'] });
+    const enrolled = await enrol(t, (await adminLogin(t, admin)).header, -30);
+    for (const session of [await adminLogin(t, admin), await adminLogin(t, admin)]) {
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
+        expect((await verify(t, session.header, '000000')).statusCode).toBe(422);
+      }
+    }
+    const fresh = await adminLogin(t, admin);
+    const locked = await verify(t, fresh.header, await codeAt(enrolled.secret));
+    expect(locked.statusCode).toBe(429);
+    await expect(
+      t.db.auditLog.count({
+        where: { action: 'mfa.locked', metadata: { path: ['scope'], equals: 'user' } },
+      }),
+    ).resolves.toBe(1);
+
+    // the session that already passed the factor keeps working (own counter only)
+    const regenerated = await t.app.inject({
+      method: 'POST',
+      url: '/v1/auth/mfa/recovery-codes',
+      headers: enrolled.header,
+      payload: { code: enrolled.recoveryCodes[0] },
+    });
+    expect(regenerated.statusCode).toBe(200);
   });
 
   it('parallel guesses cannot get past the lock: at most 5 codes are checked', async () => {
@@ -261,6 +305,46 @@ describe('Admin 2FA (ADMIN_MFA_REQUIRED off — default outside production)', ()
       (await staffList(bearer(ok.json<{ accessToken: string }>().accessToken))).statusCode,
     ).toBe(200);
     expect(vendor.id).toBeTruthy();
+  });
+
+  it('a pending session cannot list / revoke the real sessions nor presign shop uploads', async () => {
+    const { owner } = await makeVendor(t.db);
+    const real = await adminLogin(t, owner);
+    const { secret, header: verified } = await enrol(t, real.header, -30);
+    const attacker = await adminLogin(t, owner);
+    expect(await claimsOf(t, attacker.header)).toMatchObject({ mfa: 'pending' });
+
+    const mfaRequired = {
+      errorCode: 'auth.error.mfa-required',
+      params: { reason: 'verification-required' },
+    };
+    const list = await t.app.inject({
+      method: 'GET',
+      url: '/v1/me/sessions',
+      headers: attacker.header,
+    });
+    expect(list.statusCode).toBe(403);
+    expect(list.json()).toMatchObject(mfaRequired);
+    const revokeAll = await t.app.inject({
+      method: 'POST',
+      url: '/v1/me/sessions/revoke-all',
+      headers: { ...attacker.header, 'idempotency-key': '01J9ZQ4V6N5X8Y7W3T2R1P0K30' },
+    });
+    expect(revokeAll.json()).toMatchObject(mfaRequired);
+    const presign = (header: Header) =>
+      t.app.inject({
+        method: 'POST',
+        url: '/v1/uploads/presign',
+        headers: header,
+        payload: { purpose: 'product-image', contentType: 'image/png', size: 1024 },
+      });
+    expect((await presign(attacker.header)).json()).toMatchObject(mfaRequired);
+    // the real, verified session is untouched and still works
+    expect((await refresh(t, real.cookie)).statusCode).toBe(200);
+    expect((await presign(verified)).statusCode).toBe(200);
+    // the attacker can still reach the MFA screen, which is where a code is demanded
+    const ok = await verify(t, attacker.header, await codeAt(secret));
+    expect(ok.statusCode).toBe(200);
   });
 
   it('customers cannot enrol; storefront sessions cannot verify', async () => {
@@ -381,8 +465,17 @@ describe('Admin 2FA with ADMIN_MFA_REQUIRED=true', () => {
     });
     expect(status.json()).toMatchObject({ enabled: false, verified: false, required: true });
 
+    // nor its own session list (the route admits every role, the admin reaches it as an admin)
+    const sessions = (header: Header) =>
+      t.app.inject({ method: 'GET', url: '/v1/me/sessions', headers: header });
+    expect((await sessions(session.header)).json()).toMatchObject({
+      errorCode: 'auth.error.mfa-required',
+      params: { reason: 'enrollment-required' },
+    });
+
     const { header } = await enrol(t, session.header);
     expect((await users(header)).statusCode).toBe(200);
+    expect((await sessions(header)).statusCode).toBe(200);
     const refreshed = await refresh(t, session.cookie);
     expect(
       (await users(bearer(refreshed.json<{ accessToken: string }>().accessToken))).statusCode,

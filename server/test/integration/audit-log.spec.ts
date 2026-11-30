@@ -3,7 +3,13 @@ import { AuthModule } from '../../src/auth/auth.module';
 import { Roles } from '../../src/auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../src/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../src/auth/guards/roles.guard';
-import { createTestApp, makeUser, makeVendor, type TestApp } from '../support';
+import {
+  createTestApp,
+  makePlatformSettings,
+  makeUser,
+  makeVendor,
+  type TestApp,
+} from '../support';
 
 /**
  * A vendor endpoint that did not exist when the audit interceptor was written: it is recorded
@@ -150,6 +156,71 @@ describe('Audit log (G10)', () => {
       action: 'vendor.shipping-methods:post',
       targetType: 'shipping-methods',
       targetId: res.json<{ id: string }>().id,
+    });
+  });
+
+  describe('atomic audit (`inTransaction`: settings, roles, refunds, MFA reset)', () => {
+    const patchSettings = async (actor: { id: string }, keyValue = idemKey()) =>
+      t.app.inject({
+        method: 'PATCH',
+        url: '/v1/platform/settings',
+        headers: { ...(await t.authHeader(actor)), 'idempotency-key': keyValue },
+        payload: { holdPeriodDays: 9 },
+      });
+
+    beforeEach(() => makePlatformSettings(t.db, { holdPeriodDays: 7 }));
+
+    it('writes exactly one row inside the action, none on a replay', async () => {
+      const admin = await makeUser(t.db, { roles: ['PLATFORM_ADMIN'] });
+      const keyValue = idemKey();
+      expect((await patchSettings(admin, keyValue)).statusCode).toBe(200);
+      expect((await patchSettings(admin, keyValue)).headers['idempotent-replayed']).toBe('true');
+      const grant = await t.app.inject({
+        method: 'POST',
+        url: `/v1/platform/users/${admin.id}/roles`,
+        headers: { ...(await t.authHeader(admin)), 'idempotency-key': idemKey() },
+        payload: { role: 'PLATFORM_STAFF' },
+      });
+      expect(grant.statusCode).toBe(200);
+
+      const rows = await t.db.auditLog.findMany({ orderBy: { id: 'asc' } });
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toMatchObject({
+        actorId: admin.id,
+        action: 'platform.settings.update',
+        targetType: 'platform-settings',
+        metadata: expect.objectContaining({ body: { holdPeriodDays: 9 } }),
+      });
+      expect(rows[1]).toMatchObject({
+        action: 'user.role.grant',
+        targetType: 'user',
+        targetId: admin.id,
+        metadata: expect.objectContaining({
+          body: { role: 'PLATFORM_STAFF' },
+          result: { changed: true },
+        }),
+      });
+    });
+
+    it('a failing audit insert rolls the action back (no change without its audit row)', async () => {
+      const admin = await makeUser(t.db, { roles: ['PLATFORM_ADMIN'] });
+      await t.db.$executeRawUnsafe(
+        `CREATE OR REPLACE FUNCTION test_fail_audit() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN RAISE EXCEPTION 'audit store down'; END $$`,
+      );
+      await t.db.$executeRawUnsafe(
+        `CREATE TRIGGER test_fail_audit BEFORE INSERT ON audit_logs
+         FOR EACH ROW EXECUTE FUNCTION test_fail_audit()`,
+      );
+      try {
+        expect((await patchSettings(admin)).statusCode).toBe(500);
+      } finally {
+        await t.db.$executeRawUnsafe('DROP TRIGGER IF EXISTS test_fail_audit ON audit_logs');
+        await t.db.$executeRawUnsafe('DROP FUNCTION IF EXISTS test_fail_audit()');
+      }
+      const after = await t.db.platformSettings.findFirstOrThrow();
+      expect(after.holdPeriodDays).toBe(7);
+      await expect(t.db.auditLog.count()).resolves.toBe(0);
     });
   });
 

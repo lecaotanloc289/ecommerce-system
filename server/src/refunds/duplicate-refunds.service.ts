@@ -14,6 +14,7 @@ import {
 } from '@repo/core';
 import { assertZeroSum, toDbAmount, toMoney } from '@repo/db';
 import { ulid } from 'ulid';
+import { type AuditEntry, insertAuditLog, withAuditResult } from '../audit/audit.service';
 import { toPage } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -80,10 +81,20 @@ export class DuplicateRefundsService {
     });
   }
 
-  async refundDuplicate(adminId: string, paymentId: string, input: RefundCreate): Promise<Refund> {
+  /** `audit` = the request's `@PendingAudit()` entry, written in the same transaction. */
+  async refundDuplicate(
+    adminId: string,
+    paymentId: string,
+    input: RefundCreate,
+    audit: AuditEntry,
+  ): Promise<Refund> {
     try {
       const refund = await this.prisma.client.$transaction(
-        (tx) => this.refundInTx(tx, adminId, paymentId, input.reason),
+        async (tx) => {
+          const created = await this.refundInTx(tx, adminId, paymentId, input.reason);
+          await insertAuditLog(tx, withAuditResult(audit, { refundId: created.id }));
+          return created;
+        },
         { timeout: REFUND_TX_TIMEOUT_MS },
       );
       this.logger.log({ refundId: refund.id, paymentId, adminId }, 'duplicate payment refunded');

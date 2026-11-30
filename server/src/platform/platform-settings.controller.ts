@@ -2,6 +2,9 @@ import { Body, Controller, Get, HttpCode, Patch, UseGuards } from '@nestjs/commo
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { PlatformSettings } from '@repo/core';
 import { ZodResponse } from 'nestjs-zod';
+import { AuditAction } from '../audit/audit-action';
+import type { AuditEntry } from '../audit/audit.service';
+import { PendingAudit } from '../audit/pending-audit.decorator';
 import type { AuthUser } from '../auth/auth.schemas';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -44,10 +47,12 @@ export class PlatformSettingsController {
   @HttpCode(200)
   @Roles('PLATFORM_ADMIN')
   @Idempotent()
+  @AuditAction('platform.settings.update', { targetType: 'platform-settings', inTransaction: true })
   update(
     @CurrentUser() user: AuthUser,
     @Body() body: PlatformSettingsUpdateDto,
+    @PendingAudit() audit: AuditEntry,
   ): Promise<PlatformSettings> {
-    return this.settings.update(user.id, body);
+    return this.settings.update(user.id, body, audit);
   }
 }

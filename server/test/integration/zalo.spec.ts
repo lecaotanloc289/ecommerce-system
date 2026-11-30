@@ -647,9 +647,19 @@ describe('vendor Zalo API + message queue (Testcontainers)', () => {
     it('an admin refund queues ORDER_REFUNDED', async () => {
       const { ref } = await paidOrder();
       const admin = await makeUser(t.db);
-      await t.app
-        .get(RefundsService)
-        .refundSubOrder(admin.id, ref.subOrderId, { reason: 'Hết hàng' });
+      await t.app.get(RefundsService).refundSubOrder(
+        admin.id,
+        ref.subOrderId,
+        { reason: 'Hết hàng' },
+        {
+          actorId: admin.id,
+          actorRoles: ['PLATFORM_ADMIN'],
+          vendorId: null,
+          requestId: null,
+          ip: null,
+          action: 'refund.sub-order',
+        },
+      );
       expect(await eventsOf(ref.subOrderId)).toEqual([
         'ORDER_PLACED',
         'ORDER_PAID',

@@ -40,6 +40,39 @@ type AuditRow = Prisma.AuditLogGetPayload<object>;
 /** Unbranded row shape; the page schema parse brands the ids. */
 type AuditLogInput = z.input<typeof AuditLogSchema>;
 
+/**
+ * Appends one audit row through `db`. Services whose handler is `@AuditAction(…, { inTransaction:
+ * true })` call it with their own transaction client and the request's `@PendingAudit()` entry,
+ * so the row commits — or rolls back — with the action it describes.
+ */
+export async function insertAuditLog(
+  db: Prisma.TransactionClient,
+  entry: AuditEntry,
+): Promise<void> {
+  await db.auditLog.create({
+    data: {
+      id: ulid(),
+      actorId: entry.actorId,
+      actorRoles: [...entry.actorRoles],
+      vendorId: entry.vendorId,
+      action: entry.action,
+      targetType: entry.targetType ?? null,
+      targetId: entry.targetId ?? null,
+      requestId: entry.requestId,
+      ip: entry.ip,
+      metadata: entry.metadata ?? {},
+    },
+  });
+}
+
+/** `entry` with `metadata.result` (ids the action created, e.g. `{ refundId }`). */
+export function withAuditResult(
+  entry: AuditEntry,
+  result: { [key: string]: AuditJson },
+): AuditEntry {
+  return { ...entry, metadata: { ...entry.metadata, result } };
+}
+
 function toRecord(value: Prisma.JsonValue): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...value } : {};
 }
@@ -73,20 +106,7 @@ export class AuditService {
     entry: AuditEntry,
     db: Prisma.TransactionClient = this.prisma.client,
   ): Promise<void> {
-    await db.auditLog.create({
-      data: {
-        id: ulid(),
-        actorId: entry.actorId,
-        actorRoles: [...entry.actorRoles],
-        vendorId: entry.vendorId,
-        action: entry.action,
-        targetType: entry.targetType ?? null,
-        targetId: entry.targetId ?? null,
-        requestId: entry.requestId,
-        ip: entry.ip,
-        metadata: entry.metadata ?? {},
-      },
-    });
+    await insertAuditLog(db, entry);
   }
 
   /** Like `record`, but a failure is logged instead of thrown (the action already happened). */

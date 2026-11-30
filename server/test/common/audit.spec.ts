@@ -89,6 +89,30 @@ describe('audit redaction', () => {
     expect(input).toEqual(copy);
   });
 
+  it('redacts one-time codes given as numbers or under code-like keys, keeps other numbers', () => {
+    expect(
+      redactForAudit({
+        code: 123456,
+        pin: 1234,
+        verification: '654321',
+        smsCode: ' 112233 ',
+        challenge: 99887766,
+        couponCode: 'SALE10',
+        quantity: 123456,
+        stockOnHand: 4000,
+      }),
+    ).toEqual({
+      code: '[redacted]',
+      pin: '[redacted]',
+      verification: '[redacted]',
+      smsCode: '[redacted]',
+      challenge: '[redacted]',
+      couponCode: 'SALE10',
+      quantity: 123456,
+      stockOnHand: 4000,
+    });
+  });
+
   it('cuts deep nesting', () => {
     const deep = { l1: { l2: { l3: { l4: { l5: { l6: { l7: 'x' } } } } } } };
     expect(JSON.stringify(redactForAudit(deep))).toContain('[truncated]');

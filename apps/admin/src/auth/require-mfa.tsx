@@ -14,7 +14,8 @@ import { useAuth, useCurrentUser } from './session';
  * factor is still owed (`mfa` claim `enroll` → enrolment screen, `pending` → code screen), a user
  * with a portal role sees that screen instead of the console. Passing it stores the verified
  * token the API returns, which reopens the console. UX only — the API refuses such sessions on
- * every vendor / platform route (403 `auth.error.mfa-required`).
+ * every route reached through a vendor / platform role, `/me/sessions` included (403
+ * `auth.error.mfa-required`).
  */
 export function RequireMfa({ children }: { children?: ReactNode }) {
   const t = useT();

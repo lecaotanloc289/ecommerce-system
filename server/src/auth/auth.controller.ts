@@ -36,6 +36,7 @@ import {
 import type { AuthUser, OAuthProfile } from './auth.schemas';
 import { AuthService } from './auth.service';
 import { CurrentOAuthProfile, CurrentUser } from './decorators/current-user.decorator';
+import { MfaExempt } from './decorators/mfa-exempt.decorator';
 import { ALL_ROLES, Roles } from './decorators/roles.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { OAuthCallbackGuard, OAuthStartGuard } from './guards/oauth.guards';
@@ -154,6 +155,7 @@ export class AuthController {
   @Get('me')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(...ALL_ROLES)
+  @MfaExempt()
   me(@CurrentUser() user: AuthUser): Promise<MeResponse> {
     return this.auth.getMe(user.id);
   }

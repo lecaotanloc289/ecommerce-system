@@ -42,8 +42,27 @@ const SENSITIVE_FRAGMENTS = [
 /** Matched only as a whole word of the key (`otp`, `totp`, `cvv` would hit unrelated keys as fragments). */
 const SENSITIVE_WORDS = new Set(['otp', 'totp', 'hotp', 'cvv', 'cvc', 'iban', 'pin']);
 
-/** A code made of digits only (`{ code: "123456" }`) is an OTP; coupon codes like `SALE10` are kept. */
+/**
+ * A digits-only value (`"123456"` or `123456`) under a key with one of these words is an OTP /
+ * one-time code (`code`, `smsCode`, `verification`, `verificationCode`, `challenge`); coupon
+ * codes like `SALE10` are kept.
+ */
+const CODE_WORDS = new Set(['code', 'verification', 'verify', 'challenge']);
 const NUMERIC_CODE = /^\d{4,10}$/;
+
+function isOneTimeCode(key: string, value: unknown): boolean {
+  const digits =
+    typeof value === 'string'
+      ? value.trim()
+      : typeof value === 'number' && Number.isInteger(value) && value >= 0
+        ? String(value)
+        : null;
+  return (
+    digits !== null &&
+    NUMERIC_CODE.test(digits) &&
+    keyWords(key).some((word) => CODE_WORDS.has(word))
+  );
+}
 
 function keyWords(key: string): string[] {
   return key
@@ -61,7 +80,7 @@ export function isSensitiveKey(key: string): boolean {
 
 /**
  * A JSON-safe, redacted copy of `value` (never mutates it). Objects: sensitive keys → `[redacted]`,
- * a digits-only `code` → `[redacted]`. Strings over `AUDIT_MAX_STRING` and arrays over
+ * a digits-only one-time code (string or number, `isOneTimeCode`) → `[redacted]`. Strings over `AUDIT_MAX_STRING` and arrays over
  * `AUDIT_MAX_ARRAY` are cut; below `AUDIT_MAX_DEPTH` levels everything becomes `[truncated]`.
  * Non-JSON values (functions, symbols, bigint) are stringified or dropped.
  */
@@ -84,10 +103,8 @@ export function redactForAudit(value: unknown, depth = 0): AuditJson {
   if (typeof value === 'object') {
     const copy: Record<string, AuditJson> = {};
     for (const [key, item] of Object.entries(value)) {
-      if (isSensitiveKey(key)) copy[key] = REDACTED;
-      else if (key === 'code' && typeof item === 'string' && NUMERIC_CODE.test(item.trim())) {
-        copy[key] = REDACTED;
-      } else copy[key] = redactForAudit(item, depth + 1);
+      if (isSensitiveKey(key) || isOneTimeCode(key, item)) copy[key] = REDACTED;
+      else copy[key] = redactForAudit(item, depth + 1);
     }
     return copy;
   }
