@@ -1372,6 +1372,9 @@ export const en = {
         platformEscrow: 'Platform escrow',
         vendorWallet: 'Shop wallet',
         platformRevenue: 'Platform revenue',
+        taxPayable: 'Tax payable',
+        payoutClearing: 'Withdrawals in transit',
+        vendorBank: 'Shop bank account',
       },
       ledgerType: {
         escrowIn: 'Escrow in',
@@ -1379,6 +1382,10 @@ export const en = {
         commission: 'Commission',
         refund: 'Refund',
         adjustment: 'Adjustment',
+        taxWithholding: 'Tax withheld',
+        withdrawal: 'Withdrawal',
+        withdrawalReversal: 'Withdrawal returned',
+        withdrawalPaid: 'Withdrawal paid',
       },
       dashboard: {
         pendingApplications: 'Applications to review',
@@ -1523,6 +1530,16 @@ export const en = {
         currenciesRequired: 'Select at least one currency.',
         defaultNotSupported: 'The default currency must be one of the supported currencies.',
         updatedAt: 'Last updated {date}',
+        payoutsHeading: 'Payouts and tax',
+        withholdHint:
+          'Withheld from each payout to household and individual shops, as a share of the goods value (excluding shipping). Companies are not withheld. Confirm the rates with your accountant.',
+        vatWithhold: 'VAT withheld (%)',
+        pitWithhold: 'Personal income tax withheld (%)',
+        withholdInvalid: 'Enter a percentage between 0 and 10 with up to 2 decimals.',
+        minWithdrawal: 'Minimum withdrawal',
+        minWithdrawalCurrency: 'Minimum withdrawal currency',
+        minWithdrawalHint: 'Applies to shop wallets in this currency only.',
+        amountInvalid: 'Enter an exact amount without extra decimals.',
       },
       seasonalEvents: {
         description:
@@ -1730,6 +1747,10 @@ export const en = {
         COMMISSION: 'Commission',
         REFUND: 'Refund',
         ADJUSTMENT: 'Adjustment',
+        TAX_WITHHOLDING: 'Tax withheld',
+        WITHDRAWAL: 'Withdrawal',
+        WITHDRAWAL_REVERSAL: 'Withdrawal returned',
+        WITHDRAWAL_PAID: 'Withdrawal paid',
       },
       dashboard: {
         toAccept: 'Paid orders to accept',

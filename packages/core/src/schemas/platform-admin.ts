@@ -5,6 +5,7 @@ import {
   PaymentStatusSchema,
   ProductStatusSchema,
   RoleSchema,
+  TaxpayerTypeSchema,
   VendorStatusSchema,
 } from '../enums';
 import {
@@ -18,6 +19,7 @@ import { HttpUrlSchema, PageQuerySchema, PageSchema, SlugSchema } from './common
 import { IsoDateTimeSchema } from './datetime';
 import { NonNegativeMoneySchema } from './money';
 import { OrderSchema } from './order';
+import { BankAccountStatusSchema } from './payout';
 import { RefundSchema } from './refund';
 import { LedgerEntrySchema } from './wallet';
 
@@ -55,6 +57,10 @@ export const PlatformVendorSchema = z.object({
   ownerEmail: z.string().nullable(),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
+  /** Who files the shop's taxes (G2); HOUSEHOLD / INDIVIDUAL have tax withheld at payout. */
+  taxpayerType: TaxpayerTypeSchema,
+  /** Payout bank account: none entered, entered but unverified, or verified (G3). */
+  bankAccountStatus: BankAccountStatusSchema,
 });
 export type PlatformVendor = z.infer<typeof PlatformVendorSchema>;
 

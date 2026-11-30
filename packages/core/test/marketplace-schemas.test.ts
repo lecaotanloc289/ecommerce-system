@@ -467,6 +467,9 @@ describe('platform settings', () => {
       crmMaxCampaignsPerWeek: 2,
       crmMaxMarketingPerCustomerPerWeek: 2,
       updatedAt: at,
+      vatWithholdBps: 100,
+      pitWithholdBps: 50,
+      minWithdrawal: { amount: 100_000, currency: 'VND' },
     };
     expect(PlatformSettingsSchema.safeParse(full).success).toBe(true);
     expect(PlatformSettingsSchema.safeParse({ ...full, commissionBps: 10.5 }).success).toBe(false);

@@ -64,6 +64,10 @@ const valid: SettingsFormValues = {
   maxCouponStack: '2',
   supportedCurrencies: ['VND', 'USD'],
   defaultCurrency: 'VND',
+  vatWithhold: '1',
+  pitWithhold: '0.5',
+  minWithdrawalAmount: '100000',
+  minWithdrawalCurrency: 'VND',
 };
 
 describe('validateSettingsForm', () => {
@@ -78,8 +82,30 @@ describe('validateSettingsForm', () => {
         maxCouponStack: 2,
         supportedCurrencies: ['VND', 'USD'],
         defaultCurrency: 'VND',
+        vatWithholdBps: 100,
+        pitWithholdBps: 50,
+        minWithdrawal: { amount: 100_000, currency: 'VND' },
       },
     });
+  });
+
+  it('withholding rates are 0..10% with up to 2 decimals; the minimum is an exact amount', () => {
+    const errorsOf = (patch: Partial<SettingsFormValues>) => {
+      const result = validateSettingsForm({ ...valid, ...patch });
+      return result.ok ? null : result.errors;
+    };
+    expect(errorsOf({ vatWithhold: '10', pitWithhold: '0' })).toBeNull();
+    expect(errorsOf({ vatWithhold: '10.01' })?.vatWithhold).toEqual({ kind: 'withholdInvalid' });
+    expect(errorsOf({ pitWithhold: '0.125' })?.pitWithhold).toEqual({ kind: 'withholdInvalid' });
+    expect(errorsOf({ minWithdrawalAmount: '50.5' })?.minWithdrawalAmount).toEqual({
+      kind: 'amountInvalid',
+    });
+    const usd = validateSettingsForm({
+      ...valid,
+      minWithdrawalAmount: '20.50',
+      minWithdrawalCurrency: 'USD',
+    });
+    expect(usd.ok && usd.update.minWithdrawal).toEqual({ amount: 2050, currency: 'USD' });
   });
 
   it('accepts the bounds and rejects one step outside them', () => {

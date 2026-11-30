@@ -2848,7 +2848,7 @@ export interface components {
         LedgerEntryPageDto_Output: {
             items: {
                 /** @enum {string} */
-                account: "CUSTOMER" | "PLATFORM_ESCROW" | "VENDOR_WALLET" | "PLATFORM_REVENUE";
+                account: "CUSTOMER" | "PLATFORM_ESCROW" | "VENDOR_WALLET" | "PLATFORM_REVENUE" | "TAX_PAYABLE" | "PAYOUT_CLEARING" | "VENDOR_BANK";
                 amount: {
                     amount: number;
                     /** @enum {string} */
@@ -2857,7 +2857,7 @@ export interface components {
                 /** Format: date-time */
                 createdAt: string;
                 /** @enum {string} */
-                entryType: "ESCROW_IN" | "PAYOUT_OUT" | "COMMISSION" | "REFUND" | "ADJUSTMENT";
+                entryType: "ESCROW_IN" | "PAYOUT_OUT" | "COMMISSION" | "REFUND" | "ADJUSTMENT" | "TAX_WITHHOLDING" | "WITHDRAWAL" | "WITHDRAWAL_REVERSAL" | "WITHDRAWAL_PAID";
                 id: string;
                 orderId: string | null;
                 subOrderId: string | null;
@@ -3082,7 +3082,7 @@ export interface components {
             };
             ledgerEntries: {
                 /** @enum {string} */
-                account: "CUSTOMER" | "PLATFORM_ESCROW" | "VENDOR_WALLET" | "PLATFORM_REVENUE";
+                account: "CUSTOMER" | "PLATFORM_ESCROW" | "VENDOR_WALLET" | "PLATFORM_REVENUE" | "TAX_PAYABLE" | "PAYOUT_CLEARING" | "VENDOR_BANK";
                 amount: {
                     amount: number;
                     /** @enum {string} */
@@ -3091,7 +3091,7 @@ export interface components {
                 /** Format: date-time */
                 createdAt: string;
                 /** @enum {string} */
-                entryType: "ESCROW_IN" | "PAYOUT_OUT" | "COMMISSION" | "REFUND" | "ADJUSTMENT";
+                entryType: "ESCROW_IN" | "PAYOUT_OUT" | "COMMISSION" | "REFUND" | "ADJUSTMENT" | "TAX_WITHHOLDING" | "WITHDRAWAL" | "WITHDRAWAL_REVERSAL" | "WITHDRAWAL_PAID";
                 id: string;
                 orderId: string | null;
                 subOrderId: string | null;
@@ -3296,11 +3296,18 @@ export interface components {
             holdPeriodDays: number;
             id: string;
             maxCouponStack: number;
+            minWithdrawal: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
             paymentTimeoutMinutes: number;
+            pitWithholdBps: number;
             refundWindowDays: number;
             supportedCurrencies: ("VND" | "USD")[];
             /** Format: date-time */
             updatedAt: string;
+            vatWithholdBps: number;
         };
         PlatformSettingsPublicDto_Output: {
             /** @enum {string} */
@@ -3319,9 +3326,16 @@ export interface components {
             defaultCurrency?: "VND" | "USD";
             holdPeriodDays?: number;
             maxCouponStack?: number;
+            minWithdrawal?: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
             paymentTimeoutMinutes?: number;
+            pitWithholdBps?: number;
             refundWindowDays?: number;
             supportedCurrencies?: ("VND" | "USD")[];
+            vatWithholdBps?: number;
         };
         PlatformUserDto_Output: {
             /** Format: date-time */
@@ -3343,6 +3357,8 @@ export interface components {
             nextCursor: string | null;
         };
         PlatformVendorDto_Output: {
+            /** @enum {string} */
+            bankAccountStatus: "NONE" | "UNVERIFIED" | "VERIFIED";
             commissionBpsOverride: number | null;
             /** Format: date-time */
             createdAt: string;
@@ -3355,11 +3371,15 @@ export interface components {
             /** @enum {string} */
             status: "PENDING" | "ACTIVE" | "SUSPENDED";
             suspendedReason: string | null;
+            /** @enum {string} */
+            taxpayerType: "HOUSEHOLD" | "INDIVIDUAL" | "COMPANY";
             /** Format: date-time */
             updatedAt: string;
         };
         PlatformVendorPageDto_Output: {
             items: {
+                /** @enum {string} */
+                bankAccountStatus: "NONE" | "UNVERIFIED" | "VERIFIED";
                 commissionBpsOverride: number | null;
                 /** Format: date-time */
                 createdAt: string;
@@ -3372,6 +3392,8 @@ export interface components {
                 /** @enum {string} */
                 status: "PENDING" | "ACTIVE" | "SUSPENDED";
                 suspendedReason: string | null;
+                /** @enum {string} */
+                taxpayerType: "HOUSEHOLD" | "INDIVIDUAL" | "COMPANY";
                 /** Format: date-time */
                 updatedAt: string;
             }[];

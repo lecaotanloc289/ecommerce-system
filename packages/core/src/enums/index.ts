@@ -80,6 +80,9 @@ export const LedgerAccountSchema = z.enum([
   'PLATFORM_ESCROW',
   'VENDOR_WALLET',
   'PLATFORM_REVENUE',
+  'TAX_PAYABLE',
+  'PAYOUT_CLEARING',
+  'VENDOR_BANK',
 ]);
 export type LedgerAccount = z.infer<typeof LedgerAccountSchema>;
 export const LedgerAccount = LedgerAccountSchema.enum;
@@ -90,6 +93,10 @@ export const LedgerEntryTypeSchema = z.enum([
   'COMMISSION',
   'REFUND',
   'ADJUSTMENT',
+  'TAX_WITHHOLDING',
+  'WITHDRAWAL',
+  'WITHDRAWAL_REVERSAL',
+  'WITHDRAWAL_PAID',
 ]);
 export type LedgerEntryType = z.infer<typeof LedgerEntryTypeSchema>;
 export const LedgerEntryType = LedgerEntryTypeSchema.enum;
@@ -173,3 +180,18 @@ export const LiveSessionStatus = LiveSessionStatusSchema.enum;
 export const LiveEndReasonSchema = z.enum(['VENDOR', 'DISCONNECT_TIMEOUT', 'TERMINATED']);
 export type LiveEndReason = z.infer<typeof LiveEndReasonSchema>;
 export const LiveEndReason = LiveEndReasonSchema.enum;
+
+// Vendor payouts + tax withholding (plan 2026-11-30 T11.1, G2 / G3).
+export const TaxpayerTypeSchema = z.enum(['HOUSEHOLD', 'INDIVIDUAL', 'COMPANY']);
+export type TaxpayerType = z.infer<typeof TaxpayerTypeSchema>;
+export const TaxpayerType = TaxpayerTypeSchema.enum;
+
+export const WithdrawalStatusSchema = z.enum([
+  'REQUESTED',
+  'APPROVED',
+  'PAID',
+  'REJECTED',
+  'CANCELLED',
+]);
+export type WithdrawalStatus = z.infer<typeof WithdrawalStatusSchema>;
+export const WithdrawalStatus = WithdrawalStatusSchema.enum;

@@ -528,6 +528,9 @@ const SETTINGS = {
   supportedCurrencies: ['VND', 'USD'],
   defaultCurrency: 'VND',
   updatedAt: '2026-11-20T03:00:00.000Z',
+  vatWithholdBps: 100,
+  pitWithholdBps: 50,
+  minWithdrawal: { amount: 100000, currency: 'VND' },
 };
 
 describe('settings page', () => {

@@ -1360,6 +1360,9 @@ export const vi: Messages = {
         platformEscrow: 'Ký quỹ nền tảng',
         vendorWallet: 'Ví cửa hàng',
         platformRevenue: 'Doanh thu nền tảng',
+        taxPayable: 'Thuế phải nộp',
+        payoutClearing: 'Tiền rút đang chuyển',
+        vendorBank: 'Tài khoản ngân hàng của shop',
       },
       ledgerType: {
         escrowIn: 'Vào ký quỹ',
@@ -1367,6 +1370,10 @@ export const vi: Messages = {
         commission: 'Hoa hồng',
         refund: 'Hoàn tiền',
         adjustment: 'Điều chỉnh',
+        taxWithholding: 'Khấu trừ thuế',
+        withdrawal: 'Rút tiền',
+        withdrawalReversal: 'Hoàn tiền rút',
+        withdrawalPaid: 'Đã chi tiền rút',
       },
       dashboard: {
         pendingApplications: 'Đơn đăng ký chờ duyệt',
@@ -1512,6 +1519,16 @@ export const vi: Messages = {
         currenciesRequired: 'Hãy chọn ít nhất một loại tiền tệ.',
         defaultNotSupported: 'Tiền tệ mặc định phải nằm trong các tiền tệ được hỗ trợ.',
         updatedAt: 'Cập nhật lần cuối {date}',
+        payoutsHeading: 'Chi trả và thuế',
+        withholdHint:
+          'Khấu trừ khi chi tiền cho shop hộ kinh doanh và cá nhân, tính trên tiền hàng (không gồm phí vận chuyển). Doanh nghiệp không bị khấu trừ. Hãy xác nhận tỷ lệ với kế toán.',
+        vatWithhold: 'Thuế GTGT khấu trừ (%)',
+        pitWithhold: 'Thuế TNCN khấu trừ (%)',
+        withholdInvalid: 'Nhập tỷ lệ phần trăm từ 0 đến 10, tối đa 2 chữ số thập phân.',
+        minWithdrawal: 'Số tiền rút tối thiểu',
+        minWithdrawalCurrency: 'Tiền tệ của mức rút tối thiểu',
+        minWithdrawalHint: 'Chỉ áp dụng cho ví shop bằng tiền tệ này.',
+        amountInvalid: 'Nhập số tiền chính xác, không thừa chữ số thập phân.',
       },
       seasonalEvents: {
         description:
@@ -1720,6 +1737,10 @@ export const vi: Messages = {
         COMMISSION: 'Hoa hồng',
         REFUND: 'Hoàn tiền',
         ADJUSTMENT: 'Điều chỉnh',
+        TAX_WITHHOLDING: 'Khấu trừ thuế',
+        WITHDRAWAL: 'Rút tiền',
+        WITHDRAWAL_REVERSAL: 'Hoàn tiền rút',
+        WITHDRAWAL_PAID: 'Đã chi tiền rút',
       },
       dashboard: {
         toAccept: 'Đơn đã thanh toán cần nhận',

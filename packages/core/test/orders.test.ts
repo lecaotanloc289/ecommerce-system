@@ -113,6 +113,8 @@ describe('outbox payload schemas', () => {
       'vendor.application.approved',
       'vendor.application.rejected',
       'vendor.invitation.created',
+      'vendor.withdrawal.paid',
+      'vendor.withdrawal.rejected',
     ]);
   });
 });
