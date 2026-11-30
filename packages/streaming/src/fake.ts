@@ -9,6 +9,14 @@ import {
   type StreamProvider,
 } from './provider.js';
 
+/**
+ * Runs `fn` as a promise, the way an `async` method would: a throw becomes a rejection (callers
+ * see the same errors as from the real, network-backed provider), nothing ever throws synchronously.
+ */
+function settle<T>(fn: () => T): Promise<T> {
+  return new Promise((resolve) => resolve(fn()));
+}
+
 export interface FakeLiveInput {
   liveSessionId: string;
   isRetired: boolean;
@@ -32,36 +40,45 @@ export class FakeStreamProvider implements StreamProvider {
     this.customerCode = customerCode;
   }
 
-  async createLiveInput(input: { liveSessionId: string }): Promise<{ liveInputId: string }> {
-    if (input.liveSessionId.length === 0) {
-      throw new StreamProviderError('Invalid live session id', { retryable: false });
-    }
-    const liveInputId = createHash('sha256').update(input.liveSessionId).digest('hex').slice(0, 32);
-    if (!this.inputs.has(liveInputId)) {
-      this.inputs.set(liveInputId, { liveSessionId: input.liveSessionId, isRetired: false });
-    }
-    return { liveInputId };
+  createLiveInput(input: { liveSessionId: string }): Promise<{ liveInputId: string }> {
+    return settle(() => {
+      if (input.liveSessionId.length === 0) {
+        throw new StreamProviderError('Invalid live session id', { retryable: false });
+      }
+      const liveInputId = createHash('sha256')
+        .update(input.liveSessionId)
+        .digest('hex')
+        .slice(0, 32);
+      if (!this.inputs.has(liveInputId)) {
+        this.inputs.set(liveInputId, { liveSessionId: input.liveSessionId, isRetired: false });
+      }
+      return { liveInputId };
+    });
   }
 
-  async getIngestCredentials(liveInputId: string): Promise<StreamIngestCredentials> {
-    assertResourceId('live input', liveInputId);
-    const input = this.inputs.get(liveInputId);
-    if (!input || input.isRetired) {
-      throw new StreamProviderError('Fake stream getIngestCredentials failed: HTTP 404', {
-        status: 404,
-        retryable: false,
-      });
-    }
-    return {
-      rtmpsUrl: 'rtmps://live.fake.invalid:443/live/',
-      streamKey: `fake-key-${liveInputId}`,
-    };
+  getIngestCredentials(liveInputId: string): Promise<StreamIngestCredentials> {
+    return settle(() => {
+      assertResourceId('live input', liveInputId);
+      const input = this.inputs.get(liveInputId);
+      if (!input || input.isRetired) {
+        throw new StreamProviderError('Fake stream getIngestCredentials failed: HTTP 404', {
+          status: 404,
+          retryable: false,
+        });
+      }
+      return {
+        rtmpsUrl: 'rtmps://live.fake.invalid:443/live/',
+        streamKey: `fake-key-${liveInputId}`,
+      };
+    });
   }
 
-  async retireLiveInput(liveInputId: string): Promise<void> {
-    assertResourceId('live input', liveInputId);
-    const input = this.inputs.get(liveInputId);
-    if (input) input.isRetired = true;
+  retireLiveInput(liveInputId: string): Promise<void> {
+    return settle(() => {
+      assertResourceId('live input', liveInputId);
+      const input = this.inputs.get(liveInputId);
+      if (input) input.isRetired = true;
+    });
   }
 
   livePlayback(liveInputId: string): StreamPlayback {

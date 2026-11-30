@@ -124,3 +124,4 @@ URLs filled in), `stream-video-ready.json` (using-webhooks example, verbatim),
 - `pnpm --filter @repo/streaming typecheck` — `tsc` for `src/` and `test/`
 - `pnpm --filter @repo/streaming test` — Vitest, mocked `fetch`, no network or services
 - `pnpm --filter @repo/streaming build` — tsup → `dist/` (ESM + CJS + d.ts)
+- `pnpm --filter @repo/streaming lint` — ESLint (shared type-checked `@repo/config/eslint`), 0 warnings; `tsconfig.json` extends `../config/...` by relative path so the project service can resolve `test/tsconfig.json`

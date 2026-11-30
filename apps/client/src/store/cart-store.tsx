@@ -34,6 +34,7 @@ import { cartToViews } from '../lib/server-cart';
 import { fetchProduct } from '../lib/api/browser';
 import { deleteCartItem, fetchCart, mergeCart, putCartItem } from '../lib/api/commerce';
 import { describeError } from '../lib/api/error-message';
+import { useClientHydration } from '../lib/use-client-hydration';
 import { useAuth } from './auth-provider';
 import { readStored, removeStored, writeStored } from './persisted';
 
@@ -85,6 +86,8 @@ function readPendingMerge(): PendingMerge | null {
   return typeof key === 'string' && typeof fingerprint === 'string' ? { key, fingerprint } : null;
 }
 
+const readGuestCart = (): GuestCart => sanitizeCart(readStored('local', STORAGE_KEY));
+
 function hasMixedCurrencyLines(lines: readonly CartLineView[]): boolean {
   const payable = payableLines(lines);
   const first = payable[0];
@@ -99,19 +102,36 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   // Guest cart: empty until hydrated, so the prerendered HTML never shows a stale cart.
   const [guest, setGuest] = React.useState<GuestCart>(EMPTY_CART);
-  const [guestHydrated, setGuestHydrated] = React.useState(false);
-  const guestRef = React.useRef(guest);
-  guestRef.current = guest;
+  const guestHydrated = useClientHydration(setGuest, readGuestCart);
 
   // Server cart (signed in).
   const [serverCart, setServerCart] = React.useState<Cart | null>(null);
   const [serverLoaded, setServerLoaded] = React.useState(false);
   const [busyCount, setBusyCount] = React.useState(0);
   const [error, setError] = React.useState<unknown>(null);
+
+  // Signed out: drop the server cart, so a later sign-in starts from "not loaded" (adjusted
+  // while rendering, react.dev "You Might Not Need an Effect": state that follows a prop).
+  const [prevStatus, setPrevStatus] = React.useState(status);
+  if (status !== prevStatus) {
+    setPrevStatus(status);
+    if (status === 'anonymous') {
+      setServerCart(null);
+      setServerLoaded(false);
+      setError(null);
+    }
+  }
+
+  // Latest values for callbacks and async work: synced in the commit (a layout effect), so before
+  // the effects below run and before the browser can deliver the next event to a callback.
+  const guestRef = React.useRef(guest);
   const serverCartRef = React.useRef(serverCart);
-  serverCartRef.current = serverCart;
   const localeRef = React.useRef(routeLocale);
-  localeRef.current = routeLocale;
+  React.useLayoutEffect(() => {
+    guestRef.current = guest;
+    serverCartRef.current = serverCart;
+    localeRef.current = routeLocale;
+  });
 
   const merger = React.useMemo(
     () =>
@@ -130,12 +150,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     removeStored('local', LEGACY_STORAGE_KEY);
-    setGuest(sanitizeCart(readStored('local', STORAGE_KEY)));
-    setGuestHydrated(true);
     // Keep tabs in sync: another tab's write replaces this tab's state.
     const onStorage = (e: StorageEvent) => {
       if (e.key !== STORAGE_KEY) return;
-      setGuest(sanitizeCart(readStored('local', STORAGE_KEY)));
+      setGuest(readGuestCart());
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -147,15 +165,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   // Signed in: merge the guest cart once, then load the server cart. Signed out: drop it.
   React.useEffect(() => {
-    if (!guestHydrated) return;
-    if (!authenticated) {
-      if (status === 'anonymous') {
-        setServerCart(null);
-        setServerLoaded(false);
-        setError(null);
-      }
-      return;
-    }
+    if (!guestHydrated || !authenticated) return;
     let cancelled = false;
     const t = createWebTranslator(localeRef.current);
     void (async () => {

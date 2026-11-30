@@ -13,6 +13,10 @@ import { useAuth } from '../../store/auth-provider';
 export function useCurrentPath(): string {
   const pathname = usePathname();
   const [search, setSearch] = React.useState('');
+  // Read after the commit on purpose: during a client navigation's render the address bar still
+  // shows the previous page (Next writes the new URL in the commit), so a read while rendering
+  // would pair the new path with the old query. `useSearchParams` would make prerendered pages
+  // bail out to client rendering.
   React.useEffect(() => setSearch(window.location.search), [pathname]);
   return `${pathname}${search}`;
 }

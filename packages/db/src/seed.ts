@@ -364,7 +364,8 @@ async function main() {
     },
   });
 
-  console.info('Seed complete.');
+  // A CLI script, not app code: report on stdout directly (no-console is for app logging).
+  process.stdout.write('Seed complete.\n');
 }
 
 // ---- Vendor CRM demo (vendor A) ----

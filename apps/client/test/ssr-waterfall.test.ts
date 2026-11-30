@@ -63,19 +63,25 @@ vi.mock('@/i18n/navigation', () => ({
   },
 }));
 
-const AsyncFunction = (async () => undefined).constructor;
+/** An `async function` (a server component), told apart by its built-in `AsyncFunction` tag. */
+function isAsyncFunction(value: unknown): value is (props: unknown) => Promise<ReactNode> {
+  return Object.prototype.toString.call(value) === '[object AsyncFunction]';
+}
+
+function isNodeArray(value: ReactNode): value is readonly ReactNode[] {
+  return Array.isArray(value);
+}
 
 /** Await a server tree: call every async (server) component in it, as the RSC renderer would. */
 async function renderServer(node: ReactNode | Promise<ReactNode>): Promise<void> {
   const value = await node;
-  if (Array.isArray(value)) {
+  if (isNodeArray(value)) {
     for (const child of value) await renderServer(child);
     return;
   }
   if (!isValidElement<{ children?: ReactNode }>(value)) return;
-  if (typeof value.type === 'function' && value.type instanceof AsyncFunction) {
-    const component = value.type as (props: unknown) => Promise<ReactNode>;
-    await renderServer(component(value.props));
+  if (isAsyncFunction(value.type)) {
+    await renderServer(value.type(value.props));
     return;
   }
   await renderServer(value.props.children);

@@ -14,7 +14,7 @@
     "./components/*": "./src/components/*.tsx"
   },
   "scripts": {
-    "lint": "echo 'TODO: eslint'",
+    "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "echo 'TODO: vitest'"
   },
@@ -43,6 +43,8 @@
     "@repo/config": "workspace:*",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "typescript": "^5.7.0"
   }
 }

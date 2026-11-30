@@ -66,7 +66,6 @@ function SuccessContent({ orderId }: { orderId: string }) {
 
   React.useEffect(() => {
     const controller = new AbortController();
-    setView({ kind: 'loading' });
     waitForOrderPayment({ fetchOrder: () => fetchOrder(orderId), signal: controller.signal }).then(
       (result) => {
         if (result.kind === 'settled') setView({ kind: 'done', order: result.order });
@@ -114,7 +113,13 @@ function SuccessContent({ orderId }: { orderId: string }) {
         body={t('success.stillPendingBody')}
       >
         <div className="mt-8 flex flex-col items-center gap-4 sm:flex-row">
-          <Button size="lg" onClick={() => setAttempt((n) => n + 1)}>
+          <Button
+            size="lg"
+            onClick={() => {
+              setView({ kind: 'loading' });
+              setAttempt((n) => n + 1);
+            }}
+          >
             {t('success.checkAgain')}
           </Button>
           {orderLink}
@@ -172,7 +177,8 @@ function SuccessPage() {
   }
   return (
     <RequireAuth title="success.signInTitle">
-      <SuccessContent orderId={orderId} />
+      {/* Keyed: another order starts from 'loading' again. */}
+      <SuccessContent key={orderId} orderId={orderId} />
     </RequireAuth>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterAll } from 'vitest';
-import { Prisma } from '@prisma/client';
+import { type Prisma } from '@prisma/client';
 import { prisma } from '../src/client.js';
 
 // Exercises the `add_seasonal_event_settings` migration inside transactions that always roll

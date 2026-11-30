@@ -147,10 +147,11 @@ function OrderDetail({ orderId }: { orderId: string }) {
 
   React.useEffect(() => {
     let cancelled = false;
-    setError(null);
     fetchOrder(orderId).then(
       (loaded) => {
-        if (!cancelled) setOrder(loaded);
+        if (cancelled) return;
+        setOrder(loaded);
+        setError(null);
       },
       (e: unknown) => {
         if (!cancelled) setError(e);

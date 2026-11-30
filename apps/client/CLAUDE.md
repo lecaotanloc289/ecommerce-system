@@ -13,6 +13,8 @@ Read the root `CLAUDE.md` first — it is the constitution (Golden Rules, NEVER 
 - TanStack Query for client cache (prefer Server Actions / RSC fetch for reads)
 - `react-hook-form` + `@hookform/resolvers/zod` for forms (schemas from `@repo/core`)
 - API calls go through `@repo/sdk` (typed)
+- ESLint: `eslint.config.mjs` = `@repo/config/eslint` (type-checked) + `eslint-plugin-react-hooks` (as `@apps/admin`) + `@next/eslint-plugin-next` Core Web Vitals, `--max-warnings 0`. Scoped relaxations, each justified in the config: `set-state-in-effect` in `src/lib/use-client-hydration.ts` and `src/components/auth/require-auth.tsx` (`useCurrentPath` reads the query after each path change's commit: while a client navigation renders, the address bar still shows the previous page) only, the Pages Router `<head>` / custom-font rules in `storefront-shell.tsx` (the App Router document), `no-img-element` in the files that render remote images (no image optimizer on the Worker). A new `<img>` elsewhere is flagged.
+- Browser-only state (Web Storage, the URL, the clock): keep the prerender value in `useState` and apply the browser's after hydration with `useClientHydration(setState, read)` (`src/lib/use-client-hydration.ts`, two-pass render; `read` runs once in an effect and may have side effects). Media queries: `useMediaQuery`. Never call setState synchronously in an effect body — derive the value, key the state by its input, or set it from the async callback.
 
 ## Rendering + i18n routing
 
@@ -134,6 +136,7 @@ pnpm --filter @apps/web start        # next start on :3000 (after build)
 pnpm --filter @apps/web preview      # OpenNext build + wrangler dev: the real Workers runtime, local
 pnpm --filter @apps/web run deploy   # OpenNext build + deploy Worker `elma-web` (no env) — CI normally does this
 pnpm --filter @apps/web cf-typegen   # wrangler types → cloudflare-env.d.ts (CloudflareEnv) once bindings are added
+pnpm --filter @apps/web lint         # ESLint (type-checked + React hooks + Next Core Web Vitals), 0 warnings; needs @repo/* built
 pnpm --filter @apps/web test         # Vitest (test/): auth store, guest cart (+ per-customer limit), cart merge-once, checkout guards + error→step mapping + error text (retryAt), payment-session polling, order status timeline, query mapping, middleware matcher, security headers, SSR trusted-client headers, live state / SSE frames / reconnect policy, SSR round trips per catalog page, customer CRM (unsubscribe link, notification list + unread store + visible-tab polling, shop preferences)
 ```
 

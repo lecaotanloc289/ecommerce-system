@@ -13,8 +13,8 @@ const config: NextConfig = {
   // from a server component makes every component in it (Select, Tooltip, Dialog, …) a client
   // reference of that layout, so all of them ship on every page. Rewrites to direct imports.
   experimental: { optimizePackageImports: ['@repo/ui'] },
-  async headers() {
-    return [
+  headers() {
+    return Promise.resolve([
       // Every response: no framing by another site (clickjacking of checkout / account actions),
       // no MIME sniffing, no full URL in cross-origin Referers, HTTPS only once seen over HTTPS.
       // No script-src: Next's inline RSC payload scripts and the theme no-flash script would need
@@ -37,7 +37,7 @@ const config: NextConfig = {
         source: '/:locale(vi|en)/unsubscribe',
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       },
-    ];
+    ]);
   },
 };
 

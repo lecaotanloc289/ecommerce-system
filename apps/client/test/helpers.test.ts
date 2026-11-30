@@ -82,7 +82,7 @@ describe('catalog query mapping', () => {
   });
 
   it('resolves filters without waiting for the currency unless a price bound needs it', async () => {
-    const currency = vi.fn(async () => 'USD' as const);
+    const currency = vi.fn(() => Promise.resolve('USD' as const));
     expect(await resolveCatalogFilters({ sort: 'rating', min: 'abc' }, currency)).toEqual({
       sort: 'rating',
     });

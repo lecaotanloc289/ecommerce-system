@@ -58,3 +58,4 @@ Add new search/partial-index SQL as a new hand-written migration instead. `prism
 - `pnpm --filter @repo/db seed` — idempotent seed
 - `pnpm --filter @repo/db test` — vitest: seed idempotency + demo-data shape, ledger invariant, money boundary, ops-schema checks in rolled-back transactions (needs local postgres via `pnpm services:up`; `@repo/core` must be built first — `pnpm --filter @repo/core build`, or run through turbo `pnpm test`, which builds deps; the global setup applies migrations and then the seed, so every file can read `SEED_IDS` rows on an empty database)
 - `pnpm --filter @repo/db typecheck` — `tsc` for `src/` and `test/` (`test/tsconfig.json`); also needs `@repo/core` built
+- `pnpm --filter @repo/db lint` — ESLint (shared type-checked `@repo/config/eslint`), 0 warnings; needs `@repo/core` built (turbo `lint` builds deps). `tsconfig.json` extends `../config/...` by relative path so the project service can resolve `test/tsconfig.json`

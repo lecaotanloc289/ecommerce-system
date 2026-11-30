@@ -1,5 +1,6 @@
 {
-  "extends": "@repo/config/tsconfig/react.json",
+  "//": "Relative extends (not @repo/config/...) so ESLint's project service resolves base.json's own relative extends.",
+  "extends": "../../packages/config/tsconfig/react.json",
   "compilerOptions": {
     "plugins": [
       {

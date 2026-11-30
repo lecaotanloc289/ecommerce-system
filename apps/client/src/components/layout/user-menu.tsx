@@ -72,6 +72,16 @@ function AccountSlot({ search }: { search: string }) {
     );
   }
 
+  const onSignOut = async () => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      setFailed(!(await signOut()));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Popover
       open={open}
@@ -122,15 +132,7 @@ function AccountSlot({ search }: { search: string }) {
           className="mt-3"
           disabled={busy}
           iconLeft={<LogOut className="size-4" />}
-          onClick={async () => {
-            setBusy(true);
-            setFailed(false);
-            try {
-              setFailed(!(await signOut()));
-            } finally {
-              setBusy(false);
-            }
-          }}
+          onClick={() => void onSignOut()}
         >
           {t('auth.signOut')}
         </Button>

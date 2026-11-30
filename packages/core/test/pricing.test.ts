@@ -12,7 +12,7 @@ import {
   type PricingSubOrderInput,
 } from '../src/pricing';
 import { CouponSchema, type Coupon } from '../src/schemas/coupon';
-import { ulid } from './fixtures';
+import { nth, ulid } from './fixtures';
 
 const vnd = (n: number): Money => of(n, 'VND');
 const V1 = VendorIdSchema.parse(ulid(1));
@@ -204,7 +204,7 @@ describe('priceOrder', () => {
         ],
       }),
     );
-    const s = r.subOrders[0]!;
+    const s = nth(r.subOrders, 0);
     expect(s.subtotal).toEqual(vnd(250_000));
     expect(s.commission).toEqual(vnd(22_500)); // 20_000 + 2_500
     expect(s.paid).toEqual(vnd(280_000));
@@ -224,10 +224,10 @@ describe('priceOrder', () => {
         vendorCoupons: [applied(percent(1000, vendorScope(V2)))],
       }),
     );
-    expect(r.subOrders[0]!.vendorDiscount).toEqual(vnd(0));
-    expect(r.subOrders[1]!.vendorDiscount).toEqual(vnd(30_000));
-    expect(r.subOrders[1]!.commission).toEqual(vnd(13_500)); // 5% of 270_000
-    expect(r.subOrders[1]!.net).toEqual(vnd(300_000 + 20_000 - 30_000 - 13_500));
+    expect(r.subOrders[0]?.vendorDiscount).toEqual(vnd(0));
+    expect(r.subOrders[1]?.vendorDiscount).toEqual(vnd(30_000));
+    expect(r.subOrders[1]?.commission).toEqual(vnd(13_500)); // 5% of 270_000
+    expect(r.subOrders[1]?.net).toEqual(vnd(300_000 + 20_000 - 30_000 - 13_500));
     expect(r.redemptions).toHaveLength(1);
     expect(r.redemptions[0]).toMatchObject({
       scope: 'VENDOR',
@@ -246,11 +246,11 @@ describe('priceOrder', () => {
     );
     // after vendor: 80_000 + 100_000 = 180_000; platform 10% = 18_000, split 8_000 / 10_000
     const [a, b] = r.subOrders;
-    expect(a!.platformDiscount).toEqual(vnd(8_000));
-    expect(b!.platformDiscount).toEqual(vnd(10_000));
-    expect(a!.commission).toEqual(vnd(8_000)); // 10% of 80_000
-    expect(b!.commission).toEqual(vnd(10_000));
-    expect(a!.paid).toEqual(vnd(100_000 - 20_000 - 8_000));
+    expect(a?.platformDiscount).toEqual(vnd(8_000));
+    expect(b?.platformDiscount).toEqual(vnd(10_000));
+    expect(a?.commission).toEqual(vnd(8_000)); // 10% of 80_000
+    expect(b?.commission).toEqual(vnd(10_000));
+    expect(a?.paid).toEqual(vnd(100_000 - 20_000 - 8_000));
     expect(r.discountTotal).toEqual(vnd(20_000 + 18_000));
     expect(r.grandTotal).toEqual(vnd(200_000 - 38_000));
   });
@@ -262,8 +262,8 @@ describe('priceOrder', () => {
         platformCoupons: [applied(fixed(1_000_000))],
       }),
     );
-    expect(r.subOrders[0]!.platformDiscount).toEqual(vnd(10_000));
-    expect(r.subOrders[0]!.paid).toEqual(vnd(50_000));
+    expect(r.subOrders[0]?.platformDiscount).toEqual(vnd(10_000));
+    expect(r.subOrders[0]?.paid).toEqual(vnd(50_000));
   });
 
   it('rejects too many coupons with stack-limit-exceeded', () => {
@@ -365,7 +365,7 @@ describe('priceOrder', () => {
         platformCoupons: [applied(fixed(100_000))],
       }),
     );
-    const s = r.subOrders[0]!;
+    const s = nth(r.subOrders, 0);
     expect(s.vendorDiscount).toEqual(vnd(30_000));
     expect(s.platformDiscount).toEqual(vnd(0)); // nothing left to discount
     expect(s.commission).toEqual(vnd(0));
@@ -384,7 +384,7 @@ describe('priceOrder', () => {
     const floored = priceOrder(
       input({ subOrders: [so(V1, [[999, 1, 1000]])], platformCoupons: [applied(percent(1000))] }),
     );
-    expect(floored.subOrders[0]!.platformDiscount).toEqual(vnd(99)); // 99.9 -> 99
+    expect(floored.subOrders[0]?.platformDiscount).toEqual(vnd(99)); // 99.9 -> 99
   });
 
   it('two platform coupons apply sequentially on the remainder', () => {
@@ -394,7 +394,7 @@ describe('priceOrder', () => {
         platformCoupons: [applied(percent(5000)), applied(percent(5000))],
       }),
     );
-    expect(r.subOrders[0]!.platformDiscount).toEqual(vnd(75_000));
+    expect(r.subOrders[0]?.platformDiscount).toEqual(vnd(75_000));
     expect(r.redemptions.map((x) => x.discount.amount)).toEqual([50_000, 25_000]);
   });
 
@@ -427,7 +427,7 @@ describe('priceOrder', () => {
         ],
       }),
     );
-    expect(r.subOrders[0]!.commission).toEqual(vnd(6));
+    expect(r.subOrders[0]?.commission).toEqual(vnd(6));
     // vendor discount 10 over lines 25/35 -> 4/6 (4.17, 5.83): bases 21 and 29
     const d = priceOrder(
       input({
@@ -440,7 +440,7 @@ describe('priceOrder', () => {
         vendorCoupons: [applied(fixed(10, vendorScope(V1)))],
       }),
     );
-    expect(d.subOrders[0]!.commission).toEqual(vnd(2 + 3)); // 2.1 -> 2, 2.9 -> 3
+    expect(d.subOrders[0]?.commission).toEqual(vnd(2 + 3)); // 2.1 -> 2, 2.9 -> 3
   });
 
   it('commission override per line', () => {
@@ -454,7 +454,7 @@ describe('priceOrder', () => {
         ],
       }),
     );
-    expect(r.subOrders[0]!.commission).toEqual(vnd(3_000 + 15_000));
+    expect(r.subOrders[0]?.commission).toEqual(vnd(3_000 + 15_000));
   });
 
   it('throws on currency mismatch and bad quantities', () => {
@@ -536,8 +536,8 @@ describe('priceOrder hardening', () => {
         platformCoupons: [applied(percent(5000))],
       }),
     );
-    expect(r.subOrders[0]!.platformDiscount).toEqual(vnd(0));
-    expect(r.subOrders[1]!.platformDiscount).toEqual(vnd(10_000));
+    expect(r.subOrders[0]?.platformDiscount).toEqual(vnd(0));
+    expect(r.subOrders[1]?.platformDiscount).toEqual(vnd(10_000));
     const all = priceOrder(
       input({
         subOrders: [so(V1, [[10_000, 1, 1000]])],
@@ -557,7 +557,7 @@ describe('computePayoutPostings', () => {
         platformCoupons: [applied(fixed(50_000))],
       }),
     );
-    const [escrow, wallet, revenue] = computePayoutPostings(r.subOrders[0]!);
+    const [escrow, wallet, revenue] = computePayoutPostings(nth(r.subOrders, 0));
     expect(escrow).toEqual({ account: 'PLATFORM_ESCROW', amount: vnd(-50_000) });
     expect(wallet).toEqual({ account: 'VENDOR_WALLET', amount: vnd(99_000) });
     expect(revenue).toEqual({ account: 'PLATFORM_REVENUE', amount: vnd(1_000 - 50_000) });

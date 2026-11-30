@@ -12,6 +12,7 @@ import {
   RadioGroupItem,
 } from '@repo/ui';
 import { useLocale } from '@/i18n/use-locale';
+import { useClientHydration } from '@/lib/use-client-hydration';
 import { unsubscribe } from '@/lib/api/crm';
 import { describeError } from '@/lib/api/error-message';
 import {
@@ -29,6 +30,14 @@ const memory = createUnsubscribeMemory();
 /** Read token + scope once, then drop the token from the URL (see `hrefWithoutToken`). */
 function takeFromLocation() {
   return memory.take(window.location.href, (href) => window.history.replaceState(null, '', href));
+}
+
+/** The page's first phase once mounted, from the link (or what this tab remembers). */
+function readPhase(): Phase {
+  const known = takeFromLocation();
+  if (!known) return { kind: 'invalid' };
+  if (known.kind === 'done') return { kind: 'done', scope: known.scope };
+  return { kind: 'ready', link: known.link, error: null };
 }
 
 type Phase =
@@ -52,19 +61,12 @@ const SCOPE_LABEL = {
 export function UnsubscribePanel() {
   const { locale, t } = useLocale();
   const [phase, setPhase] = React.useState<Phase>({ kind: 'reading' });
-  const [scope, setScope] = React.useState<UnsubscribeScope>('MARKETING');
-
-  React.useEffect(() => {
-    const known = takeFromLocation();
-    if (!known) {
-      setPhase({ kind: 'invalid' });
-    } else if (known.kind === 'done') {
-      setPhase({ kind: 'done', scope: known.scope });
-    } else {
-      setScope(known.link.scope);
-      setPhase({ kind: 'ready', link: known.link, error: null });
-    }
-  }, []);
+  useClientHydration(setPhase, readPhase);
+  // The visitor's choice; until they pick one, the link's own scope.
+  const [chosenScope, setScope] = React.useState<UnsubscribeScope | null>(null);
+  const scope =
+    chosenScope ??
+    (phase.kind === 'ready' || phase.kind === 'submitting' ? phase.link.scope : 'MARKETING');
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();

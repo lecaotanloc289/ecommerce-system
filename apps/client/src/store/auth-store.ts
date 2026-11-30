@@ -174,7 +174,7 @@ export function createAuthStore(options: AuthStoreOptions): AuthStore {
 
   async function signOut(): Promise<boolean> {
     epoch++;
-    let confirmed = false;
+    let confirmed: boolean;
     try {
       const { response } = await api.POST('/v1/auth/logout');
       confirmed = response.ok;

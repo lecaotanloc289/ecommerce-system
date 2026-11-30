@@ -1,5 +1,5 @@
 import { describe, it, expect, afterAll } from 'vitest';
-import { Prisma } from '@prisma/client';
+import { type Prisma } from '@prisma/client';
 import { ulid } from 'ulid';
 import { prisma } from '../src/client.js';
 import { RefundStatus } from '../src/index.js';

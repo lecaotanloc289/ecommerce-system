@@ -22,12 +22,12 @@ function OrdersList() {
 
   React.useEffect(() => {
     let cancelled = false;
-    setFailed(false);
     fetchOrders().then(
       (page) => {
         if (cancelled) return;
         setOrders(page.items);
         setNextCursor(page.nextCursor);
+        setFailed(false);
       },
       () => {
         if (!cancelled) setFailed(true);

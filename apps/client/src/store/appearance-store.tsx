@@ -19,6 +19,8 @@ import {
   type SeasonalConfig,
 } from '../lib/seasonal-config';
 import { ACCENTS, SEASONAL_VISUALS, type Accent } from '../lib/seasonal-themes';
+import { useClientHydration } from '../lib/use-client-hydration';
+import { useMediaQuery } from '../lib/use-media-query';
 import { readStored, writeStored } from './persisted';
 
 /**
@@ -121,17 +123,15 @@ function legacyMode(): ColorMode | undefined {
   }
 }
 
-function useSystemDark(): boolean {
-  const [dark, setDark] = React.useState(false);
-  React.useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    setDark(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setDark(e.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-  return dark;
+/** Saved prefs, else the legacy `theme` mode, else the defaults. */
+function readAppearance(): AppearancePrefs {
+  const saved = sanitize(readStored('local', APPEARANCE_STORAGE_KEY));
+  if (saved) return saved;
+  const legacy = legacyMode();
+  return legacy ? { ...DEFAULT_APPEARANCE, mode: legacy } : DEFAULT_APPEARANCE;
 }
+
+const readToday = (): CalendarDate | null => vietnamToday(new Date());
 
 function setAttr(root: HTMLElement, name: string, value: string | null) {
   if (value === null) root.removeAttribute(name);
@@ -140,22 +140,16 @@ function setAttr(root: HTMLElement, name: string, value: string | null) {
 
 export function AppearanceProvider({ children }: { children: React.ReactNode }) {
   const [prefs, setPrefs] = React.useState<AppearancePrefs>(DEFAULT_APPEARANCE);
-  const [hydrated, setHydrated] = React.useState(false);
+  const hydrated = useClientHydration(setPrefs, readAppearance);
   const [today, setToday] = React.useState<CalendarDate | null>(null);
+  useClientHydration(setToday, readToday);
   const [preview, setPreviewState] = React.useState<SeasonalEventId | null>(null);
   const [seasonalConfig, setSeasonalConfig] = React.useState<SeasonalConfig | null>(null);
   const { locale } = useLocale();
-  const systemDark = useSystemDark();
+  const systemDark = useMediaQuery('(prefers-color-scheme: dark)');
 
+  // A tab left open across midnight (VN time) picks up the new day when it is shown again.
   React.useEffect(() => {
-    const saved = sanitize(readStored('local', APPEARANCE_STORAGE_KEY));
-    const legacy = legacyMode();
-    if (saved) setPrefs(saved);
-    else if (legacy) setPrefs({ ...DEFAULT_APPEARANCE, mode: legacy });
-    setToday(vietnamToday(new Date()));
-    setHydrated(true);
-
-    // A tab left open across midnight (VN time) picks up the new day when it is shown again.
     const refreshToday = () => {
       if (document.visibilityState !== 'visible') return;
       const next = vietnamToday(new Date());
@@ -195,7 +189,9 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
 
   const accent: Accent =
     prefs.accent !== 'auto' ? prefs.accent : event ? SEASONAL_VISUALS[event.id].accent : 'indigo';
-  const isDark = prefs.mode === 'system' ? systemDark : prefs.mode === 'dark';
+  // False until the saved prefs are in: the media query can update one render before them
+  // (a separate, sync re-render), which must not show the system mode over a saved one.
+  const isDark = hydrated && (prefs.mode === 'system' ? systemDark : prefs.mode === 'dark');
   // An `auto` accent is only known once the config says whether today's event runs; until then
   // the accent the no-flash script painted (last visit's cache) is left alone.
   const isAccentResolved = prefs.accent !== 'auto' || seasonalConfig !== null;

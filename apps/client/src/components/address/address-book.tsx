@@ -22,14 +22,13 @@ export function AddressBook() {
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
 
-  const load = React.useCallback(async () => {
-    setLoadError(false);
-    try {
-      setAddresses(sortAddresses(await listAddresses()));
-    } catch {
-      setLoadError(true);
-    }
-  }, []);
+  const load = React.useCallback(
+    () =>
+      listAddresses()
+        .then(sortAddresses)
+        .then(setAddresses, () => setLoadError(true)),
+    [],
+  );
 
   React.useEffect(() => {
     void load();
@@ -73,7 +72,14 @@ export function AddressBook() {
       <Alert variant="danger">
         <AlertDescription>
           {t('addr.loadFailed')}{' '}
-          <Button variant="link" size="sm" onClick={() => void load()}>
+          <Button
+            variant="link"
+            size="sm"
+            onClick={() => {
+              setLoadError(false);
+              void load();
+            }}
+          >
             {t('common.retry')}
           </Button>
         </AlertDescription>

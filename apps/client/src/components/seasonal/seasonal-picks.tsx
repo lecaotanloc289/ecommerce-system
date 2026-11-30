@@ -25,11 +25,17 @@ export function SeasonalPicks({ event }: { event: DisplayedEvent }) {
   const { locale, t } = useLocale();
   const { seasonalConfig } = useAppearance();
   const categories = seasonalCategories(seasonalConfig, event.id);
-  const [picks, setPicks] = React.useState<Picks | null>(null);
+  // Keyed by what was loaded: new categories or locale hide the old picks until theirs arrive.
+  const [loaded, setLoaded] = React.useState<{
+    categories: typeof categories;
+    locale: typeof locale;
+    picks: Picks;
+  } | null>(null);
+  const picks =
+    loaded && loaded.categories === categories && loaded.locale === locale ? loaded.picks : null;
 
   React.useEffect(() => {
     let isCancelled = false;
-    setPicks(null);
     void loadSeasonalPicks(
       categories,
       async (query) =>
@@ -38,8 +44,8 @@ export function SeasonalPicks({ event }: { event: DisplayedEvent }) {
           ProductSummaryPageSchema,
         ).items,
       LIMIT,
-    ).then((loaded) => {
-      if (!isCancelled) setPicks(loaded);
+    ).then((result) => {
+      if (!isCancelled) setLoaded({ categories, locale, picks: result });
     });
     return () => {
       isCancelled = true;

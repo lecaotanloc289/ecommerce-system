@@ -43,10 +43,12 @@ type Listener = () => void;
  * out). A tiny external store for `useSyncExternalStore`, so the notifications page can update the
  * badge (read all → 0, mark one → re-read) without waiting for the bell's next poll.
  */
+// Function-typed properties, not methods: `useUnreadCount` hands `get` / `subscribe` to
+// useSyncExternalStore unbound (the implementation never uses `this`).
 export interface UnreadStore {
-  get(): number | null;
-  set(count: number | null): void;
-  subscribe(listener: Listener): () => void;
+  get: () => number | null;
+  set: (count: number | null) => void;
+  subscribe: (listener: Listener) => () => void;
 }
 
 export function createUnreadStore(): UnreadStore {

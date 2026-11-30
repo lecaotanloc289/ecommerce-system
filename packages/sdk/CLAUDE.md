@@ -106,4 +106,4 @@ return proxyApiRequest(request, {
 - One tsup entry per `exports` subpath (`.`, `./proxy`); `src/proxy.ts` must not import `@repo/core` or `client.ts`.
 - `API_PROXY_SECRET_HEADER` in `src/proxy.ts` and `server/src/common/api-proxy.ts` is the same literal — change both together.
 - The proxy also drops the trusted-SSR headers `x-ssr-client-key` / `x-ssr-client-ip` (decision H4): only the storefront's server runtime may send them, never a browser. Same literals as `SSR_CLIENT_KEY_HEADER` / `SSR_CLIENT_IP_HEADER` in `server/src/common/rate-limit.ts` and `apps/client/src/lib/api/ssr-client.ts` — change all three together.
-- `lint` is still a placeholder like the other packages until ESLint lands repo-wide (T0.2).
+- `pnpm --filter @repo/sdk lint` — ESLint (shared type-checked `@repo/config/eslint`), 0 warnings; the generated `src/schema.d.ts` is ESLint-ignored. `tsconfig.json` extends `../config/...` by relative path, as in every linted package (typescript-eslint does not realpath the `@repo/config` symlink).

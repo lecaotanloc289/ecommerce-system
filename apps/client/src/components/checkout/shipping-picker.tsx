@@ -34,13 +34,16 @@ export function ShippingPicker({
     payableLines(lines).map((l) => [l.vendorId, l.vendorName] as const),
   );
 
+  // vendorIds is a new array on every render (derived from `lines`): the effect depends on this
+  // primitive key instead and rebuilds the ids from it (ULIDs never contain a comma).
+  const vendorKey = vendorIds.join(',');
+
   React.useEffect(() => {
     if (!options) return;
-    const next = resolveShipping(choices.shipping, vendorIds, options, currency);
+    const ids = vendorKey === '' ? [] : vendorKey.split(',');
+    const next = resolveShipping(choices.shipping, ids, options, currency);
     if (JSON.stringify(next) !== JSON.stringify(choices.shipping)) setShipping(next);
-    // vendorIds is derived from `lines`; the joined key keeps the dependency primitive.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options, currency, vendorIds.join(','), choices.shipping, setShipping]);
+  }, [options, currency, vendorKey, choices.shipping, setShipping]);
 
   if (failed) {
     return (

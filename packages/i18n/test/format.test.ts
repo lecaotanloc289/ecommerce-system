@@ -3,7 +3,7 @@ import { formatCompact, formatDate, formatDateTime, formatMoney } from '../src/f
 import { fromCoreLocale, intlLocale, isAppLocale, toCoreLocale } from '../src/locale';
 
 // Intl separates number and symbol with NBSP / narrow NBSP; normalise for readable assertions.
-const plain = (s: string): string => s.replace(/[  ]/g, ' ');
+const plain = (s: string): string => s.replace(/[\u00A0\u202F]/g, ' ');
 
 describe('formatMoney', () => {
   it.each([
