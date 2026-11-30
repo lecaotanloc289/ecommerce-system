@@ -154,6 +154,8 @@ Migrations are **forward-only**. Destructive changes (drop column, rename) requi
 | RustFS (S3)   | 9000 / 9001 | S3 API / web console (local `rustfsadmin` / `rustfsadmin`); buckets `kyc` (private), `media` (public read) |
 | Mailhog       | 1025 / 8025 | SMTP / web UI                                                                                              |
 
+The docker compose services (Postgres, Redis, RustFS, Mailhog) are published on `127.0.0.1` only: they run with default credentials (Redis with none), so they must not be reachable from the LAN.
+
 ---
 
 ## Documentation
