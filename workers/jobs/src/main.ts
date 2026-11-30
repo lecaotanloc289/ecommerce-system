@@ -100,9 +100,11 @@ async function main(): Promise<void> {
 
   const shutdown = new AbortController();
   const stop = (): void => {
+    if (shutdown.signal.aborted) return;
     shutdown.abort();
-    // In parallel with the dispatcher drain: the running job stops after its current row.
-    void scheduler.close();
+    // In parallel with the dispatcher drain: the running job stops after its current row. A close
+    // failure surfaces from the `await scheduler.close()` below — not as an unhandled rejection.
+    scheduler.close().catch(() => undefined);
   };
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, () => {
