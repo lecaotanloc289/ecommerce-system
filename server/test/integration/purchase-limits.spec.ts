@@ -182,6 +182,35 @@ describe('stock hoarding guards (Testcontainers)', () => {
       expect(await reserved(s.a.id)).toBe(10);
     });
 
+    it('the 24 h window: an order just inside it counts, one just outside does not', async () => {
+      const buyer = await customer();
+      const s = await shop({ stock: [100] });
+      const one = body(buyer, s, [{ variantId: s.a.id, quantity: 1 }]);
+      const ids: string[] = [];
+      for (let i = 0; i < MAX_UNPAID_ORDERS_PER_DAY; i += 1) {
+        const id = await placed(buyer, one);
+        ids.push(id);
+        expect((await post(buyer.headers, `/v1/orders/${id}/cancel`)).statusCode).toBe(200);
+      }
+      const oldest = ids[0] ?? '';
+
+      // One minute inside the window (well above test latency): still counted, and it is the order
+      // whose exit `retryAt` announces.
+      const inside = new Date(Date.now() - UNPAID_ORDERS_WINDOW_MS + 60_000);
+      await t.db.order.update({ where: { id: oldest }, data: { createdAt: inside } });
+      const refused = await checkout(buyer, one);
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json<ErrorBody>().params).toEqual({
+        limit: MAX_UNPAID_ORDERS_PER_DAY,
+        retryAt: new Date(inside.getTime() + UNPAID_ORDERS_WINDOW_MS).toISOString(),
+      });
+
+      // One millisecond past the window: no longer counted.
+      const outside = new Date(Date.now() - UNPAID_ORDERS_WINDOW_MS - 1);
+      await t.db.order.update({ where: { id: oldest }, data: { createdAt: outside } });
+      await placed(buyer, one);
+    });
+
     it('counts unpaid orders only: not paid ones, nor cancelled ones the money reached', async () => {
       const buyer = await customer();
       const s = await shop({ stock: [100] });
@@ -347,6 +376,83 @@ describe('stock hoarding guards (Testcontainers)', () => {
       await placed(other, body(other, s, [{ variantId: b.id, quantity: 5 }]));
     });
 
+    it('refuses a first order that alone is over the limit (alreadyOrdered 0), reserving nothing', async () => {
+      const buyer = await customer();
+      const s = await shop({ stock: [20], maxPerCustomer: 3 });
+      const refused = await checkout(buyer, body(buyer, s, [{ variantId: s.a.id, quantity: 4 }]));
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json<ErrorBody>()).toEqual({
+        errorCode: 'checkout.error.purchase-limit-exceeded',
+        params: { productId: s.product.id, limit: 3, alreadyOrdered: 0 },
+      });
+      expect(await t.db.order.count()).toBe(0);
+      expect(await reserved(s.a.id)).toBe(0);
+      await placed(buyer, body(buyer, s, [{ variantId: s.a.id, quantity: 3 }]));
+    });
+
+    it('two vendors, two limited products: names the one over its limit and rolls back everything', async () => {
+      const buyer = await customer();
+      const ok = await shop({ stock: [20], maxPerCustomer: 5 });
+      const over = await shop({ stock: [20], maxPerCustomer: 2 });
+      const payload = {
+        items: [
+          { variantId: ok.a.id, quantity: 5 },
+          { variantId: over.a.id, quantity: 3 },
+        ],
+        addressId: buyer.address.id,
+        shippingMethodIds: [ok.method.id, over.method.id],
+        provider: 'VNPAY',
+      };
+      const refused = await checkout(buyer, payload);
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json<ErrorBody>()).toEqual({
+        errorCode: 'checkout.error.purchase-limit-exceeded',
+        params: { productId: over.product.id, limit: 2, alreadyOrdered: 0 },
+      });
+      expect(await t.db.order.count()).toBe(0);
+      expect(await t.db.subOrder.count()).toBe(0);
+      expect(await t.db.payment.count()).toBe(0);
+      expect(await t.db.outboxEvent.count()).toBe(0);
+      expect(await reserved(ok.a.id)).toBe(0);
+      expect(await reserved(over.a.id)).toBe(0);
+
+      const fixed = {
+        ...payload,
+        items: [payload.items[0], { variantId: over.a.id, quantity: 2 }],
+      };
+      await placed(buyer, fixed);
+      expect(await reserved(ok.a.id)).toBe(5);
+      expect(await reserved(over.a.id)).toBe(2);
+    });
+
+    it.each([
+      ['PAID', 1],
+      ['PROCESSING', 1],
+      ['SHIPPED', 1],
+      ['DELIVERED', 1],
+      ['COMPLETED', 1],
+      ['REFUNDED', 0],
+      ['CANCELLED', 0],
+    ] as const)('a %s sub-order counts %i unit toward the limit', async (status, counted) => {
+      const buyer = await customer();
+      const s = await shop({ stock: [20], maxPerCustomer: 2 });
+      const earlier = await placed(buyer, body(buyer, s, [{ variantId: s.a.id, quantity: 1 }]));
+      // Moved directly: the limit only reads sub-order statuses.
+      await t.db.subOrder.updateMany({ where: { orderId: earlier }, data: { status } });
+
+      const two = await checkout(buyer, body(buyer, s, [{ variantId: s.a.id, quantity: 2 }]));
+      if (counted === 0) {
+        expect(two.statusCode).toBe(201);
+      } else {
+        expect(two.statusCode).toBe(409);
+        expect(two.json<ErrorBody>().params).toEqual({
+          productId: s.product.id,
+          limit: 2,
+          alreadyOrdered: 1,
+        });
+      }
+    });
+
     it('a product without a limit only answers to stock', async () => {
       const buyer = await customer();
       const s = await shop({ stock: [200] });
@@ -446,6 +552,37 @@ describe('stock hoarding guards (Testcontainers)', () => {
       expect(
         merged.cart.groups.flatMap((g) => g.lines).map((l) => [l.variantId, l.quantity]),
       ).toEqual([[s.a.id, 3]]);
+    });
+  });
+
+  describe('cart merge above a lowered limit', () => {
+    it('never lowers the existing lines and adds nothing more of that product', async () => {
+      const buyer = await customer();
+      const s = await shop({ stock: [10, 10], maxPerCustomer: 3 });
+      const b = s.b;
+      if (!b) throw new Error('second variant missing');
+      expect(
+        (await put(buyer.headers, `/v1/cart/items/${s.a.id}`, { quantity: 3 })).statusCode,
+      ).toBe(200);
+      await t.db.product.update({ where: { id: s.product.id }, data: { maxPerCustomer: 1 } });
+
+      const res = await post(buyer.headers, '/v1/cart/merge', {
+        items: [
+          { variantId: s.a.id, quantity: 1 },
+          { variantId: b.id, quantity: 1 },
+        ],
+      });
+      expect(res.statusCode).toBe(200);
+      const merged = res.json<MergeBody>();
+      expect(merged.adjustments).toEqual([
+        { variantId: s.a.id, reason: 'CLAMPED', requestedQuantity: 4, appliedQuantity: 3 },
+        { variantId: b.id, reason: 'CLAMPED', requestedQuantity: 1, appliedQuantity: 0 },
+      ]);
+      expect(
+        merged.cart.groups
+          .flatMap((g) => g.lines)
+          .map((l) => [l.variantId, l.quantity, l.maxPerCustomer]),
+      ).toEqual([[s.a.id, 3, 1]]);
     });
   });
 
