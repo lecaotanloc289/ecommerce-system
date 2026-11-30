@@ -87,7 +87,10 @@ SET attempts = 0, next_attempt_at = now() AT TIME ZONE 'UTC' WHERE id = '…'`.
    default crash left the batch's claims leased for 5 min. With a stalled Redis the exit still
    waits on the BullMQ connection (no command timeout by design: closing the BullMQ workers, its
    `QUIT`) until `kill_timeout`; the outbox drain before it is bounded (the live handlers' Redis
-   commands time out, see "Live shopping").
+   commands time out, see "Live shopping"). After an unhandled rejection nobody sends that kill,
+   so the worker exits 1 by itself 90 s after it (`REJECTION_EXIT_MS` in `src/main.ts`, =
+   `kill_timeout`) if the stop has not finished — otherwise it would stay up with the dispatcher
+   stopped instead of being restarted by Fly.
 
 Delivery is **at-least-once** for effects outside the DB (email, provider session) and
 exactly-once for writes through `ctx.tx`. Handlers must be idempotent: re-read current state, act

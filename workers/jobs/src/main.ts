@@ -10,6 +10,9 @@ import { OutboxDispatcher } from './outbox/dispatcher';
 import { createProviders } from './payments/providers';
 import { connectRedis } from './redis';
 
+/** Upper bound for the stop after an unhandled rejection (= `kill_timeout` in `fly.toml`). */
+const REJECTION_EXIT_MS = 90_000;
+
 /**
  * Worker entry: validate env, wire dependencies, start the scheduled jobs and the live grace
  * worker, and run the outbox dispatcher until SIGTERM/SIGINT.
@@ -115,10 +118,19 @@ async function main(): Promise<void> {
   // A bug, but not one that should cost the in-flight batch: stop like on SIGTERM (claimed events
   // finish or are handed back) and exit 1, instead of Node's default crash, which leaves the
   // batch's claims leased for 5 min and prints an unstructured stack.
+  // Unlike SIGTERM, nothing kills the process if that drain hangs (a stalled Redis blocks the
+  // BullMQ close for ever): exit anyway after the same budget as `fly.toml` `kill_timeout`, so Fly
+  // restarts the worker instead of leaving it up with the dispatcher stopped. Unref'd: a drain
+  // that finishes exits at once.
+  let forcedExit: NodeJS.Timeout | null = null;
   process.on('unhandledRejection', (reason) => {
     log.fatal({ err: describeError(reason) }, 'unhandled promise rejection: shutting down');
     process.exitCode = 1;
     stop();
+    forcedExit ??= setTimeout(() => {
+      log.error({ afterMs: REJECTION_EXIT_MS }, 'shutdown did not finish in time: exiting');
+      process.exit(1);
+    }, REJECTION_EXIT_MS).unref();
   });
 
   try {
