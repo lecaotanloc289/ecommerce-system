@@ -5465,7 +5465,8 @@
             "enum": [
               "kyc",
               "product-image",
-              "vendor-logo"
+              "vendor-logo",
+              "vendor-banner"
             ],
             "type": "string"
           },
@@ -8649,6 +8650,17 @@
       "VendorDetailDto_Output": {
         "additionalProperties": false,
         "properties": {
+          "bannerUrl": {
+            "anyOf": [
+              {
+                "format": "uri",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "description": {
             "type": [
               "string",
@@ -8790,10 +8802,28 @@
             ],
             "type": "object"
           },
+          "returnPolicy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shippingPolicy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "slug": {
             "maxLength": 160,
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
             "type": "string"
+          },
+          "supportHours": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -8802,6 +8832,10 @@
           "displayName",
           "logoUrl",
           "description",
+          "bannerUrl",
+          "returnPolicy",
+          "shippingPolicy",
+          "supportHours",
           "products"
         ],
         "type": "object"
@@ -14724,7 +14758,7 @@
     },
     "/v1/uploads/presign": {
       "post": {
-        "description": "`kyc` requires CUSTOMER; `product-image` / `vendor-logo` require VENDOR_OWNER or VENDOR_STAFF (vendor taken from the access token). The PUT body must be exactly `size` bytes.",
+        "description": "`kyc` requires CUSTOMER; `product-image` / `vendor-logo` / `vendor-banner` require VENDOR_OWNER or VENDOR_STAFF (vendor taken from the access token). The PUT body must be exactly `size` bytes.",
         "operationId": "UploadsController_presign",
         "parameters": [],
         "requestBody": {

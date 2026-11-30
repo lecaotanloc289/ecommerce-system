@@ -108,8 +108,15 @@ export const ProductDetailSchema = ProductSchema.extend({
 });
 export type ProductDetail = z.infer<typeof ProductDetailSchema>;
 
-/** `GET /v1/vendors/:slug` — shop header plus one page of its products. */
+/**
+ * `GET /v1/vendors/:slug` — shop header plus one page of its products. The shop profile texts
+ * (T11.3) are resolved to `locale` (a missing en text falls back to vi); `null` = none.
+ */
 export const VendorDetailSchema = VendorPublicSchema.extend({
+  bannerUrl: HttpUrlSchema.nullable(),
+  returnPolicy: z.string().nullable(),
+  shippingPolicy: z.string().nullable(),
+  supportHours: z.string().nullable(),
   products: ProductSummaryPageSchema,
 });
 export type VendorDetail = z.infer<typeof VendorDetailSchema>;

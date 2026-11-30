@@ -115,6 +115,14 @@ export const errorsEn: ErrorMessages = {
   'live.error.webhook-signature-invalid': 'We couldn’t verify this request from the video service.',
   'live.error.stream-provider-unavailable':
     'The video service is temporarily unavailable. Please try again later.',
+  'category.error.not-found': 'This category does not exist.',
+  'category.error.cycle': 'A category cannot be moved under itself or one of its subcategories.',
+  'category.error.archived': 'This category is archived. Restore it (or its parent) first.',
+  'category.error.has-active-children': 'Archive its subcategories first.',
+  'category.error.in-use':
+    'This category still has products or subcategories, so it can only be archived.',
+  'coupon.error.in-use':
+    'This voucher has already been used: only its end date, usage limits and on/off switch can change.',
 };
 
 export const errorsVi: ErrorMessages = {
@@ -227,4 +235,12 @@ export const errorsVi: ErrorMessages = {
   'live.error.webhook-signature-invalid': 'Không thể xác thực yêu cầu từ dịch vụ video.',
   'live.error.stream-provider-unavailable':
     'Dịch vụ video tạm thời gián đoạn. Vui lòng thử lại sau.',
+  'category.error.not-found': 'Danh mục không tồn tại.',
+  'category.error.cycle': 'Không thể chuyển danh mục vào chính nó hoặc danh mục con của nó.',
+  'category.error.archived':
+    'Danh mục đã được lưu trữ. Hãy khôi phục nó (hoặc danh mục cha) trước.',
+  'category.error.has-active-children': 'Hãy lưu trữ các danh mục con trước.',
+  'category.error.in-use': 'Danh mục vẫn còn sản phẩm hoặc danh mục con, chỉ có thể lưu trữ.',
+  'coupon.error.in-use':
+    'Mã giảm giá đã có lượt dùng: chỉ được đổi ngày kết thúc, giới hạn lượt dùng và trạng thái bật / tắt.',
 };

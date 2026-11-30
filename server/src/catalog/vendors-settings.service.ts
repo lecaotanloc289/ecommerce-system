@@ -6,9 +6,15 @@ import {
   type PlatformSettingsPublic,
   type VendorDetail,
   type VendorProductsQuery,
+  type CatalogLocale,
 } from '@repo/core';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProductsService } from './products.service';
+
+/** A per-locale shop text in `locale`; a missing en text falls back to vi (like translations). */
+function localized(vi: string | null, en: string | null, locale: CatalogLocale): string | null {
+  return locale === 'en' ? (en ?? vi) : vi;
+}
 
 @Injectable()
 export class VendorsPublicService {
@@ -28,6 +34,10 @@ export class VendorsPublicService {
       displayName: vendor.displayName,
       logoUrl: vendor.logoUrl,
       description: vendor.description,
+      bannerUrl: vendor.bannerUrl,
+      returnPolicy: localized(vendor.returnPolicyVi, vendor.returnPolicyEn, query.locale),
+      shippingPolicy: localized(vendor.shippingPolicyVi, vendor.shippingPolicyEn, query.locale),
+      supportHours: vendor.supportHours,
       products,
     });
   }

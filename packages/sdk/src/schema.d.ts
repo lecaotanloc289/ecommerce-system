@@ -1323,7 +1323,7 @@ export interface paths {
         put?: never;
         /**
          * Presign an upload (PUT to the returned URL with the returned headers)
-         * @description `kyc` requires CUSTOMER; `product-image` / `vendor-logo` require VENDOR_OWNER or VENDOR_STAFF (vendor taken from the access token). The PUT body must be exactly `size` bytes.
+         * @description `kyc` requires CUSTOMER; `product-image` / `vendor-logo` / `vendor-banner` require VENDOR_OWNER or VENDOR_STAFF (vendor taken from the access token). The PUT body must be exactly `size` bytes.
          */
         post: operations["UploadsController_presign"];
         delete?: never;
@@ -3383,7 +3383,7 @@ export interface components {
         PresignRequestDto: {
             contentType: string;
             /** @enum {string} */
-            purpose: "kyc" | "product-image" | "vendor-logo";
+            purpose: "kyc" | "product-image" | "vendor-logo" | "vendor-banner";
             size: number;
         };
         PresignResponseDto_Output: {
@@ -3959,6 +3959,7 @@ export interface components {
             slug: string;
         };
         VendorDetailDto_Output: {
+            bannerUrl: string | null;
             description: string | null;
             displayName: string;
             id: string;
@@ -3982,7 +3983,10 @@ export interface components {
                 }[];
                 nextCursor: string | null;
             };
+            returnPolicy: string | null;
+            shippingPolicy: string | null;
             slug: string;
+            supportHours: string | null;
         };
         VendorLiveSessionDto_Output: {
             /** Format: date-time */

@@ -119,6 +119,13 @@ export const ERROR_CODES = [
   'live.error.chat-muted',
   'live.error.webhook-signature-invalid',
   'live.error.stream-provider-unavailable',
+  // content admin (plan 2026-11-30 T11.3)
+  'category.error.not-found',
+  'category.error.cycle',
+  'category.error.archived',
+  'category.error.has-active-children',
+  'category.error.in-use',
+  'coupon.error.in-use',
 ] as const;
 
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
@@ -220,6 +227,12 @@ export const ERROR_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   'live.error.chat-muted': 403,
   'live.error.webhook-signature-invalid': 401,
   'live.error.stream-provider-unavailable': 503,
+  'category.error.not-found': 404,
+  'category.error.cycle': 422,
+  'category.error.archived': 409,
+  'category.error.has-active-children': 409,
+  'category.error.in-use': 409,
+  'coupon.error.in-use': 409,
 };
 
 /** Interpolation values for the translated message (e.g. `{ sku, available }`). */

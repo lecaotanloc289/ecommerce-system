@@ -23,7 +23,8 @@ export class UploadsController {
   @ApiOperation({
     summary: 'Presign an upload (PUT to the returned URL with the returned headers)',
     description:
-      '`kyc` requires CUSTOMER; `product-image` / `vendor-logo` require VENDOR_OWNER or VENDOR_STAFF ' +
+      '`kyc` requires CUSTOMER; `product-image` / `vendor-logo` / `vendor-banner` require VENDOR_OWNER ' +
+      'or VENDOR_STAFF ' +
       '(vendor taken from the access token). The PUT body must be exactly `size` bytes.',
   })
   @ApiBearerAuth(BEARER_AUTH)
