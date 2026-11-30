@@ -290,8 +290,14 @@ export class VendorProductsService {
         throw new DomainError('common.error.conflict', { field: 'slug', locale: t.locale });
     }
 
-    // Categories must exist.
-    const categories = await tx.category.count({ where: { id: { in: body.categoryIds } } });
+    // Categories must exist and be live; an archived one (T11.3) may only stay on a product
+    // that already had it (a re-save must not fail), never be newly linked.
+    const categories = await tx.category.count({
+      where: {
+        id: { in: body.categoryIds },
+        OR: [{ archivedAt: null }, { products: { some: { productId } } }],
+      },
+    });
     if (categories !== body.categoryIds.length) throw invalid('categoryIds');
 
     // Variants: resolve ids (explicit id, else same-product sku), then check sku clashes.

@@ -23,9 +23,14 @@ interface Loaded {
 export class CategoriesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** All categories (a small table) resolved to `locale`, ordered by sortOrder then id. */
+  /**
+   * All live categories (a small table) resolved to `locale`, ordered by sortOrder then id.
+   * Archived ones (T11.3) are not public: absent from the tree, 404 on detail. An admin never
+   * leaves a live category under an archived one, so no subtree is orphaned.
+   */
   private async loadAll(locale: CatalogLocale): Promise<Loaded[]> {
     const rows = await this.prisma.client.category.findMany({
+      where: { archivedAt: null },
       include: { translations: true },
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     });
@@ -87,6 +92,7 @@ export class CategoriesService {
    */
   async descendantIds(slug: string): Promise<string[] | null> {
     const rows = await this.prisma.client.category.findMany({
+      where: { archivedAt: null },
       select: { id: true, parentId: true, translations: { select: { slug: true } } },
     });
     const root = rows.find((r) => r.translations.some((t) => t.slug === slug));

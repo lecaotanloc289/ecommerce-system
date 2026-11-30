@@ -10,6 +10,8 @@ import { PlatformUsersController } from './platform-users.controller';
 import { PlatformUsersService } from './platform-users.service';
 import { PlatformVendorsController } from './platform-vendors.controller';
 import { PlatformVendorsService } from './platform-vendors.service';
+import { PlatformCategoriesController } from './platform-categories.controller';
+import { PlatformCategoriesService } from './platform-categories.service';
 
 /** Platform admin API (`/v1/platform/*`) except vendor applications (own module) and refunds. */
 @Module({
@@ -20,6 +22,7 @@ import { PlatformVendorsService } from './platform-vendors.service';
     PlatformProductsController,
     PlatformOrdersController,
     PlatformUsersController,
+    PlatformCategoriesController,
   ],
   providers: [
     PlatformSettingsService,
@@ -27,6 +30,7 @@ import { PlatformVendorsService } from './platform-vendors.service';
     PlatformProductsService,
     PlatformOrdersService,
     PlatformUsersService,
+    PlatformCategoriesService,
   ],
 })
 export class PlatformModule {}
