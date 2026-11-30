@@ -10,6 +10,7 @@ import {
   VendorApplicationIdSchema,
   VendorIdSchema,
   VendorInvitationIdSchema,
+  VendorWithdrawalIdSchema,
 } from '../ids';
 
 // Payloads of `outbox_events` rows (Golden Rule #9). Written by the API inside the business
@@ -152,6 +153,19 @@ export const CrmCampaignScheduledEventSchema = z.object({
 });
 export type CrmCampaignScheduledEvent = z.infer<typeof CrmCampaignScheduledEventSchema>;
 
+export const VENDOR_WITHDRAWAL_AGGREGATE_TYPE = 'vendor-withdrawal';
+
+/**
+ * `vendor.withdrawal.paid` / `vendor.withdrawal.rejected` (aggregateId = withdrawalId, T11.1 G3):
+ * a PLATFORM_ADMIN marked the withdrawal paid (bank transfer done) or rejected it (money back in
+ * the wallet); the worker emails the shop owner.
+ */
+export const VendorWithdrawalEventSchema = z.object({
+  withdrawalId: VendorWithdrawalIdSchema,
+  vendorId: VendorIdSchema,
+});
+export type VendorWithdrawalEvent = z.infer<typeof VendorWithdrawalEventSchema>;
+
 /** Event type → payload schema, for the dispatcher's handler table. */
 export const OUTBOX_EVENT_SCHEMAS = {
   'order.created': OrderCreatedEventSchema,
@@ -167,5 +181,7 @@ export const OUTBOX_EVENT_SCHEMAS = {
   'vendor.application.rejected': VendorApplicationRejectedEventSchema,
   'vendor.invitation.created': VendorInvitationCreatedEventSchema,
   'crm.campaign.scheduled': CrmCampaignScheduledEventSchema,
+  'vendor.withdrawal.paid': VendorWithdrawalEventSchema,
+  'vendor.withdrawal.rejected': VendorWithdrawalEventSchema,
 } as const;
 export type OutboxEventType = keyof typeof OUTBOX_EVENT_SCHEMAS;

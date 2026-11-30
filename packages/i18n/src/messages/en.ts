@@ -785,7 +785,21 @@ export const en = {
     payoutReleased: {
       subject: 'Payout released for order {orderId}',
       intro: '{amount} for order {orderId} has been added to the {vendor} wallet.',
+      taxWithheld:
+        'Tax withheld and paid to the tax authority on your behalf: {tax} (of a {gross} payout).',
     },
+    withdrawalPaid: {
+      subject: 'Your withdrawal of {amount} has been paid',
+      intro: 'We transferred {amount} from the {vendor} wallet to {bank} account {account}.',
+      reference: 'Transfer reference: {reference}.',
+    },
+    withdrawalRejected: {
+      subject: 'Your withdrawal of {amount} was not approved',
+      intro:
+        'Your withdrawal of {amount} from the {vendor} wallet was rejected; the money is back in the wallet.',
+      reason: 'Reason: {reason}',
+    },
+    viewWallet: 'Open your wallet',
   },
   /** Shared form field problems (core schema issues are mapped to one of these). */
   form: {
@@ -1372,6 +1386,9 @@ export const en = {
         platformEscrow: 'Platform escrow',
         vendorWallet: 'Shop wallet',
         platformRevenue: 'Platform revenue',
+        taxPayable: 'Tax payable',
+        payoutClearing: 'Withdrawals in transit',
+        vendorBank: 'Shop bank account',
       },
       ledgerType: {
         escrowIn: 'Escrow in',
@@ -1379,6 +1396,10 @@ export const en = {
         commission: 'Commission',
         refund: 'Refund',
         adjustment: 'Adjustment',
+        taxWithholding: 'Tax withheld',
+        withdrawal: 'Withdrawal',
+        withdrawalReversal: 'Withdrawal returned',
+        withdrawalPaid: 'Withdrawal paid',
       },
       dashboard: {
         pendingApplications: 'Applications to review',
@@ -1523,6 +1544,16 @@ export const en = {
         currenciesRequired: 'Select at least one currency.',
         defaultNotSupported: 'The default currency must be one of the supported currencies.',
         updatedAt: 'Last updated {date}',
+        payoutsHeading: 'Payouts and tax',
+        withholdHint:
+          'Withheld from each payout to household and individual shops, as a share of the goods value (excluding shipping). Companies are not withheld. Confirm the rates with your accountant.',
+        vatWithhold: 'VAT withheld (%)',
+        pitWithhold: 'Personal income tax withheld (%)',
+        withholdInvalid: 'Enter a percentage between 0 and 10 with up to 2 decimals.',
+        minWithdrawal: 'Minimum withdrawal',
+        minWithdrawalCurrency: 'Minimum withdrawal currency',
+        minWithdrawalHint: 'Applies to shop wallets in this currency only.',
+        amountInvalid: 'Enter an exact amount without extra decimals.',
       },
       seasonalEvents: {
         description:
@@ -1730,6 +1761,10 @@ export const en = {
         COMMISSION: 'Commission',
         REFUND: 'Refund',
         ADJUSTMENT: 'Adjustment',
+        TAX_WITHHOLDING: 'Tax withheld',
+        WITHDRAWAL: 'Withdrawal',
+        WITHDRAWAL_REVERSAL: 'Withdrawal returned',
+        WITHDRAWAL_PAID: 'Withdrawal paid',
       },
       dashboard: {
         toAccept: 'Paid orders to accept',
@@ -1897,6 +1932,145 @@ export const en = {
         revoke: 'Revoke',
         revokeFor: 'Revoke invitation for {email}',
         revoked: 'Invitation revoked.',
+      },
+    },
+    /** Payouts: bank account, withdrawals, tax withholding (T11.1). */
+    payouts: {
+      nav: 'Payouts',
+      heading: 'Payouts',
+      pendingBeforeTax:
+        'Before tax: household and individual shops have VAT and personal income tax withheld when the payout is released.',
+      common: {
+        amount: 'Amount',
+        bank: 'Bank account',
+        status: 'Status',
+        actions: 'Actions',
+        reference: 'Transfer {reference}',
+        reason: 'Reason: {reason}',
+      },
+      status: {
+        REQUESTED: 'Requested',
+        APPROVED: 'Approved',
+        PAID: 'Paid',
+        REJECTED: 'Rejected',
+        CANCELLED: 'Cancelled',
+      },
+      taxpayer: {
+        HOUSEHOLD: 'Household business',
+        INDIVIDUAL: 'Individual',
+        COMPANY: 'Company',
+        unset: 'Taxpayer type not set — payouts on hold',
+      },
+      bankStatus: {
+        NONE: 'No bank account',
+        UNVERIFIED: 'Not verified',
+        VERIFIED: 'Verified',
+      },
+      bank: {
+        heading: 'Payout bank account',
+        none: 'No bank account yet. Add one to withdraw your balance.',
+        unverifiedHint: 'The platform verifies the account before you can withdraw.',
+        add: 'Add bank account',
+        edit: 'Change',
+        title: 'Payout bank account',
+        description:
+          'Withdrawals are transferred to this account. Changing it means the platform has to verify it again.',
+        bankName: 'Bank',
+        accountNumber: 'Account number',
+        accountNumberHint: 'Digits only, 6 to 24.',
+        accountHolder: 'Account holder',
+        invalid: 'Please check this field.',
+        save: 'Save',
+        saved: 'Bank account saved.',
+      },
+      withdraw: {
+        heading: 'Withdrawals',
+        action: 'Withdraw',
+        title: 'Withdraw to your bank account',
+        description:
+          '{balance} available. The amount leaves your wallet now and comes back if the platform rejects it or you cancel it.',
+        amountInvalid: 'Enter an exact amount above zero and not more than your balance.',
+        submit: 'Request withdrawal',
+        requested: 'Withdrawal requested.',
+        needsVerifiedBank: 'A verified bank account is needed.',
+        openRequest: 'A withdrawal is already in progress.',
+        noBalance: 'Nothing to withdraw yet.',
+        date: 'Requested',
+        cancel: 'Cancel withdrawal',
+        cancelTitle: 'Cancel this withdrawal?',
+        cancelDescription: '{amount} goes back to your wallet.',
+        cancelled: 'Withdrawal cancelled.',
+      },
+      platform: {
+        description:
+          'Approve requests, transfer the money outside the platform (export the approved ones as CSV for the bank), then mark each one paid with its transfer reference.',
+        exportCsv: 'Export CSV',
+        requested: 'Requested',
+        approve: 'Approve',
+        approved: 'Withdrawal approved.',
+        reject: 'Reject',
+        rejectTitle: 'Reject withdrawal',
+        rejectDescription:
+          '{amount} goes back to the wallet of {shop}; the shop is emailed the reason.',
+        rejected: 'Withdrawal rejected.',
+        markPaid: 'Mark paid',
+        markPaidTitle: 'Mark withdrawal paid',
+        markPaidDescription:
+          'Only after you transferred {amount} to {shop}. Enter the bank transfer reference.',
+        transferReference: 'Transfer reference',
+        transferReferenceRequired: 'Enter the transfer reference (up to 100 characters).',
+        paid: 'Withdrawal marked paid.',
+        transferFailed: 'Transfer failed',
+        transferFailedTitle: 'Bank transfer failed',
+        transferFailedDescription:
+          'Use this only if {amount} never reached {shop} (the bank returned or refused the transfer, or it was never sent). The money goes back to the shop wallet, the shop is emailed the reason and can request again.',
+        transferFailedReason: 'What happened (bank reference, reason)',
+        nothingTransferred: 'I confirm no money reached the shop for this withdrawal.',
+        nothingTransferredRequired: 'Confirm that nothing was transferred.',
+        transferFailedDone: 'Withdrawal reversed: the money is back in the shop wallet.',
+      },
+      vendor: {
+        column: 'Payouts',
+        manage: 'Payout settings',
+        title: 'Payout settings — {shop}',
+        description:
+          'Verify the bank account withdrawals go to, and set who files the shop’s taxes.',
+        noBank: 'The shop has not entered a bank account yet.',
+        verify: 'Verify bank account',
+        verifyHint:
+          'Check the number and the holder name against the shop’s documents before verifying.',
+        verified: 'Bank account verified.',
+        verifiedAt: 'Verified {date}',
+        taxpayerLabel: 'Taxpayer type',
+        taxpayerHint:
+          'Household businesses and individuals have VAT and personal income tax withheld from each payout; companies do not. Applies to payouts from now on.',
+        saveTaxpayer: 'Save taxpayer type',
+        taxpayerSaved: 'Taxpayer type saved.',
+        taxpayerChoose: 'Choose a taxpayer type',
+        taxpayerUnsetHint:
+          'Not confirmed yet: this shop predates tax withholding, so its payouts are on hold until you choose.',
+      },
+      tax: {
+        nav: 'Tax withheld',
+        description:
+          'Tax withheld from payouts to household and individual shops, per shop, for the period you choose (Vietnam dates, both included).',
+        accountantNote:
+          'Rates and the tax base (goods value, excluding shipping) follow the platform settings and must be confirmed by your accountant before filing.',
+        from: 'From',
+        to: 'To',
+        apply: 'Show',
+        exportCsv: 'Export CSV',
+        periodInvalid: 'Pick a start date on or before the end date, at most 366 days apart.',
+        type: 'Taxpayer type',
+        payouts: 'Payouts',
+        base: 'Goods value',
+        vat: 'VAT',
+        pit: 'PIT',
+        total: 'Total withheld',
+        totals: 'Totals',
+        totalLine:
+          '{currency}: {count} payouts, goods value {base}, VAT {vat}, PIT {pit}, total {total}',
+        empty: 'No tax was withheld in this period.',
       },
     },
   },

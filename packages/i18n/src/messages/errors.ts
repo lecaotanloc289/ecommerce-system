@@ -115,6 +115,17 @@ export const errorsEn: ErrorMessages = {
   'live.error.webhook-signature-invalid': 'We couldn’t verify this request from the video service.',
   'live.error.stream-provider-unavailable':
     'The video service is temporarily unavailable. Please try again later.',
+  'withdrawal.error.not-found': 'Withdrawal not found.',
+  'withdrawal.error.invalid-status': 'This withdrawal can no longer be changed this way.',
+  'withdrawal.error.open-request-exists':
+    'You already have a withdrawal in progress. Wait until it is paid or cancel it first.',
+  'withdrawal.error.insufficient-balance': 'The amount is more than your wallet balance.',
+  'withdrawal.error.below-minimum': 'The amount is below the minimum withdrawal.',
+  'withdrawal.error.bank-account-missing': 'Add a bank account before withdrawing.',
+  'withdrawal.error.bank-account-not-verified':
+    'Your bank account has not been verified by the platform yet.',
+  'withdrawal.error.bank-account-changed':
+    'The bank account was changed after you opened it. Review the new details and try again.',
 };
 
 export const errorsVi: ErrorMessages = {
@@ -227,4 +238,15 @@ export const errorsVi: ErrorMessages = {
   'live.error.webhook-signature-invalid': 'Không thể xác thực yêu cầu từ dịch vụ video.',
   'live.error.stream-provider-unavailable':
     'Dịch vụ video tạm thời gián đoạn. Vui lòng thử lại sau.',
+  'withdrawal.error.not-found': 'Không tìm thấy yêu cầu rút tiền.',
+  'withdrawal.error.invalid-status': 'Yêu cầu rút tiền này không còn thay đổi theo cách này được.',
+  'withdrawal.error.open-request-exists':
+    'Bạn đang có một yêu cầu rút tiền chưa xong. Hãy chờ được chi hoặc huỷ yêu cầu đó trước.',
+  'withdrawal.error.insufficient-balance': 'Số tiền lớn hơn số dư ví.',
+  'withdrawal.error.below-minimum': 'Số tiền thấp hơn mức rút tối thiểu.',
+  'withdrawal.error.bank-account-missing': 'Hãy thêm tài khoản ngân hàng trước khi rút tiền.',
+  'withdrawal.error.bank-account-not-verified':
+    'Tài khoản ngân hàng của bạn chưa được sàn xác minh.',
+  'withdrawal.error.bank-account-changed':
+    'Tài khoản ngân hàng đã bị thay đổi sau khi bạn mở. Hãy xem lại thông tin mới rồi thử lại.',
 };

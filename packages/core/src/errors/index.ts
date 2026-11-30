@@ -119,6 +119,15 @@ export const ERROR_CODES = [
   'live.error.chat-muted',
   'live.error.webhook-signature-invalid',
   'live.error.stream-provider-unavailable',
+  // vendor withdrawals (T11.1, G3)
+  'withdrawal.error.not-found',
+  'withdrawal.error.invalid-status',
+  'withdrawal.error.open-request-exists',
+  'withdrawal.error.insufficient-balance',
+  'withdrawal.error.below-minimum',
+  'withdrawal.error.bank-account-missing',
+  'withdrawal.error.bank-account-not-verified',
+  'withdrawal.error.bank-account-changed',
 ] as const;
 
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
@@ -220,6 +229,15 @@ export const ERROR_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   'live.error.chat-muted': 403,
   'live.error.webhook-signature-invalid': 401,
   'live.error.stream-provider-unavailable': 503,
+  // vendor withdrawals
+  'withdrawal.error.not-found': 404,
+  'withdrawal.error.invalid-status': 409,
+  'withdrawal.error.open-request-exists': 409,
+  'withdrawal.error.insufficient-balance': 409,
+  'withdrawal.error.below-minimum': 422,
+  'withdrawal.error.bank-account-missing': 409,
+  'withdrawal.error.bank-account-not-verified': 409,
+  'withdrawal.error.bank-account-changed': 409,
 };
 
 /** Interpolation values for the translated message (e.g. `{ sku, available }`). */

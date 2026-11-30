@@ -1035,6 +1035,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/platform/tax-withholdings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tax withheld at payout over a period, per shop (Vietnam days, inclusive) */
+        get: operations["PlatformPayoutsController_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/tax-withholdings/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tax-withholding report as CSV */
+        get: operations["PlatformPayoutsController_exportReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/platform/users": {
         parameters: {
             query?: never;
@@ -1180,6 +1214,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/platform/vendors/{id}/bank-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A shop's payout bank account with the full number (read is logged) */
+        get: operations["PlatformPayoutsController_bankAccount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/vendors/{id}/bank-account/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify a shop's payout bank account
+         * @description Send the `updatedAt` you checked: a changed account → 409 `withdrawal.error.bank-account-changed`. No account → 404; your own shop → 403.
+         */
+        post: operations["PlatformPayoutsController_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/platform/vendors/{id}/reactivate": {
         parameters: {
             query?: never;
@@ -1214,6 +1285,143 @@ export interface paths {
          * @description Its products leave the catalog, cart and checkout and its writes are refused with `vendor.error.suspended` at once. Not ACTIVE → 409 `common.error.conflict`.
          */
         post: operations["PlatformVendorsController_suspend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/vendors/{id}/taxpayer-type": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a shop's taxpayer type (HOUSEHOLD / INDIVIDUAL are withheld, COMPANY is not)
+         * @description Applies to payouts released from now on. A shop with no confirmed type (`taxpayerType` null: it predates tax withholding) has its payouts held until this is set. Your own shop → 403.
+         */
+        put: operations["PlatformPayoutsController_setTaxpayerType"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/withdrawals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Withdrawals, newest first; filter by `status`, `vendorId` */
+        get: operations["PlatformPayoutsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/withdrawals/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * CSV of withdrawals for the bank transfer batch (default status APPROVED)
+         * @description Contains full account numbers; oldest first, at most 5000 rows.
+         */
+        get: operations["PlatformPayoutsController_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/withdrawals/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a REQUESTED withdrawal (then transfer it outside the platform)
+         * @description Not REQUESTED → 409 `withdrawal.error.invalid-status`; unknown → 404; a withdrawal of a shop you own or staff → 403.
+         */
+        post: operations["PlatformPayoutsController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/withdrawals/{id}/mark-paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an APPROVED withdrawal paid with the bank transfer reference
+         * @description The money leaves the books (ledger WITHDRAWAL_PAID); the owner is emailed.
+         */
+        post: operations["PlatformPayoutsController_markPaid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/withdrawals/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a REQUESTED withdrawal (money back in the wallet)
+         * @description The shop owner is emailed the reason. Not REQUESTED → 409 (an APPROVED one may already have been transferred: reversing it could pay the shop twice — use transfer-failed).
+         */
+        post: operations["PlatformPayoutsController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/withdrawals/{id}/transfer-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An APPROVED withdrawal whose bank transfer failed: money back in the wallet
+         * @description For a transfer that bounced, was refused or was never sent. `nothingTransferred: true` is required — reversing a transfer that reached the shop would pay it twice. Status becomes REJECTED (approval fields kept), the owner is emailed the reason and may request again. Not APPROVED → 409 `withdrawal.error.invalid-status`; unknown → 404; your own shop → 403.
+         */
+        post: operations["PlatformPayoutsController_transferFailed"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1380,6 +1588,27 @@ export interface paths {
         put?: never;
         /** Accept an invitation (verified email must match); then refresh the token */
         post: operations["VendorInvitationAcceptController_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendor/bank-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The payout bank account (number masked); null until entered */
+        get: operations["VendorPayoutsController_bankAccount"];
+        /**
+         * Enter or change the payout bank account
+         * @description Any change clears the verification: withdrawals need the platform to verify it again. Saving the same details keeps it verified.
+         */
+        put: operations["VendorPayoutsController_saveBankAccount"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2186,6 +2415,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/vendor/withdrawals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Own withdrawals, newest first (cursor pagination, optional status) */
+        get: operations["VendorPayoutsController_list"];
+        put?: never;
+        /**
+         * Request a withdrawal of wallet money to the verified bank account
+         * @description The amount leaves the wallet at once and comes back if the platform rejects it or you cancel it. One open request at a time (409 `withdrawal.error.open-request-exists`); amount ≤ balance (409 `withdrawal.error.insufficient-balance`), ≥ the platform minimum (422 `withdrawal.error.below-minimum`), in the wallet currency (422); bank account missing / not verified → 409 `withdrawal.error.bank-account-missing` / `…-not-verified`.
+         */
+        post: operations["VendorPayoutsController_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendor/withdrawals/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a REQUESTED withdrawal (money back in the wallet)
+         * @description Not REQUESTED → 409 `withdrawal.error.invalid-status`; another shop → 404.
+         */
+        post: operations["VendorPayoutsController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/vendor/zalo/account": {
         parameters: {
             query?: never;
@@ -2410,6 +2680,10 @@ export interface components {
             phone?: string;
             recipientName?: string;
             ward?: string;
+        };
+        BankAccountVerifyDto: {
+            /** Format: date-time */
+            updatedAt: string;
         };
         CancelCrmCampaignDto: {
             reason: string;
@@ -2848,7 +3122,7 @@ export interface components {
         LedgerEntryPageDto_Output: {
             items: {
                 /** @enum {string} */
-                account: "CUSTOMER" | "PLATFORM_ESCROW" | "VENDOR_WALLET" | "PLATFORM_REVENUE";
+                account: "CUSTOMER" | "PLATFORM_ESCROW" | "VENDOR_WALLET" | "PLATFORM_REVENUE" | "TAX_PAYABLE" | "PAYOUT_CLEARING" | "VENDOR_BANK";
                 amount: {
                     amount: number;
                     /** @enum {string} */
@@ -2857,7 +3131,7 @@ export interface components {
                 /** Format: date-time */
                 createdAt: string;
                 /** @enum {string} */
-                entryType: "ESCROW_IN" | "PAYOUT_OUT" | "COMMISSION" | "REFUND" | "ADJUSTMENT";
+                entryType: "ESCROW_IN" | "PAYOUT_OUT" | "COMMISSION" | "REFUND" | "ADJUSTMENT" | "TAX_WITHHOLDING" | "WITHDRAWAL" | "WITHDRAWAL_REVERSAL" | "WITHDRAWAL_PAID";
                 id: string;
                 orderId: string | null;
                 subOrderId: string | null;
@@ -3058,6 +3332,25 @@ export interface components {
             /** @enum {string} */
             status: "PENDING" | "CONFIRMED" | "FAILED" | "REFUNDED";
         };
+        PayoutPlatformVendorDto_Output: {
+            /** @enum {string} */
+            bankAccountStatus: "NONE" | "UNVERIFIED" | "VERIFIED";
+            commissionBpsOverride: number | null;
+            /** Format: date-time */
+            createdAt: string;
+            displayName: string;
+            id: string;
+            ownerEmail: string | null;
+            ownerId: string;
+            ownerName: string;
+            slug: string;
+            /** @enum {string} */
+            status: "PENDING" | "ACTIVE" | "SUSPENDED";
+            suspendedReason: string | null;
+            taxpayerType: ("HOUSEHOLD" | "INDIVIDUAL" | "COMPANY") | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
         PlatformOrderDetailDto_Output: {
             /** Format: date-time */
             createdAt: string;
@@ -3082,7 +3375,7 @@ export interface components {
             };
             ledgerEntries: {
                 /** @enum {string} */
-                account: "CUSTOMER" | "PLATFORM_ESCROW" | "VENDOR_WALLET" | "PLATFORM_REVENUE";
+                account: "CUSTOMER" | "PLATFORM_ESCROW" | "VENDOR_WALLET" | "PLATFORM_REVENUE" | "TAX_PAYABLE" | "PAYOUT_CLEARING" | "VENDOR_BANK";
                 amount: {
                     amount: number;
                     /** @enum {string} */
@@ -3091,7 +3384,7 @@ export interface components {
                 /** Format: date-time */
                 createdAt: string;
                 /** @enum {string} */
-                entryType: "ESCROW_IN" | "PAYOUT_OUT" | "COMMISSION" | "REFUND" | "ADJUSTMENT";
+                entryType: "ESCROW_IN" | "PAYOUT_OUT" | "COMMISSION" | "REFUND" | "ADJUSTMENT" | "TAX_WITHHOLDING" | "WITHDRAWAL" | "WITHDRAWAL_REVERSAL" | "WITHDRAWAL_PAID";
                 id: string;
                 orderId: string | null;
                 subOrderId: string | null;
@@ -3296,11 +3589,18 @@ export interface components {
             holdPeriodDays: number;
             id: string;
             maxCouponStack: number;
+            minWithdrawal: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
             paymentTimeoutMinutes: number;
+            pitWithholdBps: number;
             refundWindowDays: number;
             supportedCurrencies: ("VND" | "USD")[];
             /** Format: date-time */
             updatedAt: string;
+            vatWithholdBps: number;
         };
         PlatformSettingsPublicDto_Output: {
             /** @enum {string} */
@@ -3319,9 +3619,16 @@ export interface components {
             defaultCurrency?: "VND" | "USD";
             holdPeriodDays?: number;
             maxCouponStack?: number;
+            minWithdrawal?: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
             paymentTimeoutMinutes?: number;
+            pitWithholdBps?: number;
             refundWindowDays?: number;
             supportedCurrencies?: ("VND" | "USD")[];
+            vatWithholdBps?: number;
         };
         PlatformUserDto_Output: {
             /** Format: date-time */
@@ -3342,7 +3649,21 @@ export interface components {
             }[];
             nextCursor: string | null;
         };
+        PlatformVendorBankAccountResponseDto_Output: {
+            bankAccount: {
+                accountHolder: string;
+                accountNumber: string;
+                bankName: string;
+                /** Format: date-time */
+                updatedAt: string;
+                vendorId: string;
+                verifiedAt: string | null;
+                verifiedById: string | null;
+            } | null;
+        };
         PlatformVendorDto_Output: {
+            /** @enum {string} */
+            bankAccountStatus: "NONE" | "UNVERIFIED" | "VERIFIED";
             commissionBpsOverride: number | null;
             /** Format: date-time */
             createdAt: string;
@@ -3355,11 +3676,14 @@ export interface components {
             /** @enum {string} */
             status: "PENDING" | "ACTIVE" | "SUSPENDED";
             suspendedReason: string | null;
+            taxpayerType: ("HOUSEHOLD" | "INDIVIDUAL" | "COMPANY") | null;
             /** Format: date-time */
             updatedAt: string;
         };
         PlatformVendorPageDto_Output: {
             items: {
+                /** @enum {string} */
+                bankAccountStatus: "NONE" | "UNVERIFIED" | "VERIFIED";
                 commissionBpsOverride: number | null;
                 /** Format: date-time */
                 createdAt: string;
@@ -3372,6 +3696,7 @@ export interface components {
                 /** @enum {string} */
                 status: "PENDING" | "ACTIVE" | "SUSPENDED";
                 suspendedReason: string | null;
+                taxpayerType: ("HOUSEHOLD" | "INDIVIDUAL" | "COMPANY") | null;
                 /** Format: date-time */
                 updatedAt: string;
             }[];
@@ -3379,6 +3704,69 @@ export interface components {
         };
         PlatformVendorSuspendDto: {
             reason: string;
+        };
+        PlatformWithdrawalDto_Output: {
+            amount: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            approvedAt: string | null;
+            approvedById: string | null;
+            bankAccountHolder: string;
+            bankAccountNumberMasked: string;
+            bankName: string;
+            cancelledAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            paidAt: string | null;
+            paidById: string | null;
+            rejectReason: string | null;
+            rejectedAt: string | null;
+            rejectedById: string | null;
+            requestedById: string;
+            /** @enum {string} */
+            status: "REQUESTED" | "APPROVED" | "PAID" | "REJECTED" | "CANCELLED";
+            transferReference: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+            vendorId: string;
+            vendorName: string;
+            vendorSlug: string;
+        };
+        PlatformWithdrawalPageDto_Output: {
+            items: {
+                amount: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                approvedAt: string | null;
+                approvedById: string | null;
+                bankAccountHolder: string;
+                bankAccountNumberMasked: string;
+                bankName: string;
+                cancelledAt: string | null;
+                /** Format: date-time */
+                createdAt: string;
+                id: string;
+                paidAt: string | null;
+                paidById: string | null;
+                rejectReason: string | null;
+                rejectedAt: string | null;
+                rejectedById: string | null;
+                requestedById: string;
+                /** @enum {string} */
+                status: "REQUESTED" | "APPROVED" | "PAID" | "REJECTED" | "CANCELLED";
+                transferReference: string | null;
+                /** Format: date-time */
+                updatedAt: string;
+                vendorId: string;
+                vendorName: string;
+                vendorSlug: string;
+            }[];
+            nextCursor: string | null;
         };
         PresignRequestDto: {
             contentType: string;
@@ -3777,6 +4165,65 @@ export interface components {
             carrier: string;
             trackingNumber: string;
         };
+        TaxWithholdingReportDto_Output: {
+            /** Format: date */
+            from: string;
+            rows: {
+                base: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                payoutCount: number;
+                pit: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                /** @enum {string} */
+                taxpayerType: "HOUSEHOLD" | "INDIVIDUAL" | "COMPANY";
+                total: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                vat: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                vendorId: string;
+                vendorName: string;
+                vendorSlug: string;
+            }[];
+            /** Format: date */
+            to: string;
+            totals: {
+                base: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                /** @enum {string} */
+                currency: "VND" | "USD";
+                payoutCount: number;
+                pit: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                total: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                vat: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+            }[];
+        };
         TerminateLiveSessionDto: {
             reason: string;
         };
@@ -3957,6 +4404,21 @@ export interface components {
         VendorApproveDto: {
             displayName: string;
             slug: string;
+        };
+        VendorBankAccountResponseDto_Output: {
+            bankAccount: {
+                accountHolder: string;
+                accountNumberMasked: string;
+                bankName: string;
+                /** Format: date-time */
+                updatedAt: string;
+                verifiedAt: string | null;
+            } | null;
+        };
+        VendorBankAccountUpsertDto: {
+            accountHolder: string;
+            accountNumber: string;
+            bankName: string;
         };
         VendorDetailDto_Output: {
             description: string | null;
@@ -4310,6 +4772,10 @@ export interface components {
             }[];
             nextCursor: string | null;
         };
+        VendorTaxpayerTypeUpdateDto: {
+            /** @enum {string} */
+            taxpayerType: "HOUSEHOLD" | "INDIVIDUAL" | "COMPANY";
+        };
         VendorWalletDto_Output: {
             balance: {
                 amount: number;
@@ -4323,6 +4789,75 @@ export interface components {
                 currency: "VND" | "USD";
             }[];
             vendorId: string;
+        };
+        VendorWithdrawalDto_Output: {
+            amount: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+            approvedAt: string | null;
+            bankAccountHolder: string;
+            bankAccountNumberMasked: string;
+            bankName: string;
+            cancelledAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            paidAt: string | null;
+            rejectReason: string | null;
+            rejectedAt: string | null;
+            /** @enum {string} */
+            status: "REQUESTED" | "APPROVED" | "PAID" | "REJECTED" | "CANCELLED";
+            transferReference: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+            vendorId: string;
+        };
+        VendorWithdrawalPageDto_Output: {
+            items: {
+                amount: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                approvedAt: string | null;
+                bankAccountHolder: string;
+                bankAccountNumberMasked: string;
+                bankName: string;
+                cancelledAt: string | null;
+                /** Format: date-time */
+                createdAt: string;
+                id: string;
+                paidAt: string | null;
+                rejectReason: string | null;
+                rejectedAt: string | null;
+                /** @enum {string} */
+                status: "REQUESTED" | "APPROVED" | "PAID" | "REJECTED" | "CANCELLED";
+                transferReference: string | null;
+                /** Format: date-time */
+                updatedAt: string;
+                vendorId: string;
+            }[];
+            nextCursor: string | null;
+        };
+        WithdrawalCreateDto: {
+            amount: {
+                amount: number;
+                /** @enum {string} */
+                currency: "VND" | "USD";
+            };
+        };
+        WithdrawalMarkPaidDto: {
+            transferReference: string;
+        };
+        WithdrawalRejectDto: {
+            reason: string;
+        };
+        WithdrawalTransferFailedDto: {
+            /** @constant */
+            nothingTransferred: true;
+            reason: string;
         };
         ZaloAccountResponseDto_Output: {
             account: {
@@ -5908,6 +6443,52 @@ export interface operations {
             };
         };
     };
+    PlatformPayoutsController_report: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxWithholdingReportDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformPayoutsController_exportReport: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV (UTF-8 with BOM) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
     PlatformUsersController_list: {
         parameters: {
             query?: {
@@ -6116,6 +6697,57 @@ export interface operations {
             };
         };
     };
+    PlatformPayoutsController_bankAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bank account (null when none) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformVendorBankAccountResponseDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformPayoutsController_verify: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankAccountVerifyDto"];
+            };
+        };
+        responses: {
+            /** @description Bank account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformVendorBankAccountResponseDto_Output"];
+                };
+            };
+        };
+    };
     PlatformVendorsController_reactivate: {
         parameters: {
             query?: never;
@@ -6166,6 +6798,194 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatformVendorDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformPayoutsController_setTaxpayerType: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorTaxpayerTypeUpdateDto"];
+            };
+        };
+        responses: {
+            /** @description The vendor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayoutPlatformVendorDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformPayoutsController_list: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                status?: "REQUESTED" | "APPROVED" | "PAID" | "REJECTED" | "CANCELLED";
+                vendorId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformWithdrawalPageDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformPayoutsController_export: {
+        parameters: {
+            query?: {
+                status?: "REQUESTED" | "APPROVED" | "PAID" | "REJECTED" | "CANCELLED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV (UTF-8 with BOM) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    PlatformPayoutsController_approve: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The withdrawal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformWithdrawalDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformPayoutsController_markPaid: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawalMarkPaidDto"];
+            };
+        };
+        responses: {
+            /** @description The withdrawal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformWithdrawalDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformPayoutsController_reject: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawalRejectDto"];
+            };
+        };
+        responses: {
+            /** @description The withdrawal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformWithdrawalDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformPayoutsController_transferFailed: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawalTransferFailedDto"];
+            };
+        };
+        responses: {
+            /** @description The withdrawal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformWithdrawalDto_Output"];
                 };
             };
         };
@@ -6415,6 +7235,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvitationAcceptResultDto_Output"];
+                };
+            };
+        };
+    };
+    VendorPayoutsController_bankAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bank account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorBankAccountResponseDto_Output"];
+                };
+            };
+        };
+    };
+    VendorPayoutsController_saveBankAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorBankAccountUpsertDto"];
+            };
+        };
+        responses: {
+            /** @description Bank account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorBankAccountResponseDto_Output"];
                 };
             };
         };
@@ -7678,6 +8545,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VendorWalletDto_Output"];
+                };
+            };
+        };
+    };
+    VendorPayoutsController_list: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                status?: "REQUESTED" | "APPROVED" | "PAID" | "REJECTED" | "CANCELLED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorWithdrawalPageDto_Output"];
+                };
+            };
+        };
+    };
+    VendorPayoutsController_request: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawalCreateDto"];
+            };
+        };
+        responses: {
+            /** @description The REQUESTED withdrawal */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorWithdrawalDto_Output"];
+                };
+            };
+        };
+    };
+    VendorPayoutsController_cancel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CANCELLED withdrawal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorWithdrawalDto_Output"];
                 };
             };
         };

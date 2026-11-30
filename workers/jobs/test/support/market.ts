@@ -1,17 +1,26 @@
-import type { SubOrderStatus } from '@repo/db';
+import type { SubOrderStatus, TaxpayerType } from '@repo/db';
 import { ulid } from 'ulid';
 import { makeUser, prisma } from './fixtures';
 
 // Fixtures for the scheduled jobs / refund / zero-amount tests: a whole order (customer, one
 // vendor + wallet + product variant per sub-order, items, payment) in any state.
 
-export function makeSettings(data: { holdPeriodDays?: number; refundWindowDays?: number } = {}) {
+export function makeSettings(
+  data: {
+    holdPeriodDays?: number;
+    refundWindowDays?: number;
+    vatWithholdBps?: number;
+    pitWithholdBps?: number;
+  } = {},
+) {
   return prisma.platformSettings.create({
     data: {
       id: ulid(),
       holdPeriodDays: data.holdPeriodDays ?? 7,
       refundWindowDays: data.refundWindowDays ?? 7,
       supportedCurrencies: ['VND', 'USD'],
+      ...(data.vatWithholdBps !== undefined && { vatWithholdBps: data.vatWithholdBps }),
+      ...(data.pitWithholdBps !== undefined && { pitWithholdBps: data.pitWithholdBps }),
     },
   });
 }
@@ -27,6 +36,12 @@ export interface SubOrderSpec {
   stockOnHand?: number;
   stockReserved?: number;
   walletCurrency?: 'VND' | 'USD' | null;
+  /**
+   * The vendor's taxpayer type (G2). Defaults to COMPANY here (the DB default is HOUSEHOLD) so
+   * payout tests that are not about tax assert the plain D7 net; tax tests pass HOUSEHOLD /
+   * INDIVIDUAL (`test/payout-tax.test.ts`); `null` = not confirmed (vendors that predate T11.1).
+   */
+  taxpayerType?: TaxpayerType | null;
 }
 
 export interface OrderSpec {
@@ -83,6 +98,7 @@ export async function makeMarketOrder(spec: OrderSpec) {
         slug: `shop-${vendorId.toLowerCase()}`,
         displayName: 'Lotus Shop',
         status: 'ACTIVE',
+        taxpayerType: s.taxpayerType === undefined ? 'COMPANY' : s.taxpayerType,
       },
     });
     const wallet =

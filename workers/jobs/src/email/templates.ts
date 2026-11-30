@@ -212,9 +212,18 @@ export function renderVendorApplicationRejected(
 }
 
 export function renderPayoutReleased(
-  input: Recipient & { orderId: string; vendorName: string; amount: Money; portalUrl: string },
+  input: Recipient & {
+    orderId: string;
+    vendorName: string;
+    /** What the wallet actually gained (payout net − tax withheld). */
+    amount: Money;
+    /** Tax withheld from this payout (G2); null or 0 = no tax line. */
+    taxWithheld?: { tax: Money; gross: Money } | null;
+    portalUrl: string;
+  },
 ): EmailContent {
   const t = createTranslator(input.locale);
+  const withheld = input.taxWithheld && input.taxWithheld.tax.amount > 0 ? input.taxWithheld : null;
   return layout({
     t,
     name: input.name,
@@ -225,8 +234,71 @@ export function renderPayoutReleased(
         orderId: input.orderId,
         vendor: input.vendorName,
       }),
+      ...(withheld
+        ? [
+            t('email.payoutReleased.taxWithheld', {
+              tax: formatMoney(withheld.tax, input.locale),
+              gross: formatMoney(withheld.gross, input.locale),
+            }),
+          ]
+        : []),
     ],
     action: { label: t('email.vendorApplicationApproved.portal'), url: input.portalUrl },
+  });
+}
+
+/** Withdrawal paid (G3): the bank transfer was made; account number masked by the caller. */
+export function renderWithdrawalPaid(
+  input: Recipient & {
+    vendorName: string;
+    amount: Money;
+    bankName: string;
+    accountMasked: string;
+    transferReference: string | null;
+    walletUrl: string;
+  },
+): EmailContent {
+  const t = createTranslator(input.locale);
+  const amount = formatMoney(input.amount, input.locale);
+  return layout({
+    t,
+    name: input.name,
+    subject: t('email.withdrawalPaid.subject', { amount }),
+    paragraphs: [
+      t('email.withdrawalPaid.intro', {
+        amount,
+        vendor: input.vendorName,
+        bank: input.bankName,
+        account: input.accountMasked,
+      }),
+      ...(input.transferReference
+        ? [t('email.withdrawalPaid.reference', { reference: input.transferReference })]
+        : []),
+    ],
+    action: { label: t('email.viewWallet'), url: input.walletUrl },
+  });
+}
+
+/** Withdrawal rejected (G3): the amount is back in the wallet. */
+export function renderWithdrawalRejected(
+  input: Recipient & {
+    vendorName: string;
+    amount: Money;
+    reason: string | null;
+    walletUrl: string;
+  },
+): EmailContent {
+  const t = createTranslator(input.locale);
+  const amount = formatMoney(input.amount, input.locale);
+  return layout({
+    t,
+    name: input.name,
+    subject: t('email.withdrawalRejected.subject', { amount }),
+    paragraphs: [
+      t('email.withdrawalRejected.intro', { amount, vendor: input.vendorName }),
+      ...(input.reason ? [t('email.withdrawalRejected.reason', { reason: input.reason })] : []),
+    ],
+    action: { label: t('email.viewWallet'), url: input.walletUrl },
   });
 }
 

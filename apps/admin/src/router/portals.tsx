@@ -16,6 +16,8 @@ import {
   UserCog,
   Users,
   Wallet,
+  Banknote,
+  Receipt,
   type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@repo/core';
@@ -56,6 +58,8 @@ import { StaffPage } from '@/pages/vendor/staff-page';
 import { VendorDashboardPage } from '@/pages/vendor/vendor-dashboard-page';
 import { WalletPage } from '@/pages/vendor/wallet-page';
 import { ZaloPage } from '@/pages/vendor/zalo-page';
+import { PayoutsPage } from '@/pages/platform/payouts-page';
+import { TaxPage } from '@/pages/platform/tax-page';
 
 /**
  * One entry = one sidebar link + one route under the portal. `roles` narrows access within the
@@ -198,6 +202,20 @@ export const PLATFORM_PORTAL: PortalConfig = {
       icon: UserCog,
       roles: PLATFORM_ADMIN_ROLES,
       element: <UsersPage />,
+    },
+    {
+      path: 'payouts',
+      labelKey: 'admin.payouts.nav',
+      icon: Banknote,
+      roles: PLATFORM_ADMIN_ROLES,
+      element: <PayoutsPage />,
+    },
+    {
+      path: 'tax',
+      labelKey: 'admin.payouts.tax.nav',
+      icon: Receipt,
+      roles: PLATFORM_ADMIN_ROLES,
+      element: <TaxPage />,
     },
   ],
 };

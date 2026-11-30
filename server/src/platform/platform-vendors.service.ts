@@ -12,12 +12,15 @@ import { cursorPageArgs, toPage } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertNotVendorMember } from './platform-admin-guard';
 
-const WITH_OWNER = {
-  include: { owner: { select: { name: true, email: true } } },
+export const WITH_OWNER = {
+  include: {
+    owner: { select: { name: true, email: true } },
+    bankAccount: { select: { verifiedAt: true } },
+  },
 } satisfies Prisma.VendorDefaultArgs;
 type VendorRow = Prisma.VendorGetPayload<typeof WITH_OWNER>;
 
-function toPlatformVendor(row: VendorRow): PlatformVendor {
+export function toPlatformVendor(row: VendorRow): PlatformVendor {
   return PlatformVendorSchema.parse({
     id: row.id,
     slug: row.slug,
@@ -30,6 +33,12 @@ function toPlatformVendor(row: VendorRow): PlatformVendor {
     ownerEmail: row.owner.email,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    taxpayerType: row.taxpayerType,
+    bankAccountStatus: !row.bankAccount
+      ? 'NONE'
+      : row.bankAccount.verifiedAt
+        ? 'VERIFIED'
+        : 'UNVERIFIED',
   });
 }
 

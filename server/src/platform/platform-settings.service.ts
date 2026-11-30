@@ -5,7 +5,7 @@ import {
   PlatformSettingsSchema,
   type PlatformSettingsUpdate,
 } from '@repo/core';
-import type { Prisma } from '@repo/db';
+import { type Prisma, toDbAmount, toMoney } from '@repo/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertPlatformAdmin } from './platform-admin-guard';
 
@@ -27,6 +27,9 @@ function toSettings(row: SettingsRow): PlatformSettings {
     crmMaxCampaignsPerWeek: row.crmMaxCampaignsPerWeek,
     crmMaxMarketingPerCustomerPerWeek: row.crmMaxMarketingPerCustomerPerWeek,
     updatedAt: row.updatedAt.toISOString(),
+    vatWithholdBps: row.vatWithholdBps,
+    pitWithholdBps: row.pitWithholdBps,
+    minWithdrawal: toMoney(row.minWithdrawalAmount, row.minWithdrawalCurrency),
   });
 }
 
@@ -98,6 +101,12 @@ export class PlatformSettingsService {
         }),
         ...(body.crmMaxMarketingPerCustomerPerWeek !== undefined && {
           crmMaxMarketingPerCustomerPerWeek: body.crmMaxMarketingPerCustomerPerWeek,
+        }),
+        ...(body.vatWithholdBps !== undefined && { vatWithholdBps: body.vatWithholdBps }),
+        ...(body.pitWithholdBps !== undefined && { pitWithholdBps: body.pitWithholdBps }),
+        ...(body.minWithdrawal !== undefined && {
+          minWithdrawalAmount: toDbAmount(body.minWithdrawal),
+          minWithdrawalCurrency: body.minWithdrawal.currency,
         }),
       };
       return tx.platformSettings.update({ where: { id }, data });

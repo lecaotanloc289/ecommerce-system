@@ -2,8 +2,11 @@ import { z } from 'zod';
 import { CurrencySchema } from '../enums';
 import { PlatformSettingsIdSchema } from '../ids';
 import { IsoDateTimeSchema } from './datetime';
+import { NonNegativeMoneySchema } from './money';
 
 const MAX_BPS = 10_000;
+/** Upper bound of one withholding rate an admin may set (10%; G2 defaults are 1% + 0.5%). */
+export const MAX_WITHHOLD_BPS = 1_000;
 const MAX_DAYS = 365;
 const MAX_PAYMENT_TIMEOUT_MINUTES = 24 * 60;
 const MAX_COUPON_STACK = 10;
@@ -41,6 +44,11 @@ export const PlatformSettingsSchema = z.object({
   crmMaxCampaignsPerWeek: crmInt,
   crmMaxMarketingPerCustomerPerWeek: crmInt,
   updatedAt: IsoDateTimeSchema,
+  /** Tax withheld at payout from HOUSEHOLD / INDIVIDUAL vendors (G2), bps of the goods value. */
+  vatWithholdBps: z.number().int().min(0).max(MAX_BPS),
+  pitWithholdBps: z.number().int().min(0).max(MAX_BPS),
+  /** Smallest withdrawal (G3); enforced only for wallets in its currency. */
+  minWithdrawal: NonNegativeMoneySchema,
 });
 export type PlatformSettings = z.infer<typeof PlatformSettingsSchema>;
 
@@ -59,6 +67,9 @@ export const PlatformSettingsUpdateSchema = z
     crmVipMinOrders: crmIntBounded,
     crmMaxCampaignsPerWeek: crmIntBounded,
     crmMaxMarketingPerCustomerPerWeek: crmIntBounded,
+    vatWithholdBps: z.number().int().min(0).max(MAX_WITHHOLD_BPS),
+    pitWithholdBps: z.number().int().min(0).max(MAX_WITHHOLD_BPS),
+    minWithdrawal: NonNegativeMoneySchema,
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'At least one field is required')
