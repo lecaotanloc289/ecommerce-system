@@ -286,6 +286,15 @@ model Vendor {
   suspendedReason       String?      @map("suspended_reason")
   createdAt             DateTime     @default(now()) @map("created_at")
   updatedAt             DateTime     @updatedAt @map("updated_at")
+  /// Shop profile (T11.3), edited by the owner via `PUT /v1/vendor/profile`: banner = public media
+  /// URL (upload purpose `vendor-banner`); return / shipping policies are plain text per locale
+  /// (NULL = none); support hours are free text ("8:00–17:00, Mon–Sat").
+  bannerUrl             String?      @map("banner_url")
+  returnPolicyVi        String?      @map("return_policy_vi")
+  returnPolicyEn        String?      @map("return_policy_en")
+  shippingPolicyVi      String?      @map("shipping_policy_vi")
+  shippingPolicyEn      String?      @map("shipping_policy_en")
+  supportHours          String?      @map("support_hours")
 
   owner            User                  @relation("VendorOwner", fields: [ownerId], references: [id])
   staffRoles       UserRole[]
@@ -365,6 +374,9 @@ model Category {
   sortOrder             Int      @default(0) @map("sort_order")
   createdAt             DateTime @default(now()) @map("created_at")
   updatedAt             DateTime @updatedAt @map("updated_at")
+  /// Set when a platform admin archives the category (T11.3): hidden from the public catalog and
+  /// not selectable for new product links; products already in it keep the link (and its commission).
+  archivedAt            DateTime? @map("archived_at")
 
   parent       Category?             @relation("CategoryTree", fields: [parentId], references: [id])
   children     Category[]            @relation("CategoryTree")
