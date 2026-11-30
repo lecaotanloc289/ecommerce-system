@@ -1,11 +1,15 @@
-import { type NotificationAudience, NotificationDataSchema } from '@repo/core';
+import {
+  type NotificationAudience,
+  NotificationDataSchema,
+  type NotificationType,
+} from '@repo/core';
 import type { Prisma } from '@repo/db';
 import { createTranslator, fromCoreLocale, type AppLocale, type TFunction } from '@repo/i18n';
 import { monotonicFactory } from 'ulid';
 import type { z } from 'zod';
 import type { Tx } from '../outbox/handler';
 
-// Transactional in-app notifications (plan 2026-11-30 G6): type ORDER, no CRM consent. Written in
+// Transactional in-app notifications (plan 2026-11-30 G6): type ORDER (or PAYOUT), no CRM consent. Written in
 // the caller's transaction (an outbox event's or a job row's), so they commit exactly once with it.
 // Title / body are rendered in each recipient's `primaryLocale` when written, like CRM messages.
 
@@ -16,6 +20,8 @@ const ulid = monotonicFactory();
 export const customerOrderPath = (orderId: string): string => `/account/orders/${orderId}`;
 /** Vendor-portal path of a sub-order (VENDOR audience). */
 export const vendorOrderPath = (subOrderId: string): string => `/vendor/orders/${subOrderId}`;
+/** Vendor-portal path of the wallet (withdrawals). */
+export const vendorWalletPath = '/vendor/wallet';
 
 export interface Recipient {
   id: string;
@@ -23,6 +29,8 @@ export interface Recipient {
 }
 
 export interface OrderNotification {
+  /** Transactional type; default ORDER (PAYOUT for withdrawals). */
+  type?: Extract<NotificationType, 'ORDER' | 'PAYOUT'>;
   audience: NotificationAudience;
   /** Shop the order (part) belongs to; null for an order-wide buyer notification. */
   vendorId: string | null;
@@ -32,7 +40,7 @@ export interface OrderNotification {
   render: (t: TFunction, locale: AppLocale) => { title: string; body: string };
 }
 
-/** One ORDER notification per recipient, rendered in the recipient's locale. */
+/** One ORDER (or `type`) notification per recipient, rendered in the recipient's locale. */
 export async function notifyUsers(
   tx: Tx,
   recipients: readonly Recipient[],
@@ -47,7 +55,7 @@ export async function notifyUsers(
       id: ulid(),
       userId: r.id,
       vendorId: notification.vendorId,
-      type: 'ORDER',
+      type: notification.type ?? 'ORDER',
       audience: notification.audience,
       title: title.slice(0, 200),
       body: body.slice(0, 2000),

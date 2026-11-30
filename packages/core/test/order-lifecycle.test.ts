@@ -135,6 +135,22 @@ describe('typed notifications (G6)', () => {
     ).toBe(false);
   });
 
+  it('PAYOUT notifications carry the withdrawal id (T11.1)', () => {
+    const payout = {
+      ...base,
+      type: 'PAYOUT',
+      audience: 'VENDOR',
+      data: { event: 'WITHDRAWAL_PAID', withdrawalId: ulid(9) },
+    };
+    expect(NotificationSchema.safeParse(payout).success).toBe(true);
+    expect(
+      NotificationSchema.safeParse({
+        ...payout,
+        data: { event: 'WITHDRAWAL_REJECTED', withdrawalId: 'not-a-ulid' },
+      }).success,
+    ).toBe(false);
+  });
+
   it('audience query is optional', () => {
     expect(NotificationAudienceQuerySchema.parse({})).toEqual({});
     expect(NotificationListQuerySchema.parse({ audience: 'CUSTOMER' }).audience).toBe('CUSTOMER');

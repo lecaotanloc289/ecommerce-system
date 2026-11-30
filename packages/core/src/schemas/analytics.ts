@@ -215,6 +215,8 @@ export const PlatformQueueCountsSchema = z.object({
   pendingRefunds: Count,
   /** Sub-orders / duplicate payments whose every refund FAILED (waiting for an admin retry). */
   failedRefunds: Count,
+  /** Vendor withdrawals still open (REQUESTED or APPROVED): waiting for a PLATFORM_ADMIN (T11.1). */
+  openWithdrawals: Count,
 });
 export type PlatformQueueCounts = z.infer<typeof PlatformQueueCountsSchema>;
 

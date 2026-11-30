@@ -1,5 +1,6 @@
 import { TokenService } from '../../src/auth/token.service';
 import { totpCode } from '../../src/mfa/totp';
+import { buildOpenApiDocument } from '../../src/openapi/openapi';
 import { createTestApp, makeUser, makeVendor, type TestApp } from '../support';
 
 /** Admin TOTP 2FA (decision G9) on the real stack: Postgres, Redis, guards, interceptors. */
@@ -480,6 +481,48 @@ describe('Admin 2FA with ADMIN_MFA_REQUIRED=true', () => {
     expect(
       (await users(bearer(refreshed.json<{ accessToken: string }>().accessToken))).statusCode,
     ).toBe(200);
+  });
+
+  it('every /v1/platform/* route (wave 11 payouts, categories, coupons, bans, analytics, audit …) needs the second factor', async () => {
+    const admin = await makeUser(t.db, { roles: ['PLATFORM_ADMIN'] });
+    const session = await adminLogin(t, admin);
+    const id = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    const doc = buildOpenApiDocument(t.app);
+    const routes = Object.entries(doc.paths)
+      .filter(([path]) => path.startsWith('/v1/platform/'))
+      .flatMap(([path, item]) =>
+        (['get', 'post', 'put', 'patch', 'delete'] as const)
+          .filter((method) => item[method] !== undefined)
+          .map((method) => ({ method, url: path.replace(/\{[^}]+\}/g, id) })),
+      );
+    // The wave 11 controllers must be in the sweep, not only the older ones.
+    const urls = routes.map((r) => r.url);
+    for (const prefix of [
+      '/v1/platform/withdrawals',
+      '/v1/platform/tax-withholdings',
+      '/v1/platform/categories',
+      '/v1/platform/coupons',
+      `/v1/platform/users/${id}/ban`,
+      `/v1/platform/vendors/${id}/commission`,
+      '/v1/platform/analytics/queues',
+      '/v1/platform/audit-logs',
+    ]) {
+      expect(urls.some((url) => url.startsWith(prefix))).toBe(true);
+    }
+    const refused: string[] = [];
+    for (const { method, url } of routes) {
+      const res = await t.app.inject({
+        method: method.toUpperCase() as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+        url,
+        headers: { ...session.header, 'idempotency-key': id },
+        ...(method === 'get' || method === 'delete' ? {} : { payload: {} }),
+      });
+      const body = res.json<{ errorCode?: string }>();
+      if (res.statusCode !== 403 || body.errorCode !== 'auth.error.mfa-required') {
+        refused.push(`${method.toUpperCase()} ${url} → ${res.statusCode} ${body.errorCode ?? ''}`);
+      }
+    }
+    expect(refused).toEqual([]);
   });
 
   it('a new session of an enrolled admin is pending until verified', async () => {

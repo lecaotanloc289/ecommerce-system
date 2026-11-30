@@ -6,6 +6,7 @@ import { emailHandlers, type EmailDeps } from './notifications';
 import { orderLifecycleEmails, orderLifecycleNotifications } from './order-lifecycle';
 import { paymentRequestedHandler, type PaymentRequestedDeps } from './payment-requested';
 import { refundRequestedHandler, type RefundRequestedDeps } from './refund-requested';
+import { withdrawalNotifications } from './withdrawal-notifications';
 
 export type HandlerDeps = EmailDeps & PaymentRequestedDeps & RefundRequestedDeps & LiveDeps;
 
@@ -38,6 +39,15 @@ export function createHandlers(
     'sub-order.completed': fanOut(crm['sub-order.completed'], inApp['sub-order.completed']),
     'sub-order.refunded': fanOut(inApp['sub-order.refunded'], lifecycleEmail['sub-order.refunded']),
     'refund.succeeded': lifecycleEmail['refund.succeeded'],
+    // Withdrawals (T11.1): PAYOUT in-app notification (DB) first, then the owner email.
+    'vendor.withdrawal.paid': fanOut(
+      withdrawalNotifications['vendor.withdrawal.paid'],
+      email['vendor.withdrawal.paid'],
+    ),
+    'vendor.withdrawal.rejected': fanOut(
+      withdrawalNotifications['vendor.withdrawal.rejected'],
+      email['vendor.withdrawal.rejected'],
+    ),
     'payment.requested': paymentRequestedHandler(deps),
     'refund.requested': refundRequestedHandler(deps),
     ...(deps.live ? liveSessionHandlers(deps.live) : {}),

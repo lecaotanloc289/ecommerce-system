@@ -986,7 +986,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Exact counts of the staff work queues (applications, refunds pending / failed) */
+        /** Exact counts of the staff work queues (applications, refunds pending / failed, open withdrawals) */
         get: operations["PlatformAnalyticsController_queues"];
         put?: never;
         post?: never;
@@ -3564,13 +3564,14 @@ export interface components {
                 createdAt: string;
                 data: {
                     /** @enum {string} */
-                    event: "ORDER_PAID" | "SUB_ORDER_STATUS" | "NEW_ORDER" | "ACCEPT_DEADLINE_SOON" | "SUB_ORDER_REFUNDED";
+                    event: "ORDER_PAID" | "SUB_ORDER_STATUS" | "NEW_ORDER" | "ACCEPT_DEADLINE_SOON" | "SUB_ORDER_REFUNDED" | "WITHDRAWAL_PAID" | "WITHDRAWAL_REJECTED";
                     orderId?: string;
                     /** @enum {string} */
                     reason?: "VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED";
                     /** @enum {string} */
                     status?: "AWAITING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "COMPLETED" | "REFUNDED" | "CANCELLED";
                     subOrderId?: string;
+                    withdrawalId?: string;
                 } | null;
                 id: string;
                 linkPath: string | null;
@@ -4625,13 +4626,14 @@ export interface components {
             createdAt: string;
             data: {
                 /** @enum {string} */
-                event: "ORDER_PAID" | "SUB_ORDER_STATUS" | "NEW_ORDER" | "ACCEPT_DEADLINE_SOON" | "SUB_ORDER_REFUNDED";
+                event: "ORDER_PAID" | "SUB_ORDER_STATUS" | "NEW_ORDER" | "ACCEPT_DEADLINE_SOON" | "SUB_ORDER_REFUNDED" | "WITHDRAWAL_PAID" | "WITHDRAWAL_REJECTED";
                 orderId?: string;
                 /** @enum {string} */
                 reason?: "VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED";
                 /** @enum {string} */
                 status?: "AWAITING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "COMPLETED" | "REFUNDED" | "CANCELLED";
                 subOrderId?: string;
+                withdrawalId?: string;
             } | null;
             id: string;
             linkPath: string | null;
@@ -4650,13 +4652,14 @@ export interface components {
                 createdAt: string;
                 data: {
                     /** @enum {string} */
-                    event: "ORDER_PAID" | "SUB_ORDER_STATUS" | "NEW_ORDER" | "ACCEPT_DEADLINE_SOON" | "SUB_ORDER_REFUNDED";
+                    event: "ORDER_PAID" | "SUB_ORDER_STATUS" | "NEW_ORDER" | "ACCEPT_DEADLINE_SOON" | "SUB_ORDER_REFUNDED" | "WITHDRAWAL_PAID" | "WITHDRAWAL_REJECTED";
                     orderId?: string;
                     /** @enum {string} */
                     reason?: "VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED";
                     /** @enum {string} */
                     status?: "AWAITING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "COMPLETED" | "REFUNDED" | "CANCELLED";
                     subOrderId?: string;
+                    withdrawalId?: string;
                 } | null;
                 id: string;
                 linkPath: string | null;
@@ -5207,6 +5210,7 @@ export interface components {
         };
         PlatformQueueCountsDto_Output: {
             failedRefunds: number;
+            openWithdrawals: number;
             pendingApplications: number;
             pendingRefunds: number;
         };

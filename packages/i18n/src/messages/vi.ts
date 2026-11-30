@@ -1426,6 +1426,7 @@ export const vi: Messages = {
         recentOrders: 'Đơn hàng gần đây',
         viewAll: 'Xem tất cả',
         failedRefunds: 'Hoàn tiền cần thử lại',
+        openWithdrawals: 'Yêu cầu rút tiền cần xử lý',
       },
       applications: {
         applicant: 'Người đăng ký',
@@ -2904,5 +2905,13 @@ export const vi: Messages = {
     deleting: 'Đang xoá…',
     cancel: 'Huỷ',
     deleted: 'Tài khoản của bạn đã được xoá.',
+  },
+  payoutNotification: {
+    withdrawalPaidTitle: 'Đã chi tiền rút',
+    withdrawalPaidBody:
+      '{amount} từ ví của {vendor} đã được chuyển vào tài khoản ngân hàng của bạn.',
+    withdrawalRejectedTitle: 'Yêu cầu rút tiền không được chi',
+    withdrawalRejectedBody:
+      'Yêu cầu rút {amount} từ ví của {vendor} không được chi; số tiền đã được hoàn lại vào ví.',
   },
 };

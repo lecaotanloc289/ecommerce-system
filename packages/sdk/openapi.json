@@ -248,7 +248,9 @@
                             "SUB_ORDER_STATUS",
                             "NEW_ORDER",
                             "ACCEPT_DEADLINE_SOON",
-                            "SUB_ORDER_REFUNDED"
+                            "SUB_ORDER_REFUNDED",
+                            "WITHDRAWAL_PAID",
+                            "WITHDRAWAL_REJECTED"
                           ],
                           "type": "string"
                         },
@@ -285,6 +287,10 @@
                           "type": "string"
                         },
                         "subOrderId": {
+                          "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                          "type": "string"
+                        },
+                        "withdrawalId": {
                           "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
                           "type": "string"
                         }
@@ -5960,7 +5966,9 @@
                       "SUB_ORDER_STATUS",
                       "NEW_ORDER",
                       "ACCEPT_DEADLINE_SOON",
-                      "SUB_ORDER_REFUNDED"
+                      "SUB_ORDER_REFUNDED",
+                      "WITHDRAWAL_PAID",
+                      "WITHDRAWAL_REJECTED"
                     ],
                     "type": "string"
                   },
@@ -5997,6 +6005,10 @@
                     "type": "string"
                   },
                   "subOrderId": {
+                    "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                    "type": "string"
+                  },
+                  "withdrawalId": {
                     "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
                     "type": "string"
                   }
@@ -6112,7 +6124,9 @@
                             "SUB_ORDER_STATUS",
                             "NEW_ORDER",
                             "ACCEPT_DEADLINE_SOON",
-                            "SUB_ORDER_REFUNDED"
+                            "SUB_ORDER_REFUNDED",
+                            "WITHDRAWAL_PAID",
+                            "WITHDRAWAL_REJECTED"
                           ],
                           "type": "string"
                         },
@@ -6149,6 +6163,10 @@
                           "type": "string"
                         },
                         "subOrderId": {
+                          "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                          "type": "string"
+                        },
+                        "withdrawalId": {
                           "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
                           "type": "string"
                         }
@@ -9120,6 +9138,11 @@
             "minimum": 0,
             "type": "integer"
           },
+          "openWithdrawals": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "pendingApplications": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -9134,7 +9157,8 @@
         "required": [
           "pendingApplications",
           "pendingRefunds",
-          "failedRefunds"
+          "failedRefunds",
+          "openWithdrawals"
         ],
         "type": "object"
       },
@@ -20795,7 +20819,7 @@
             "bearer": []
           }
         ],
-        "summary": "Exact counts of the staff work queues (applications, refunds pending / failed)",
+        "summary": "Exact counts of the staff work queues (applications, refunds pending / failed, open withdrawals)",
         "tags": [
           "platform-analytics"
         ]

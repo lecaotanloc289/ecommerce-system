@@ -801,7 +801,7 @@ describe('dashboard', () => {
     signInAs(['PLATFORM_STAFF']);
     fakeApi({
       'GET /v1/platform/analytics/queues': () =>
-        json({ pendingApplications: 137, pendingRefunds: 2, failedRefunds: 1 }),
+        json({ pendingApplications: 137, pendingRefunds: 2, failedRefunds: 1, openWithdrawals: 3 }),
       'GET /v1/platform/orders': () =>
         json({
           items: [
@@ -824,5 +824,21 @@ describe('dashboard', () => {
     const card = screen.getByRole('link', { name: /Applications to review/ });
     await waitFor(() => expect(card.textContent).toContain('137'));
     expect(screen.getByRole('link', { name: /Refunds to retry/ }).textContent).toContain('1');
+    // The withdrawals queue is admin only.
+    expect(screen.queryByRole('link', { name: /Withdrawals to pay/ })).toBeNull();
+  });
+
+  it('shows admins the open withdrawals card linking to the payouts queue', async () => {
+    signInAs(['PLATFORM_ADMIN']);
+    fakeApi({
+      'GET /v1/platform/analytics/queues': () =>
+        json({ pendingApplications: 0, pendingRefunds: 0, failedRefunds: 0, openWithdrawals: 3 }),
+      'GET /v1/platform/orders': () => json({ items: [], nextCursor: null }),
+    });
+    renderAt('/platform');
+
+    const card = await screen.findByRole('link', { name: /Withdrawals to pay/ });
+    await waitFor(() => expect(card.textContent).toContain('3'));
+    expect(card.getAttribute('href')).toBe('/platform/payouts');
   });
 });

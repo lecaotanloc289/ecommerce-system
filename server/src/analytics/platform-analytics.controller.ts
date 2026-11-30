@@ -76,7 +76,8 @@ export class PlatformAnalyticsController {
   }
 
   @ApiOperation({
-    summary: 'Exact counts of the staff work queues (applications, refunds pending / failed)',
+    summary:
+      'Exact counts of the staff work queues (applications, refunds pending / failed, open withdrawals)',
   })
   @ZodResponse({ status: 200, description: 'The counts', type: PlatformQueueCountsDto })
   @Get('queues')

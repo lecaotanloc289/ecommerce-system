@@ -1442,6 +1442,7 @@ export const en = {
         recentOrders: 'Recent orders',
         viewAll: 'View all',
         failedRefunds: 'Refunds to retry',
+        openWithdrawals: 'Withdrawals to pay',
       },
       applications: {
         applicant: 'Applicant',
@@ -2925,6 +2926,14 @@ export const en = {
     deleting: 'Deleting…',
     cancel: 'Cancel',
     deleted: 'Your account was deleted.',
+  },
+  /** In-app PAYOUT notifications to the shop owner (T11.1 G3 + G6). */
+  payoutNotification: {
+    withdrawalPaidTitle: 'Withdrawal paid',
+    withdrawalPaidBody: '{amount} from the {vendor} wallet was transferred to your bank account.',
+    withdrawalRejectedTitle: 'Withdrawal not paid',
+    withdrawalRejectedBody:
+      'Your withdrawal of {amount} from the {vendor} wallet was not paid; the money is back in the wallet.',
   },
 } as const;
 

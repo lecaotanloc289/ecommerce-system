@@ -173,6 +173,8 @@ describe('accounts & legal (G7)', () => {
         bannedByName: boss.name,
       });
       expect(banned.bannedAt).not.toBeNull();
+      // Every session of the user was revoked at once (T11.5 session index), not at its next use.
+      expect(await t.app.get(TokenService).listSessions(customer.id)).toEqual([]);
 
       // Live access token → 403 without touching the DB (Redis flag).
       const me = await call(live, 'GET', '/auth/me');
@@ -573,6 +575,8 @@ describe('accounts & legal (G7)', () => {
 
       const res = await remove(customer);
       expect(res.statusCode).toBe(204);
+      // Every session of the user was revoked at once (T11.5 session index).
+      expect(await t.app.get(TokenService).listSessions(customer.id)).toEqual([]);
 
       const user = await t.db.user.findUniqueOrThrow({ where: { id: customer.id } });
       expect(user).toMatchObject({

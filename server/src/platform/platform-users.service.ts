@@ -14,6 +14,7 @@ import type { Prisma } from '@repo/db';
 import { ulid } from 'ulid';
 import { type AuditEntry, insertAuditLog, withAuditResult } from '../audit/audit.service';
 import { cursorPageArgs, toPage } from '../common/pagination';
+import { TokenService } from '../auth/token.service';
 import { UserAccessStore } from '../auth/user-access.store';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertPlatformAdmin } from './platform-admin-guard';
@@ -77,6 +78,7 @@ export class PlatformUsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: UserAccessStore,
+    private readonly tokens: TokenService,
   ) {}
 
   async detail(userId: string): Promise<PlatformUserDetail> {
@@ -95,7 +97,10 @@ export class PlatformUsersService {
    * a concurrent ban / unban cannot leave the DB and the flag disagreeing. The target's `users` row
    * is locked (`FOR UPDATE`, as account deletion does) before its status is read and the write is
    * conditional on that status, so a deletion committing meanwhile is seen (409) and never
-   * overwritten. The user's shops are not suspended — that stays a vendor action.
+   * overwritten. After the commit every refresh-token family of the user is revoked
+   * (`TokenService.revokeAllAfterCommit` → the T11.5 session index), so no session survives to its
+   * next refresh (best effort: a Redis error is logged — the refresh would still re-read the status and
+   * refuse). The user's shops are not suspended — that stays a vendor action.
    */
   async ban(actorId: string, userId: string, reason: string): Promise<PlatformUserDetail> {
     if (actorId === userId) throw new DomainError('common.error.forbidden', { reason: 'self-ban' });
@@ -135,6 +140,7 @@ export class PlatformUsersService {
       }
       await this.access.block(userId, 'BANNED');
     });
+    await this.tokens.revokeAllAfterCommit(userId, 'ban');
     this.logger.log({ actorId, userId }, 'user banned');
     return this.detail(userId);
   }

@@ -10,6 +10,7 @@ import {
   VendorAnalyticsTimeseriesSchema,
   VendorSubOrderCountsSchema,
   VendorTopProductsSchema,
+  type WithdrawalStatus,
 } from '@repo/core';
 import { monotonicFactory } from 'ulid';
 import {
@@ -725,12 +726,35 @@ describe('analytics (Testcontainers)', () => {
         },
       });
 
+      // Withdrawals: one open per shop (partial unique index), so REQUESTED on A, APPROVED on B,
+      // plus closed ones that must not count.
+      const withdrawal = (vendorId: string, ownerId: string, status: WithdrawalStatus) =>
+        t.db.vendorWithdrawal.create({
+          data: {
+            id: ulid(),
+            vendorId,
+            status,
+            amount: 100_000n,
+            currency: 'VND',
+            bankName: 'Vietcombank',
+            bankAccountNumber: '0011000123456',
+            bankAccountHolder: 'SHOP OWNER',
+            requestedById: ownerId,
+          },
+        });
+      await withdrawal(w.a.vendor.id, w.a.owner.id, 'REQUESTED');
+      await withdrawal(w.b.vendor.id, w.b.owner.id, 'APPROVED');
+      for (const closed of ['PAID', 'REJECTED', 'CANCELLED'] as const) {
+        await withdrawal(w.a.vendor.id, w.a.owner.id, closed);
+      }
+
       const res = await get('/v1/platform/analytics/queues', w.staffH);
       expect(res.statusCode).toBe(200);
       expect(PlatformQueueCountsSchema.parse(res.json())).toEqual({
         pendingApplications: 101,
         pendingRefunds: 1,
         failedRefunds: 2, // the stuck sub-order + the failed duplicate-payment refund
+        openWithdrawals: 2, // REQUESTED + APPROVED; PAID / REJECTED / CANCELLED are done
       });
     });
   });

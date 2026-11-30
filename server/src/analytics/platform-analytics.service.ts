@@ -143,12 +143,22 @@ export class PlatformAnalyticsService {
 
   /** Exact counts (indexed `COUNT`s, not cached) — replaces "first 100 of a list" on the dashboard. */
   async queues(): Promise<PlatformQueueCounts> {
-    const [pendingApplications, pendingRefunds, failedRefunds] = await Promise.all([
-      this.prisma.client.vendorApplication.count({ where: { status: 'PENDING' } }),
-      this.prisma.client.refund.count({ where: { status: 'PENDING' } }),
-      this.repo.failedRefundTargets(),
-    ]);
-    return PlatformQueueCountsSchema.parse({ pendingApplications, pendingRefunds, failedRefunds });
+    const [pendingApplications, pendingRefunds, failedRefunds, openWithdrawals] = await Promise.all(
+      [
+        this.prisma.client.vendorApplication.count({ where: { status: 'PENDING' } }),
+        this.prisma.client.refund.count({ where: { status: 'PENDING' } }),
+        this.repo.failedRefundTargets(),
+        this.prisma.client.vendorWithdrawal.count({
+          where: { status: { in: ['REQUESTED', 'APPROVED'] } },
+        }),
+      ],
+    );
+    return PlatformQueueCountsSchema.parse({
+      pendingApplications,
+      pendingRefunds,
+      failedRefunds,
+      openWithdrawals,
+    });
   }
 
   /** The query's currency, else `PlatformSettings.defaultCurrency` (VND without settings). */

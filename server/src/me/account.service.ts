@@ -11,6 +11,7 @@ import {
 } from '@repo/core';
 import { type Prisma, toMoney } from '@repo/db';
 import { AuthService } from '../auth/auth.service';
+import { TokenService } from '../auth/token.service';
 import { UserAccessStore } from '../auth/user-access.store';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
@@ -42,6 +43,7 @@ export class AccountService {
     private readonly prisma: PrismaService,
     private readonly auth: AuthService,
     private readonly access: UserAccessStore,
+    private readonly tokens: TokenService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -100,14 +102,14 @@ export class AccountService {
    *    DELETED, `deletedAt`. Terms acceptance and consent events stay as evidence.
    * 5. Last step inside the transaction, as in `ban`: the Redis flag that kills the live access
    *    tokens. A Redis error rolls the deletion back (500, retry), so a committed deletion always
-   *    has its flag. Refresh tokens die at their next use (refresh re-reads the status and revokes
-   *    the family).
+   *    has its flag. After the commit every refresh-token family of the user is revoked
+   *    (`TokenService.revokeAllAfterCommit`; best effort — a refresh would still re-read the status).
    *
    * Already DELETED: no-op.
    */
   async deleteAccount(userId: string): Promise<void> {
     const now = new Date();
-    await this.prisma.client.$transaction(async (tx) => {
+    const deleted = await this.prisma.client.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
       if (locked.length === 0) throw new DomainError('common.error.unauthorized');
@@ -115,13 +117,16 @@ export class AccountService {
         where: { id: userId },
         select: { status: true, roles: { select: { role: true } } },
       });
-      if (user.status === 'DELETED') return;
+      if (user.status === 'DELETED') return false;
       if (user.status === 'BANNED') throw new DomainError('auth.error.account-banned');
       await this.assertDeletable(tx, userId, user.roles);
       await this.withdrawConsent(tx, userId, now);
       await this.erase(tx, userId, now);
       await this.access.block(userId, 'DELETED');
+      return true;
     }, DELETE_TX);
+    if (!deleted) return;
+    await this.tokens.revokeAllAfterCommit(userId, 'account-deletion');
     this.logger.log({ userId }, 'account deleted (anonymised)');
   }
 

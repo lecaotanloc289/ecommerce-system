@@ -545,6 +545,13 @@ describe('vendor withdrawals + tax withholding (Testcontainers)', () => {
         bankAccount: { bankName: 'ACB', accountNumberMasked: '*****4321', verifiedAt: null },
       });
       expect(saved.body).not.toContain('987654321');
+      // The audit log (T11.5) records the change with the account number redacted.
+      const [audit] = await t.db.auditLog.findMany({ where: { vendorId: vendor.id } });
+      expect(audit?.metadata).toMatchObject({
+        method: 'PUT',
+        body: { bankName: 'ACB', accountNumber: '[redacted]', accountHolder: 'TRAN THI B' },
+      });
+      expect(JSON.stringify(audit?.metadata)).not.toContain('987654321');
 
       const boss = await admin();
       const full = await call(boss, 'GET', `/platform/vendors/${vendor.id}/bank-account`);

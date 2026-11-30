@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { PlatformQueueCountsSchema } from '@repo/core';
 import { formatDate } from '@repo/i18n';
+import { hasAnyRole, PLATFORM_ADMIN_ROLES } from '@/auth/roles';
 import { api, useCurrentUser } from '@/auth/session';
 import { ErrorAlert } from '@/components/error-alert';
 import { MoneyText } from '@/components/money-text';
@@ -43,6 +44,7 @@ function CountCard({
 export function PlatformDashboardPage() {
   const { t, locale } = useLocale();
   const user = useCurrentUser();
+  const isAdmin = hasAnyRole(user.roles, PLATFORM_ADMIN_ROLES);
 
   const queues = useQuery({
     queryKey: ['platform', 'analytics', 'queues'],
@@ -62,7 +64,9 @@ export function PlatformDashboardPage() {
         title={t('admin.portal.platform')}
         description={t('admin.dashboard.welcome', { name: user.name })}
       />
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+      <div
+        className={`mb-6 grid gap-4 sm:grid-cols-2 ${isAdmin ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}
+      >
         <CountCard
           label={t('admin.platform.dashboard.pendingApplications')}
           count={queues.data?.pendingApplications ?? null}
@@ -81,6 +85,15 @@ export function PlatformDashboardPage() {
           to="/platform/refunds"
           isError={queues.isError}
         />
+        {isAdmin ? (
+          // The payouts queue is PLATFORM_ADMIN only (T11.1), so staff get no card linking to it.
+          <CountCard
+            label={t('admin.platform.dashboard.openWithdrawals')}
+            count={queues.data?.openWithdrawals ?? null}
+            to="/platform/payouts"
+            isError={queues.isError}
+          />
+        ) : null}
       </div>
       {queues.isError ? <ErrorAlert error={queues.error} className="mb-3" /> : null}
 

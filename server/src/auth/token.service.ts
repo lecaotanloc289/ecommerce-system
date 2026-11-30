@@ -345,7 +345,10 @@ export class TokenService {
     factorId: string,
   ): Promise<TokenResponse> {
     const current = await this.currentClaims(userId);
-    if (!current) throw new DomainError('auth.error.refresh-revoked');
+    // A banned / deleted account (decision G7) gets no token, not even right after its factor check.
+    if (!current || current.status !== 'ACTIVE') {
+      throw new DomainError('auth.error.refresh-revoked');
+    }
     return this.signAccessToken(this.sessionClaims(current, 'admin', sessionId, factorId));
   }
 
@@ -374,6 +377,23 @@ export class TokenService {
    */
   revokeAllForUser(userId: string, keepSessionId?: string): Promise<number> {
     return this.store.revokeAllForUser(userId, keepSessionId);
+  }
+
+  /**
+   * Signs a user out everywhere right after their ban or account deletion committed (T11.4 G7).
+   * Best effort: the status is already committed and every refresh re-reads it (and revokes the
+   * family), so a Redis failure here only delays the revocation to each session's next use — it is
+   * logged and never fails the request. Returns how many sessions were revoked (0 on failure).
+   */
+  async revokeAllAfterCommit(userId: string, cause: 'ban' | 'account-deletion'): Promise<number> {
+    try {
+      const revoked = await this.store.revokeAllForUser(userId);
+      this.logger.log({ userId, cause, revoked }, 'sessions revoked');
+      return revoked;
+    } catch (error) {
+      this.logger.error({ userId, cause, err: error }, 'session revocation failed');
+      return 0;
+    }
   }
 
   private async verifyRefreshToken(token: string): Promise<RefreshTokenClaims> {

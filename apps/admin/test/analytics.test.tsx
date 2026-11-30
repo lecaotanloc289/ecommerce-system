@@ -75,7 +75,7 @@ function platformSeries(request: Request) {
 
 const PLATFORM_ROUTES = {
   'GET /v1/platform/analytics/queues': () =>
-    json({ pendingApplications: 0, pendingRefunds: 0, failedRefunds: 0 }),
+    json({ pendingApplications: 0, pendingRefunds: 0, failedRefunds: 0, openWithdrawals: 0 }),
   'GET /v1/platform/analytics/summary': platformSummary,
   'GET /v1/platform/analytics/timeseries': platformSeries,
   'GET /v1/platform/analytics/top-vendors': (r: Request) =>

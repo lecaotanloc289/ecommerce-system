@@ -342,6 +342,37 @@ describe('vendor emails: payout with tax, withdrawal paid / rejected', () => {
     expect(dead.lastError).toContain('not found');
   });
 
+  it('withdrawal paid / rejected also leave a PAYOUT in-app notification for the owner', async () => {
+    const paid = await withdrawal('PAID');
+    await insertEvent('vendor.withdrawal.paid', { withdrawalId: paid.id, vendorId: paid.vendorId });
+    await dispatcher.pollOnce();
+    const vendor = await prisma.vendor.findUniqueOrThrow({ where: { id: paid.vendorId } });
+    const [note] = await prisma.notification.findMany({ where: { userId: vendor.ownerId } });
+    expect(note).toMatchObject({
+      type: 'PAYOUT',
+      audience: 'VENDOR',
+      vendorId: paid.vendorId,
+      linkPath: '/vendor/wallet',
+      title: 'Đã chi tiền rút',
+      data: { event: 'WITHDRAWAL_PAID', withdrawalId: paid.id },
+    });
+    expect(note?.body).toContain('250.000');
+    expect(note?.body).not.toContain('0011000123456');
+
+    const rejected = await withdrawal('REJECTED');
+    await insertEvent('vendor.withdrawal.rejected', {
+      withdrawalId: rejected.id,
+      vendorId: rejected.vendorId,
+    });
+    await dispatcher.pollOnce();
+    const rejectedVendor = await prisma.vendor.findUniqueOrThrow({
+      where: { id: rejected.vendorId },
+    });
+    const notes = await prisma.notification.findMany({ where: { userId: rejectedVendor.ownerId } });
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.data).toEqual({ event: 'WITHDRAWAL_REJECTED', withdrawalId: rejected.id });
+  });
+
   it('an event whose withdrawal is not in that state sends nothing', async () => {
     const row = await withdrawal('REQUESTED');
     const event = await insertEvent('vendor.withdrawal.paid', {

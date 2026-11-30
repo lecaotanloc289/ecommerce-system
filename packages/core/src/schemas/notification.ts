@@ -5,7 +5,13 @@ import {
   SubOrderRefundReasonSchema,
   SubOrderStatusSchema,
 } from '../enums';
-import { NotificationIdSchema, OrderIdSchema, SubOrderIdSchema, VendorIdSchema } from '../ids';
+import {
+  NotificationIdSchema,
+  OrderIdSchema,
+  SubOrderIdSchema,
+  VendorIdSchema,
+  VendorWithdrawalIdSchema,
+} from '../ids';
 import { PageQuerySchema } from './common';
 import { IsoDateTimeSchema } from './datetime';
 
@@ -17,6 +23,10 @@ import { IsoDateTimeSchema } from './datetime';
  * - shop owner + staff (`audience` VENDOR): `NEW_ORDER` (a sub-order was paid), `ACCEPT_DEADLINE_SOON`
  *   (one reminder before the accept deadline) and `SUB_ORDER_REFUNDED` (rejected, cancelled by the
  *   buyer, SLA or admin refund — `reason` when there is one).
+ *
+ * A PAYOUT notification (shop owner only, `audience` VENDOR, T11.1 G3) reports a withdrawal:
+ * `WITHDRAWAL_PAID` (transferred) or `WITHDRAWAL_REJECTED` (rejected or transfer failed; the money is
+ * back in the wallet) — `withdrawalId`.
  */
 export const NotificationEventSchema = z.enum([
   'ORDER_PAID',
@@ -24,6 +34,8 @@ export const NotificationEventSchema = z.enum([
   'NEW_ORDER',
   'ACCEPT_DEADLINE_SOON',
   'SUB_ORDER_REFUNDED',
+  'WITHDRAWAL_PAID',
+  'WITHDRAWAL_REJECTED',
 ]);
 export type NotificationEvent = z.infer<typeof NotificationEventSchema>;
 
@@ -34,6 +46,7 @@ export const NotificationDataSchema = z.object({
   subOrderId: SubOrderIdSchema.optional(),
   status: SubOrderStatusSchema.optional(),
   reason: SubOrderRefundReasonSchema.optional(),
+  withdrawalId: VendorWithdrawalIdSchema.optional(),
 });
 export type NotificationData = z.infer<typeof NotificationDataSchema>;
 
