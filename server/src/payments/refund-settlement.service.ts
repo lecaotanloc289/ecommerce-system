@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Money, type PaymentProvider as PaymentProviderId } from '@repo/core';
-import { type Prisma, toMoney } from '@repo/db';
+import { type Prisma, queueRefundSucceeded, toMoney } from '@repo/db';
 import type { RefundOutcome } from '@repo/payments';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -21,7 +21,8 @@ export interface RefundResultInput {
 }
 
 /**
- * - `succeeded`         — Refund PENDING → SUCCEEDED (+ Payment REFUNDED when nothing of it is left)
+ * - `succeeded`         — Refund PENDING → SUCCEEDED (+ Payment REFUNDED when nothing of it is left;
+ *                         outbox `refund.succeeded` → buyer email)
  * - `failed`            — Refund PENDING → FAILED (an admin retries it)
  * - `pending`           — still in flight at the provider; only `providerRefundId` is recorded
  * - `already-processed` — nothing written: the Refund is no longer PENDING (replay / late event)
@@ -79,6 +80,7 @@ export class RefundSettlementService {
         amount: true,
         currency: true,
         providerRefundId: true,
+        subOrderId: true,
         payment: { select: { id: true, amount: true, providerTxnId: true } },
       },
     });
@@ -136,6 +138,7 @@ export class RefundSettlementService {
       return 'failed';
     }
     await this.markPaymentRefundedIfComplete(tx, refund.payment, orderId);
+    await queueRefundSucceeded(tx, { id: refund.id, orderId, subOrderId: refund.subOrderId });
     return 'succeeded';
   }
 

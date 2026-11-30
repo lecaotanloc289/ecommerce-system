@@ -9,11 +9,18 @@ import {
   type PaymentRetry,
   type PaymentSession,
   PaymentRequestedEventSchema,
+  type SubOrderCancel,
   providerSupportsCurrency,
 } from '@repo/core';
+import { refundSubOrderInTx } from '@repo/db';
 import { ulid } from 'ulid';
 import { cursorPageArgs, toPage } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  isUniqueViolation,
+  REFUND_TX_TIMEOUT_MS,
+  refundReasonText,
+} from '../refunds/refunds.service';
 import { cancelOrder } from './order-cancellation';
 import { transitionSubOrder } from './sub-order-transition';
 import {
@@ -125,6 +132,57 @@ export class OrdersService {
         { to: 'COMPLETED', actor: 'CUSTOMER' },
       );
     });
+    return this.get(userId, orderId);
+  }
+
+  /**
+   * Buyer cancels a paid sub-order the shop has not accepted yet (G5): PAID → REFUNDED, the whole
+   * sub-order through the shared D12 refund (`refundSubOrderInTx`, actor CUSTOMER — the state
+   * machine allows only PAID; stock back, ledger escrow → customer, outbox `refund.requested` +
+   * `sub-order.refunded`). Another user's order → 404 `order.error.not-found`; a sub-order of
+   * another order → 404 `sub-order.error.not-found`; any other status → 409.
+   */
+  async cancelSubOrder(
+    userId: string,
+    orderId: string,
+    subOrderId: string,
+    body: SubOrderCancel,
+  ): Promise<Order> {
+    try {
+      await this.prisma.client.$transaction(
+        async (tx) => {
+          const owned = await tx.order.findFirst({
+            where: { id: orderId, customerId: userId },
+            select: { id: true },
+          });
+          if (!owned) throw new DomainError('order.error.not-found');
+          const so = await tx.subOrder.findFirst({
+            where: { id: subOrderId, orderId },
+            select: { id: true },
+          });
+          if (!so) throw new DomainError('sub-order.error.not-found');
+          await refundSubOrderInTx(tx, {
+            subOrderId,
+            actor: 'CUSTOMER',
+            requestedById: userId,
+            reason: refundReasonText(body.reason, body.note),
+            refundReason: body.reason,
+            refundNote: body.note ?? null,
+            now: new Date(),
+          });
+        },
+        { timeout: REFUND_TX_TIMEOUT_MS },
+      );
+    } catch (error) {
+      // Backstop of `refunds_sub_order_id_active_key` (the order lock already serialises).
+      if (isUniqueViolation(error)) {
+        throw new DomainError('refund.error.not-refundable', {
+          subOrderId,
+          reason: 'refund-exists',
+        });
+      }
+      throw error;
+    }
     return this.get(userId, orderId);
   }
 

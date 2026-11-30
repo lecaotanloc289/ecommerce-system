@@ -9,6 +9,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { BEARER_AUTH } from '../openapi/openapi';
 import {
+  NotificationAudienceQueryDto,
   NotificationDto,
   NotificationPageDto,
   NotificationPageQueryDto,
@@ -26,7 +27,11 @@ import { NotificationsService } from './notifications.service';
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}
 
-  @ApiOperation({ summary: 'Own notifications, newest first (cursor)' })
+  @ApiOperation({
+    summary: 'Own notifications, newest first (cursor)',
+    description:
+      '`audience=CUSTOMER` (storefront) or `VENDOR` (vendor portal) filters by surface; absent = all.',
+  })
   @ZodResponse({ status: 200, description: 'One page', type: NotificationPageDto })
   @Get()
   list(@CurrentUser() user: AuthUser, @Query() query: NotificationPageQueryDto) {
@@ -36,16 +41,22 @@ export class NotificationsController {
   @ApiOperation({ summary: 'Number of unread notifications' })
   @ZodResponse({ status: 200, description: 'Unread count', type: UnreadCountDto })
   @Get('unread-count')
-  unreadCount(@CurrentUser() user: AuthUser): Promise<UnreadCount> {
-    return this.notifications.unreadCount(user.id);
+  unreadCount(
+    @CurrentUser() user: AuthUser,
+    @Query() query: NotificationAudienceQueryDto,
+  ): Promise<UnreadCount> {
+    return this.notifications.unreadCount(user.id, query.audience);
   }
 
-  @ApiOperation({ summary: 'Mark all own notifications read' })
+  @ApiOperation({ summary: 'Mark all own notifications read (optionally of one audience)' })
   @ApiNoContentResponse({ description: 'Marked' })
   @Post('read-all')
   @HttpCode(204)
-  markAllRead(@CurrentUser() user: AuthUser): Promise<void> {
-    return this.notifications.markAllRead(user.id);
+  markAllRead(
+    @CurrentUser() user: AuthUser,
+    @Query() query: NotificationAudienceQueryDto,
+  ): Promise<void> {
+    return this.notifications.markAllRead(user.id, query.audience);
   }
 
   @ApiOperation({

@@ -2900,6 +2900,13 @@
       "NotificationDto_Output": {
         "additionalProperties": false,
         "properties": {
+          "audience": {
+            "enum": [
+              "CUSTOMER",
+              "VENDOR"
+            ],
+            "type": "string"
+          },
           "body": {
             "maxLength": 2000,
             "type": "string"
@@ -2908,6 +2915,68 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "event": {
+                    "enum": [
+                      "ORDER_PAID",
+                      "SUB_ORDER_STATUS",
+                      "NEW_ORDER",
+                      "ACCEPT_DEADLINE_SOON",
+                      "SUB_ORDER_REFUNDED"
+                    ],
+                    "type": "string"
+                  },
+                  "orderId": {
+                    "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [
+                      "VENDOR_OUT_OF_STOCK",
+                      "VENDOR_CANNOT_SHIP",
+                      "VENDOR_PRICING_ERROR",
+                      "VENDOR_OTHER",
+                      "CUSTOMER_CHANGED_MIND",
+                      "CUSTOMER_ORDERED_BY_MISTAKE",
+                      "CUSTOMER_FOUND_BETTER_PRICE",
+                      "CUSTOMER_OTHER",
+                      "SLA_ACCEPT_EXPIRED",
+                      "SLA_SHIP_EXPIRED"
+                    ],
+                    "type": "string"
+                  },
+                  "status": {
+                    "enum": [
+                      "AWAITING_PAYMENT",
+                      "PAID",
+                      "PROCESSING",
+                      "SHIPPED",
+                      "DELIVERED",
+                      "COMPLETED",
+                      "REFUNDED",
+                      "CANCELLED"
+                    ],
+                    "type": "string"
+                  },
+                  "subOrderId": {
+                    "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "event"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
@@ -2941,6 +3010,15 @@
             "maxLength": 200,
             "type": "string"
           },
+          "type": {
+            "enum": [
+              "CRM",
+              "ORDER",
+              "PAYOUT",
+              "SYSTEM"
+            ],
+            "type": "string"
+          },
           "vendorId": {
             "anyOf": [
               {
@@ -2955,10 +3033,13 @@
         },
         "required": [
           "id",
+          "type",
+          "audience",
           "vendorId",
           "title",
           "body",
           "linkPath",
+          "data",
           "readAt",
           "createdAt"
         ],
@@ -2971,6 +3052,13 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "audience": {
+                  "enum": [
+                    "CUSTOMER",
+                    "VENDOR"
+                  ],
+                  "type": "string"
+                },
                 "body": {
                   "maxLength": 2000,
                   "type": "string"
@@ -2979,6 +3067,68 @@
                   "format": "date-time",
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                   "type": "string"
+                },
+                "data": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "event": {
+                          "enum": [
+                            "ORDER_PAID",
+                            "SUB_ORDER_STATUS",
+                            "NEW_ORDER",
+                            "ACCEPT_DEADLINE_SOON",
+                            "SUB_ORDER_REFUNDED"
+                          ],
+                          "type": "string"
+                        },
+                        "orderId": {
+                          "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                          "type": "string"
+                        },
+                        "reason": {
+                          "enum": [
+                            "VENDOR_OUT_OF_STOCK",
+                            "VENDOR_CANNOT_SHIP",
+                            "VENDOR_PRICING_ERROR",
+                            "VENDOR_OTHER",
+                            "CUSTOMER_CHANGED_MIND",
+                            "CUSTOMER_ORDERED_BY_MISTAKE",
+                            "CUSTOMER_FOUND_BETTER_PRICE",
+                            "CUSTOMER_OTHER",
+                            "SLA_ACCEPT_EXPIRED",
+                            "SLA_SHIP_EXPIRED"
+                          ],
+                          "type": "string"
+                        },
+                        "status": {
+                          "enum": [
+                            "AWAITING_PAYMENT",
+                            "PAID",
+                            "PROCESSING",
+                            "SHIPPED",
+                            "DELIVERED",
+                            "COMPLETED",
+                            "REFUNDED",
+                            "CANCELLED"
+                          ],
+                          "type": "string"
+                        },
+                        "subOrderId": {
+                          "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "event"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "id": {
                   "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
@@ -3012,6 +3162,15 @@
                   "maxLength": 200,
                   "type": "string"
                 },
+                "type": {
+                  "enum": [
+                    "CRM",
+                    "ORDER",
+                    "PAYOUT",
+                    "SYSTEM"
+                  ],
+                  "type": "string"
+                },
                 "vendorId": {
                   "anyOf": [
                     {
@@ -3026,10 +3185,13 @@
               },
               "required": [
                 "id",
+                "type",
+                "audience",
                 "vendorId",
                 "title",
                 "body",
                 "linkPath",
+                "data",
                 "readAt",
                 "createdAt"
               ],
@@ -3366,6 +3528,34 @@
                   ],
                   "type": "object"
                 },
+                "refundNote": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "refundReason": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "VENDOR_OUT_OF_STOCK",
+                        "VENDOR_CANNOT_SHIP",
+                        "VENDOR_PRICING_ERROR",
+                        "VENDOR_OTHER",
+                        "CUSTOMER_CHANGED_MIND",
+                        "CUSTOMER_ORDERED_BY_MISTAKE",
+                        "CUSTOMER_FOUND_BETTER_PRICE",
+                        "CUSTOMER_OTHER",
+                        "SLA_ACCEPT_EXPIRED",
+                        "SLA_SHIP_EXPIRED"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "shippedAt": {
                   "anyOf": [
                     {
@@ -3564,6 +3754,8 @@
                 "deliveredAt",
                 "completedAt",
                 "cancelledAt",
+                "refundReason",
+                "refundNote",
                 "createdAt"
               ],
               "type": "object"
@@ -4378,6 +4570,34 @@
                   ],
                   "type": "object"
                 },
+                "refundNote": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "refundReason": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "VENDOR_OUT_OF_STOCK",
+                        "VENDOR_CANNOT_SHIP",
+                        "VENDOR_PRICING_ERROR",
+                        "VENDOR_OTHER",
+                        "CUSTOMER_CHANGED_MIND",
+                        "CUSTOMER_ORDERED_BY_MISTAKE",
+                        "CUSTOMER_FOUND_BETTER_PRICE",
+                        "CUSTOMER_OTHER",
+                        "SLA_ACCEPT_EXPIRED",
+                        "SLA_SHIP_EXPIRED"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "shippedAt": {
                   "anyOf": [
                     {
@@ -4576,6 +4796,8 @@
                 "deliveredAt",
                 "completedAt",
                 "cancelledAt",
+                "refundReason",
+                "refundNote",
                 "createdAt"
               ],
               "type": "object"
@@ -4939,6 +5161,11 @@
       "PlatformSettingsDto_Output": {
         "additionalProperties": false,
         "properties": {
+          "autoDeliverDays": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
           "commissionBps": {
             "maximum": 10000,
             "minimum": 0,
@@ -5015,6 +5242,16 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
+          },
+          "vendorAcceptHours": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "vendorShipHours": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
@@ -5031,6 +5268,9 @@
           "crmVipMinOrders",
           "crmMaxCampaignsPerWeek",
           "crmMaxMarketingPerCustomerPerWeek",
+          "vendorAcceptHours",
+          "vendorShipHours",
+          "autoDeliverDays",
           "updatedAt"
         ],
         "type": "object"
@@ -5071,6 +5311,11 @@
       },
       "PlatformSettingsUpdateDto": {
         "properties": {
+          "autoDeliverDays": {
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
           "commissionBps": {
             "maximum": 10000,
             "minimum": 0,
@@ -5138,6 +5383,16 @@
             },
             "minItems": 1,
             "type": "array"
+          },
+          "vendorAcceptHours": {
+            "maximum": 720,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "vendorShipHours": {
+            "maximum": 720,
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "type": "object"
@@ -7608,6 +7863,48 @@
         },
         "type": "array"
       },
+      "SubOrderCancelDto": {
+        "properties": {
+          "note": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "CUSTOMER_CHANGED_MIND",
+              "CUSTOMER_ORDERED_BY_MISTAKE",
+              "CUSTOMER_FOUND_BETTER_PRICE",
+              "CUSTOMER_OTHER"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "SubOrderRejectDto": {
+        "properties": {
+          "note": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "VENDOR_OUT_OF_STOCK",
+              "VENDOR_CANNOT_SHIP",
+              "VENDOR_PRICING_ERROR",
+              "VENDOR_OTHER"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "SubOrderShipDto": {
         "properties": {
           "carrier": {
@@ -9886,6 +10183,34 @@
             ],
             "type": "object"
           },
+          "refundNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refundReason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "VENDOR_OUT_OF_STOCK",
+                  "VENDOR_CANNOT_SHIP",
+                  "VENDOR_PRICING_ERROR",
+                  "VENDOR_OTHER",
+                  "CUSTOMER_CHANGED_MIND",
+                  "CUSTOMER_ORDERED_BY_MISTAKE",
+                  "CUSTOMER_FOUND_BETTER_PRICE",
+                  "CUSTOMER_OTHER",
+                  "SLA_ACCEPT_EXPIRED",
+                  "SLA_SHIP_EXPIRED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "shippedAt": {
             "anyOf": [
               {
@@ -9968,6 +10293,36 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "slaDeadline": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "dueAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "ACCEPT",
+                      "SHIP",
+                      "AUTO_DELIVER"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "dueAt"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "status": {
@@ -10084,9 +10439,12 @@
           "deliveredAt",
           "completedAt",
           "cancelledAt",
+          "refundReason",
+          "refundNote",
           "createdAt",
           "commission",
-          "net"
+          "net",
+          "slaDeadline"
         ],
         "type": "object"
       },
@@ -10325,6 +10683,34 @@
                   ],
                   "type": "object"
                 },
+                "refundNote": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "refundReason": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "VENDOR_OUT_OF_STOCK",
+                        "VENDOR_CANNOT_SHIP",
+                        "VENDOR_PRICING_ERROR",
+                        "VENDOR_OTHER",
+                        "CUSTOMER_CHANGED_MIND",
+                        "CUSTOMER_ORDERED_BY_MISTAKE",
+                        "CUSTOMER_FOUND_BETTER_PRICE",
+                        "CUSTOMER_OTHER",
+                        "SLA_ACCEPT_EXPIRED",
+                        "SLA_SHIP_EXPIRED"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "shippedAt": {
                   "anyOf": [
                     {
@@ -10407,6 +10793,36 @@
                   "type": [
                     "string",
                     "null"
+                  ]
+                },
+                "slaDeadline": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "dueAt": {
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "enum": [
+                            "ACCEPT",
+                            "SHIP",
+                            "AUTO_DELIVER"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "dueAt"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
                   ]
                 },
                 "status": {
@@ -10523,9 +10939,12 @@
                 "deliveredAt",
                 "completedAt",
                 "cancelledAt",
+                "refundReason",
+                "refundNote",
                 "createdAt",
                 "commission",
-                "net"
+                "net",
+                "slaDeadline"
               ],
               "type": "object"
             },
@@ -12188,6 +12607,7 @@
     },
     "/v1/me/notifications": {
       "get": {
+        "description": "`audience=CUSTOMER` (storefront) or `VENDOR` (vendor portal) filters by surface; absent = all.",
         "operationId": "NotificationsController_list",
         "parameters": [
           {
@@ -12208,6 +12628,18 @@
               "maximum": 100,
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "audience",
+            "required": false,
+            "schema": {
+              "enum": [
+                "CUSTOMER",
+                "VENDOR"
+              ],
+              "type": "string"
             }
           }
         ],
@@ -12237,7 +12669,20 @@
     "/v1/me/notifications/read-all": {
       "post": {
         "operationId": "NotificationsController_markAllRead",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "audience",
+            "required": false,
+            "schema": {
+              "enum": [
+                "CUSTOMER",
+                "VENDOR"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "Marked"
@@ -12248,7 +12693,7 @@
             "bearer": []
           }
         ],
-        "summary": "Mark all own notifications read",
+        "summary": "Mark all own notifications read (optionally of one audience)",
         "tags": [
           "notifications"
         ]
@@ -12257,7 +12702,20 @@
     "/v1/me/notifications/unread-count": {
       "get": {
         "operationId": "NotificationsController_unreadCount",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "audience",
+            "required": false,
+            "schema": {
+              "enum": [
+                "CUSTOMER",
+                "VENDOR"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -12681,6 +13139,72 @@
           }
         ],
         "summary": "Start a new payment attempt after the previous one failed or expired",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/v1/orders/{orderId}/sub-orders/{id}/cancel": {
+      "post": {
+        "description": "Fixed reason code (+ note, required for CUSTOMER_OTHER). The whole sub-order is refunded automatically (D12). Only while the sub-order is PAID; otherwise 409 `order.error.invalid-status-transition`. Returns the whole order.",
+        "operationId": "OrdersController_cancelSubOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Client-generated ULID; a retry with the same key replays the first response.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubOrderCancelDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDto_Output"
+                }
+              }
+            },
+            "description": "The order"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a paid sub-order the shop has not accepted yet (PAID → REFUNDED)",
         "tags": [
           "orders"
         ]
@@ -17074,6 +17598,63 @@
           }
         ],
         "summary": "Mark as delivered (SHIPPED → DELIVERED)",
+        "tags": [
+          "vendor-fulfilment"
+        ]
+      }
+    },
+    "/v1/vendor/sub-orders/{id}/reject": {
+      "post": {
+        "description": "Owner or staff, with a fixed reason code (+ note, required for VENDOR_OTHER). The buyer is refunded through the D12 path: stock returned, escrow → customer, provider refund queued. Any other status → 409 `order.error.invalid-status-transition`.",
+        "operationId": "VendorSubOrdersController_reject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Client-generated ULID; a retry with the same key replays the first response.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubOrderRejectDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSubOrderDto_Output"
+                }
+              }
+            },
+            "description": "The refunded sub-order"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reject a paid sub-order (PAID | PROCESSING → REFUNDED, whole sub-order)",
         "tags": [
           "vendor-fulfilment"
         ]

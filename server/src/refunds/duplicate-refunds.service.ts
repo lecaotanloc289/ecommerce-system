@@ -197,8 +197,8 @@ export class DuplicateRefundsService {
    *   starts from those rare ledger rows, not from every CONFIRMED payment;
    * - it is not the sale payment: another payment of the order served the sub-order refunds
    *   (that one is the sale payment, even once REFUNDED), or it differs from the pick of
-   *   `RefundsService.salePayment` — among CONFIRMED payments, the first-confirmed one equal to
-   *   the order total, else the latest attempt. Keep that ORDER BY in step with `salePayment`.
+   *   `@repo/db` `findSalePayment` — among CONFIRMED payments, the first-confirmed one equal to
+   *   the order total, else the latest attempt. Keep that ORDER BY in step with `findSalePayment`.
    *
    * An unallocated payment that is the order's only confirmed one (an inconsistent order) is
    * therefore not listed: it stays a manual case.

@@ -95,6 +95,8 @@ export function toSubOrder(so: SubOrderDetailRow, locale: Locale = 'VI'): SubOrd
     deliveredAt: so.deliveredAt?.toISOString() ?? null,
     completedAt: so.completedAt?.toISOString() ?? null,
     cancelledAt: so.cancelledAt?.toISOString() ?? null,
+    refundReason: so.refundReason,
+    refundNote: so.refundNote,
     createdAt: so.createdAt.toISOString(),
     items: so.items.map((item) => ({
       id: item.id,

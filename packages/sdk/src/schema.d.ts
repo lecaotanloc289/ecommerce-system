@@ -462,7 +462,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Own notifications, newest first (cursor) */
+        /**
+         * Own notifications, newest first (cursor)
+         * @description `audience=CUSTOMER` (storefront) or `VENDOR` (vendor portal) filters by surface; absent = all.
+         */
         get: operations["NotificationsController_list"];
         put?: never;
         post?: never;
@@ -481,7 +484,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark all own notifications read */
+        /** Mark all own notifications read (optionally of one audience) */
         post: operations["NotificationsController_markAllRead"];
         delete?: never;
         options?: never;
@@ -668,6 +671,26 @@ export interface paths {
          * @description Optional `provider` switches the gateway. The new attempt is PENDING without a session; poll `GET /v1/orders/{id}/payment` as after checkout.
          */
         post: operations["OrdersController_retryPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orders/{orderId}/sub-orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a paid sub-order the shop has not accepted yet (PAID → REFUNDED)
+         * @description Fixed reason code (+ note, required for CUSTOMER_OTHER). The whole sub-order is refunded automatically (D12). Only while the sub-order is PAID; otherwise 409 `order.error.invalid-status-transition`. Returns the whole order.
+         */
+        post: operations["OrdersController_cancelSubOrder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2132,6 +2155,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/vendor/sub-orders/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a paid sub-order (PAID | PROCESSING → REFUNDED, whole sub-order)
+         * @description Owner or staff, with a fixed reason code (+ note, required for VENDOR_OTHER). The buyer is refunded through the D12 path: stock returned, escrow → customer, provider refund queued. Any other status → 409 `order.error.invalid-status-transition`.
+         */
+        post: operations["VendorSubOrdersController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/vendor/sub-orders/{id}/ship": {
         parameters: {
             query?: never;
@@ -2902,24 +2945,52 @@ export interface components {
             userId: string;
         };
         NotificationDto_Output: {
+            /** @enum {string} */
+            audience: "CUSTOMER" | "VENDOR";
             body: string;
             /** Format: date-time */
             createdAt: string;
+            data: {
+                /** @enum {string} */
+                event: "ORDER_PAID" | "SUB_ORDER_STATUS" | "NEW_ORDER" | "ACCEPT_DEADLINE_SOON" | "SUB_ORDER_REFUNDED";
+                orderId?: string;
+                /** @enum {string} */
+                reason?: "VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED";
+                /** @enum {string} */
+                status?: "AWAITING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "COMPLETED" | "REFUNDED" | "CANCELLED";
+                subOrderId?: string;
+            } | null;
             id: string;
             linkPath: string | null;
             readAt: string | null;
             title: string;
+            /** @enum {string} */
+            type: "CRM" | "ORDER" | "PAYOUT" | "SYSTEM";
             vendorId: string | null;
         };
         NotificationPageDto_Output: {
             items: {
+                /** @enum {string} */
+                audience: "CUSTOMER" | "VENDOR";
                 body: string;
                 /** Format: date-time */
                 createdAt: string;
+                data: {
+                    /** @enum {string} */
+                    event: "ORDER_PAID" | "SUB_ORDER_STATUS" | "NEW_ORDER" | "ACCEPT_DEADLINE_SOON" | "SUB_ORDER_REFUNDED";
+                    orderId?: string;
+                    /** @enum {string} */
+                    reason?: "VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED";
+                    /** @enum {string} */
+                    status?: "AWAITING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "COMPLETED" | "REFUNDED" | "CANCELLED";
+                    subOrderId?: string;
+                } | null;
                 id: string;
                 linkPath: string | null;
                 readAt: string | null;
                 title: string;
+                /** @enum {string} */
+                type: "CRM" | "ORDER" | "PAYOUT" | "SYSTEM";
                 vendorId: string | null;
             }[];
             nextCursor: string | null;
@@ -2986,6 +3057,8 @@ export interface components {
                     /** @enum {string} */
                     currency: "VND" | "USD";
                 };
+                refundNote: string | null;
+                refundReason: ("VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED") | null;
                 shippedAt: string | null;
                 shipping: {
                     amount: number;
@@ -3178,6 +3251,8 @@ export interface components {
                     /** @enum {string} */
                     currency: "VND" | "USD";
                 };
+                refundNote: string | null;
+                refundReason: ("VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED") | null;
                 shippedAt: string | null;
                 shipping: {
                     amount: number;
@@ -3285,6 +3360,7 @@ export interface components {
             role: "PLATFORM_STAFF" | "PLATFORM_ADMIN";
         };
         PlatformSettingsDto_Output: {
+            autoDeliverDays: number;
             commissionBps: number;
             crmAtRiskAfterDays: number;
             crmLapsedAfterDays: number;
@@ -3301,6 +3377,8 @@ export interface components {
             supportedCurrencies: ("VND" | "USD")[];
             /** Format: date-time */
             updatedAt: string;
+            vendorAcceptHours: number;
+            vendorShipHours: number;
         };
         PlatformSettingsPublicDto_Output: {
             /** @enum {string} */
@@ -3309,6 +3387,7 @@ export interface components {
             supportedCurrencies: ("VND" | "USD")[];
         };
         PlatformSettingsUpdateDto: {
+            autoDeliverDays?: number;
             commissionBps?: number;
             crmAtRiskAfterDays?: number;
             crmLapsedAfterDays?: number;
@@ -3322,6 +3401,8 @@ export interface components {
             paymentTimeoutMinutes?: number;
             refundWindowDays?: number;
             supportedCurrencies?: ("VND" | "USD")[];
+            vendorAcceptHours?: number;
+            vendorShipHours?: number;
         };
         PlatformUserDto_Output: {
             /** Format: date-time */
@@ -3773,6 +3854,16 @@ export interface components {
             role: "VENDOR_OWNER" | "VENDOR_STAFF";
             userId: string;
         }[];
+        SubOrderCancelDto: {
+            note?: string;
+            /** @enum {string} */
+            reason: "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER";
+        };
+        SubOrderRejectDto: {
+            note?: string;
+            /** @enum {string} */
+            reason: "VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER";
+        };
         SubOrderShipDto: {
             carrier: string;
             trackingNumber: string;
@@ -4186,6 +4277,8 @@ export interface components {
                 /** @enum {string} */
                 currency: "VND" | "USD";
             };
+            refundNote: string | null;
+            refundReason: ("VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED") | null;
             shippedAt: string | null;
             shipping: {
                 amount: number;
@@ -4203,6 +4296,12 @@ export interface components {
                 ward: string;
             };
             shippingMethodName: string | null;
+            slaDeadline: {
+                /** Format: date-time */
+                dueAt: string;
+                /** @enum {string} */
+                kind: "ACCEPT" | "SHIP" | "AUTO_DELIVER";
+            } | null;
             /** @enum {string} */
             status: "AWAITING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "COMPLETED" | "REFUNDED" | "CANCELLED";
             subtotal: {
@@ -4270,6 +4369,8 @@ export interface components {
                     /** @enum {string} */
                     currency: "VND" | "USD";
                 };
+                refundNote: string | null;
+                refundReason: ("VENDOR_OUT_OF_STOCK" | "VENDOR_CANNOT_SHIP" | "VENDOR_PRICING_ERROR" | "VENDOR_OTHER" | "CUSTOMER_CHANGED_MIND" | "CUSTOMER_ORDERED_BY_MISTAKE" | "CUSTOMER_FOUND_BETTER_PRICE" | "CUSTOMER_OTHER" | "SLA_ACCEPT_EXPIRED" | "SLA_SHIP_EXPIRED") | null;
                 shippedAt: string | null;
                 shipping: {
                     amount: number;
@@ -4287,6 +4388,12 @@ export interface components {
                     ward: string;
                 };
                 shippingMethodName: string | null;
+                slaDeadline: {
+                    /** Format: date-time */
+                    dueAt: string;
+                    /** @enum {string} */
+                    kind: "ACCEPT" | "SHIP" | "AUTO_DELIVER";
+                } | null;
                 /** @enum {string} */
                 status: "AWAITING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "COMPLETED" | "REFUNDED" | "CANCELLED";
                 subtotal: {
@@ -5105,6 +5212,7 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
+                audience?: "CUSTOMER" | "VENDOR";
             };
             header?: never;
             path?: never;
@@ -5125,7 +5233,9 @@ export interface operations {
     };
     NotificationsController_markAllRead: {
         parameters: {
-            query?: never;
+            query?: {
+                audience?: "CUSTOMER" | "VENDOR";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5143,7 +5253,9 @@ export interface operations {
     };
     NotificationsController_unreadCount: {
         parameters: {
-            query?: never;
+            query?: {
+                audience?: "CUSTOMER" | "VENDOR";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5383,6 +5495,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaymentSessionDto_Output"];
+                };
+            };
+        };
+    };
+    OrdersController_cancelSubOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                orderId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubOrderCancelDto"];
+            };
+        };
+        responses: {
+            /** @description The order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderDto_Output"];
                 };
             };
         };
@@ -7594,6 +7736,35 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The sub-order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSubOrderDto_Output"];
+                };
+            };
+        };
+    };
+    VendorSubOrdersController_reject: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubOrderRejectDto"];
+            };
+        };
+        responses: {
+            /** @description The refunded sub-order */
             200: {
                 headers: {
                     [name: string]: unknown;

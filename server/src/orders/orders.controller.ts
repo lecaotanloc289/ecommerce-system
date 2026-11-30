@@ -42,6 +42,7 @@ import {
   OrderSummaryPageDto,
   PaymentRetryDto,
   PaymentSessionDto,
+  SubOrderCancelDto,
   SubOrderParamsDto,
 } from './orders.dto';
 import { OrdersService } from './orders.service';
@@ -173,5 +174,26 @@ export class OrdersController {
     @Param() params: SubOrderParamsDto,
   ): Promise<Order> {
     return this.orders.confirmReceived(user.id, params.orderId, params.id);
+  }
+
+  @ApiOperation({
+    summary: 'Cancel a paid sub-order the shop has not accepted yet (PAID → REFUNDED)',
+    description:
+      'Fixed reason code (+ note, required for CUSTOMER_OTHER). The whole sub-order is refunded ' +
+      'automatically (D12). Only while the sub-order is PAID; otherwise 409 ' +
+      '`order.error.invalid-status-transition`. Returns the whole order.',
+  })
+  @ApiHeader(IDEMPOTENCY_HEADER)
+  @ZodResponse({ status: 200, description: 'The order', type: OrderDto })
+  @Post(':orderId/sub-orders/:id/cancel')
+  @HttpCode(200)
+  @Idempotent()
+  @RateLimit('strict')
+  cancelSubOrder(
+    @CurrentUser() user: AuthUser,
+    @Param() params: SubOrderParamsDto,
+    @Body() body: SubOrderCancelDto,
+  ): Promise<Order> {
+    return this.orders.cancelSubOrder(user.id, params.orderId, params.id, body);
   }
 }

@@ -4,6 +4,7 @@ import {
   DomainError,
   ORDER_AGGREGATE_TYPE,
   type OutboxEventType,
+  SubOrderAcceptedEventSchema,
   SubOrderCompletedEventSchema,
   SubOrderDeliveredEventSchema,
   SubOrderShippedEventSchema,
@@ -39,7 +40,7 @@ export interface SubOrderRef {
  *    (`assertTransition`, else 409 `order.error.invalid-status-transition`).
  * 4. Conditional `UPDATE … WHERE id = $1 AND status = <from>` + timestamps; 0 rows → 409.
  * 5. `orders.status` = `deriveOrderStatus(all sub-orders)`.
- * 6. Outbox `sub-order.shipped` / `.delivered` / `.completed` (PROCESSING emits nothing).
+ * 6. Outbox `sub-order.accepted` / `.shipped` / `.delivered` / `.completed`.
  * 7. Zalo messages for the new status (`queueZaloStatusMessages`; opted-in orders only).
  *
  * Ownership/scope is the caller's job: `ref` must come from a lookup scoped by the vendor (JWT)
@@ -85,17 +86,15 @@ export async function transitionSubOrder(
   await queueZaloStatusMessages(tx, [ref.subOrderId], target.to, now);
 
   const event = outboxEvent(ref, target.to);
-  if (event) {
-    await tx.outboxEvent.create({
-      data: {
-        id: ulid(),
-        aggregateType: ORDER_AGGREGATE_TYPE,
-        aggregateId: ref.orderId,
-        eventType: event.type,
-        payload: event.payload,
-      },
-    });
-  }
+  await tx.outboxEvent.create({
+    data: {
+      id: ulid(),
+      aggregateType: ORDER_AGGREGATE_TYPE,
+      aggregateId: ref.orderId,
+      eventType: event.type,
+      payload: event.payload,
+    },
+  });
 }
 
 function timestamps(
@@ -105,7 +104,8 @@ function timestamps(
 ): Prisma.SubOrderUpdateManyMutationInput {
   switch (target.to) {
     case 'PROCESSING':
-      return {};
+      // Start of the ship window (G5 SLA).
+      return { acceptedAt: now };
     case 'SHIPPED':
       return {
         carrier: target.ship.carrier,
@@ -123,11 +123,14 @@ function timestamps(
 function outboxEvent(
   ref: SubOrderRef,
   to: FulfilmentTarget['to'],
-): { type: OutboxEventType; payload: Record<string, string> } | null {
+): { type: OutboxEventType; payload: Record<string, string> } {
   const ids = { orderId: ref.orderId, subOrderId: ref.subOrderId };
   switch (to) {
     case 'PROCESSING':
-      return null;
+      return {
+        type: 'sub-order.accepted',
+        payload: SubOrderAcceptedEventSchema.parse({ ...ids, customerId: ref.customerId }),
+      };
     case 'SHIPPED':
       return {
         type: 'sub-order.shipped',

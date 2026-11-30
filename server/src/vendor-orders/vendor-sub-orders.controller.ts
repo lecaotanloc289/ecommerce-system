@@ -8,10 +8,12 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Idempotent } from '../common/idempotency/idempotent.decorator';
+import { RateLimit } from '../common/rate-limit';
 import { BEARER_AUTH } from '../openapi/openapi';
 import { VendorMembershipGuard } from '../vendor/vendor-membership.guard';
 import { requireVendorId } from '../vendor/vendor-scope';
 import {
+  SubOrderRejectDto,
   SubOrderShipDto,
   VendorSubOrderDto,
   VendorSubOrderPageDto,
@@ -100,5 +102,26 @@ export class VendorSubOrdersController {
     @Param() params: VendorSubOrderParamsDto,
   ): Promise<VendorSubOrder> {
     return this.subOrders.deliver(requireVendorId(user), params.id);
+  }
+
+  @ApiOperation({
+    summary: 'Reject a paid sub-order (PAID | PROCESSING → REFUNDED, whole sub-order)',
+    description:
+      'Owner or staff, with a fixed reason code (+ note, required for VENDOR_OTHER). The buyer is ' +
+      'refunded through the D12 path: stock returned, escrow → customer, provider refund queued. ' +
+      'Any other status → 409 `order.error.invalid-status-transition`.',
+  })
+  @ApiHeader(IDEMPOTENCY_HEADER)
+  @ZodResponse({ status: 200, description: 'The refunded sub-order', type: VendorSubOrderDto })
+  @Post(':id/reject')
+  @HttpCode(200)
+  @Idempotent()
+  @RateLimit('strict')
+  reject(
+    @CurrentUser() user: AuthUser,
+    @Param() params: VendorSubOrderParamsDto,
+    @Body() body: SubOrderRejectDto,
+  ): Promise<VendorSubOrder> {
+    return this.subOrders.reject(requireVendorId(user), user.id, params.id, body);
   }
 }
