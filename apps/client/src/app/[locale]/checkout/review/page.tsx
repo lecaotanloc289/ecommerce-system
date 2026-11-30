@@ -405,7 +405,9 @@ export default function CheckoutReviewPage() {
                 <Button
                   size="lg"
                   fullWidth
-                  disabled={!body || placing || couponRejected !== null || (termsNeeded && !termsAgreed)}
+                  disabled={
+                    !body || placing || couponRejected !== null || (termsNeeded && !termsAgreed)
+                  }
                   aria-busy={placing}
                   onClick={() => void onPlace()}
                 >

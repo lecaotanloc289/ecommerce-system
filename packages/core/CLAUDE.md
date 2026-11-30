@@ -5,17 +5,17 @@ Pure TypeScript + `zod` — runs in browser and Node. Never imports `@repo/db`, 
 
 ## Layout
 
-| Path | Subpath export | What |
-| --- | --- | --- |
-| `src/money/` | `@repo/core/money` | `of`, `zero`, `add`, `subtract`, `sum`, `multiply`, `applyBps`, `allocate`, `compare`, `equals`, … |
-| `src/ids/` | `@repo/core/ids` | `Brand<T, Name>`, `UlidSchema`, `XxxIdSchema` / `XxxId` per entity (incl. `AuditLogId`, `SessionId` = refresh-token family), `IdempotencyKeySchema` |
-| `src/enums/` | `@repo/core/enums` | `XxxSchema` + `Xxx` (type and value object, e.g. `Role.CUSTOMER`) mirroring every Prisma enum |
-| `src/pricing/` | `@repo/core/pricing` | `priceOrder`, `evaluateCoupon`, `couponDiscount`, `resolveCommissionBps`, `computePayoutPostings`, `refundAmount`, `refundPostings`, `computeTaxWithholding` / `taxWithholdingPostings` (G2), `withdrawal*Postings` (G3) — pure checkout/payout/refund/withdrawal money math (D5-D8, D12) |
-| `src/orders/` | `@repo/core/orders` | `deriveOrderStatus` (Order status from its sub-orders, D11); `subOrderPaid`, `subOrderNet`, `computeEscrowInPostings`, `computeRefundPostings` (escrow ledger pairs, D3/D7/D12); sub-order state machine `canTransition` / `assertTransition`; SLA `subOrderSlaDeadline` |
-| `src/crm/` | `@repo/core/crm` | `classifyCustomer`, `assertCrmTemplate` / `findLink` (NFKC-normalised link detection), `renderCrmTemplate`, `assertCrmCouponCode`, `deriveUnsubscribeToken` / `hashUnsubscribeToken` (WebCrypto HMAC, browser + Node safe) |
-| `src/errors/` | `@repo/core/errors` | `ERROR_CODES`, `ERROR_HTTP_STATUS`, `ErrorResponseSchema`, `DomainError` |
-| `src/schemas/*` | `@repo/core/schemas/*` | one file per area (incl. `crm`, `notification`, `live`) — see "Schemas" below |
-| `src/calendar/` | `@repo/core/calendar` | `lunarToSolar` (VN lunar calendar, UTC+7), `SEASONAL_EVENTS` + `getActiveSeasonalEvent` / `getSeasonalCalendar` / `getUpcomingSeasonalEvents`, `vietnamToday` |
+| Path            | Subpath export         | What                                                                                                                                                                                                                                                                                      |
+| --------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/money/`    | `@repo/core/money`     | `of`, `zero`, `add`, `subtract`, `sum`, `multiply`, `applyBps`, `allocate`, `compare`, `equals`, …                                                                                                                                                                                        |
+| `src/ids/`      | `@repo/core/ids`       | `Brand<T, Name>`, `UlidSchema`, `XxxIdSchema` / `XxxId` per entity (incl. `AuditLogId`, `SessionId` = refresh-token family), `IdempotencyKeySchema`                                                                                                                                       |
+| `src/enums/`    | `@repo/core/enums`     | `XxxSchema` + `Xxx` (type and value object, e.g. `Role.CUSTOMER`) mirroring every Prisma enum                                                                                                                                                                                             |
+| `src/pricing/`  | `@repo/core/pricing`   | `priceOrder`, `evaluateCoupon`, `couponDiscount`, `resolveCommissionBps`, `computePayoutPostings`, `refundAmount`, `refundPostings`, `computeTaxWithholding` / `taxWithholdingPostings` (G2), `withdrawal*Postings` (G3) — pure checkout/payout/refund/withdrawal money math (D5-D8, D12) |
+| `src/orders/`   | `@repo/core/orders`    | `deriveOrderStatus` (Order status from its sub-orders, D11); `subOrderPaid`, `subOrderNet`, `computeEscrowInPostings`, `computeRefundPostings` (escrow ledger pairs, D3/D7/D12); sub-order state machine `canTransition` / `assertTransition`; SLA `subOrderSlaDeadline`                  |
+| `src/crm/`      | `@repo/core/crm`       | `classifyCustomer`, `assertCrmTemplate` / `findLink` (NFKC-normalised link detection), `renderCrmTemplate`, `assertCrmCouponCode`, `deriveUnsubscribeToken` / `hashUnsubscribeToken` (WebCrypto HMAC, browser + Node safe)                                                                |
+| `src/errors/`   | `@repo/core/errors`    | `ERROR_CODES`, `ERROR_HTTP_STATUS`, `ErrorResponseSchema`, `DomainError`                                                                                                                                                                                                                  |
+| `src/schemas/*` | `@repo/core/schemas/*` | one file per area (incl. `crm`, `notification`, `live`) — see "Schemas" below                                                                                                                                                                                                             |
+| `src/calendar/` | `@repo/core/calendar`  | `lunarToSolar` (VN lunar calendar, UTC+7), `SEASONAL_EVENTS` + `getActiveSeasonalEvent` / `getSeasonalCalendar` / `getUpcomingSeasonalEvents`, `vietnamToday`                                                                                                                             |
 
 The root export (`@repo/core`) re-exports everything; Money helpers are namespaced there:
 `const m: Money = Money.of(150_000, 'VND')`. Every export (root and subpaths) resolves to `dist/`, built

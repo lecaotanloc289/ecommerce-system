@@ -31,10 +31,10 @@ Read the root `CLAUDE.md` first — it is the constitution (Golden Rules, NEVER 
 
 ## Data fetching (recipe — T5.x must follow it)
 
-| Where | Module | Use for |
-| --- | --- | --- |
-| RSC page / `generateMetadata` (server) | `src/lib/api/server.ts` | Public catalog reads: categories, products, search, vendor, reviews (first page), settings |
-| Client component (browser) | `src/lib/api/browser.ts` → `browserApi()` | Everything signed-in (cart, checkout, orders, me) and all mutations; "load more" paging |
+| Where                                  | Module                                    | Use for                                                                                    |
+| -------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------ |
+| RSC page / `generateMetadata` (server) | `src/lib/api/server.ts`                   | Public catalog reads: categories, products, search, vendor, reviews (first page), settings |
+| Client component (browser)             | `src/lib/api/browser.ts` → `browserApi()` | Everything signed-in (cart, checkout, orders, me) and all mutations; "load more" paging    |
 
 - **Server reads** (`server.ts`): plain `openapi-fetch` typed with `paths` from `@repo/sdk`, against `serverApiOrigin()` (`API_URL`, else `NEXT_PUBLIC_API_URL`, else the local API outside production). No auth, no cookies, no `credentials` (anonymous GETs only). Each reply is parsed through its `@repo/core` schema (branded ids, Money). A 404 calls `notFound()`; any other non-2xx throws `ApiError` → `[locale]/error.tsx`. Add a new read as a `cache()`-wrapped function (primitive args) or via `memoize()` for object params, so a page + its `generateMetadata` share one call per request.
 - **No ISR:** OpenNext runs with the read-only `staticAssetsIncrementalCache`, so `revalidate` would never refresh. API-backed pages export `dynamic = 'force-dynamic'` (rendered per request). Switching to ISR needs the R2 incremental cache (`open-next.config.ts` + an R2 binding).
@@ -103,13 +103,13 @@ API side: `server/CLAUDE.md` "Customer CRM". Calls in `src/lib/api/crm.ts`; pure
 
 ## Env
 
-| Var | Where | Notes |
-| --- | --- | --- |
-| `API_URL` | server only | API **origin** (`http://localhost:3001`; a trailing `/v1` is stripped) for SSR and the `/v1` proxy route. Read at request time: `vars` per env in `wrangler.jsonc` on Workers; `deploy-web.yml` also sets it for `next build`. |
-| `NEXT_PUBLIC_API_URL` | browser (+ server fallback), optional | Set → the browser calls this API origin directly instead of the same-origin `/v1` proxy (e2e stack). Inlined at build time. **Leave unset in deployed builds** (cross-site API = no refresh cookie). |
-| `API_PROXY_SECRET` | server only (Worker secret) | Same value as the API's; sent by the `/v1` proxy so the API rate-limits by the user's IP. `wrangler secret put API_PROXY_SECRET --env dev\|prod`. Unset locally. |
-| `SSR_CLIENT_KEY` | server only, optional | Secret shared with the API (same value as its `SSR_CLIENT_KEY`, ≥ 32 chars, printable ASCII without whitespace): SSR reads are then rate-limited per visitor IP. Worker secret (`wrangler secret put`), read at request time. Cloudflare deployments only. |
-| `NEXT_PUBLIC_ADMIN_URL` | browser | Admin app origin (`http://localhost:5173`); `/sell` links approved vendors to `<origin>/vendor`. Inlined at build time. Unset → dev default locally, no link in production. |
+| Var                     | Where                                 | Notes                                                                                                                                                                                                                                                      |
+| ----------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `API_URL`               | server only                           | API **origin** (`http://localhost:3001`; a trailing `/v1` is stripped) for SSR and the `/v1` proxy route. Read at request time: `vars` per env in `wrangler.jsonc` on Workers; `deploy-web.yml` also sets it for `next build`.                             |
+| `NEXT_PUBLIC_API_URL`   | browser (+ server fallback), optional | Set → the browser calls this API origin directly instead of the same-origin `/v1` proxy (e2e stack). Inlined at build time. **Leave unset in deployed builds** (cross-site API = no refresh cookie).                                                       |
+| `API_PROXY_SECRET`      | server only (Worker secret)           | Same value as the API's; sent by the `/v1` proxy so the API rate-limits by the user's IP. `wrangler secret put API_PROXY_SECRET --env dev\|prod`. Unset locally.                                                                                           |
+| `SSR_CLIENT_KEY`        | server only, optional                 | Secret shared with the API (same value as its `SSR_CLIENT_KEY`, ≥ 32 chars, printable ASCII without whitespace): SSR reads are then rate-limited per visitor IP. Worker secret (`wrangler secret put`), read at request time. Cloudflare deployments only. |
+| `NEXT_PUBLIC_ADMIN_URL` | browser                               | Admin app origin (`http://localhost:5173`); `/sell` links approved vendors to `<origin>/vendor`. Inlined at build time. Unset → dev default locally, no link in production.                                                                                |
 
 `API_URL` and `NEXT_PUBLIC_API_URL` both unset outside production → the server side uses `http://localhost:3001`; in production → SSR requests fail with a clear error and the `/v1` proxy answers 500. Next reads `apps/client/.env*` (not the root `.env`) or the shell env.
 

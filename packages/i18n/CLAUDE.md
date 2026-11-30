@@ -7,14 +7,14 @@ Depends on `@repo/core` (Money, Locale, ErrorCode types); never on apps or serve
 
 ## Layout
 
-| File | What |
-| --- | --- |
-| `src/messages/en.ts` | English catalog — **the shape source**. `Messages` type is derived from it. |
-| `src/messages/vi.ts` | Vietnamese catalog, typed `Messages` (a missing/extra key is a compile error). |
-| `src/messages/errors.ts` | `errorsEn` / `errorsVi`: `Record<ErrorCode, string>` for every core error code. |
-| `src/translator.ts` | `MessageKey` (dot paths), `createTranslator(locale)`, `interpolate`, `translateError`. |
-| `src/format.ts` | `formatMoney`, `formatDate` / `formatDateTime` (fixed `Asia/Ho_Chi_Minh`), `formatCompact`. |
-| `src/locale.ts` | `AppLocale`, `DEFAULT_LOCALE`, `isAppLocale`, `toCoreLocale` / `fromCoreLocale`. |
+| File                     | What                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------- |
+| `src/messages/en.ts`     | English catalog — **the shape source**. `Messages` type is derived from it.                 |
+| `src/messages/vi.ts`     | Vietnamese catalog, typed `Messages` (a missing/extra key is a compile error).              |
+| `src/messages/errors.ts` | `errorsEn` / `errorsVi`: `Record<ErrorCode, string>` for every core error code.             |
+| `src/translator.ts`      | `MessageKey` (dot paths), `createTranslator(locale)`, `interpolate`, `translateError`.      |
+| `src/format.ts`          | `formatMoney`, `formatDate` / `formatDateTime` (fixed `Asia/Ho_Chi_Minh`), `formatCompact`. |
+| `src/locale.ts`          | `AppLocale`, `DEFAULT_LOCALE`, `isAppLocale`, `toCoreLocale` / `fromCoreLocale`.            |
 
 Root export only (`@repo/i18n`), built by tsup to `dist/`.
 

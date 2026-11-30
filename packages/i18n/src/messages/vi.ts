@@ -2131,6 +2131,7 @@ export const vi: Messages = {
           '{currency}: {count} lần chi, tiền hàng {base}, GTGT {vat}, TNCN {pit}, tổng {total}',
         empty: 'Không có khoản thuế nào được khấu trừ trong kỳ này.',
       },
+    },
     orderLifecycle: {
       reject: 'Từ chối',
       rejectTitle: 'Từ chối đơn hàng này',
@@ -2158,6 +2159,7 @@ export const vi: Messages = {
       settingsVendorAcceptHours: 'Số giờ shop phải nhận đơn đã thanh toán',
       settingsVendorShipHours: 'Số giờ shop phải gửi hàng sau khi nhận đơn',
       settingsAutoDeliverDays: 'Số ngày sau khi gửi hàng thì tự xác nhận đã giao',
+    },
     /** Quản trị nội dung (kế hoạch 2026-11-30 T11.3): danh mục, mã giảm giá, hồ sơ shop, hoa hồng. */
     content: {
       nav: {

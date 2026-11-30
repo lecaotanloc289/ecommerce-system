@@ -2147,6 +2147,7 @@ export const en = {
           '{currency}: {count} payouts, goods value {base}, VAT {vat}, PIT {pit}, total {total}',
         empty: 'No tax was withheld in this period.',
       },
+    },
     orderLifecycle: {
       reject: 'Reject',
       rejectTitle: 'Reject this order',
@@ -2174,6 +2175,7 @@ export const en = {
       settingsVendorAcceptHours: 'Hours a shop has to accept a paid order',
       settingsVendorShipHours: 'Hours a shop has to ship an accepted order',
       settingsAutoDeliverDays: 'Days after shipping before delivery is confirmed automatically',
+    },
     /** Content admin (plan 2026-11-30 T11.3): categories, vouchers, shop profile, commission. */
     content: {
       nav: {
