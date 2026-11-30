@@ -848,6 +848,87 @@
             },
             "type": "array"
           },
+          "payments": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "amount": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "currency": {
+                      "enum": [
+                        "VND",
+                        "USD"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "type": "object"
+                },
+                "attemptNo": {
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "type": "integer"
+                },
+                "clientIp": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "id": {
+                  "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                  "type": "string"
+                },
+                "orderId": {
+                  "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                  "type": "string"
+                },
+                "provider": {
+                  "enum": [
+                    "VNPAY",
+                    "STRIPE"
+                  ],
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "PENDING",
+                    "CONFIRMED",
+                    "FAILED",
+                    "REFUNDED"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "orderId",
+                "attemptNo",
+                "provider",
+                "status",
+                "amount",
+                "clientIp",
+                "createdAt"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "profile": {
             "additionalProperties": false,
             "properties": {
@@ -921,6 +1002,77 @@
               "createdAt"
             ],
             "type": "object"
+          },
+          "refunds": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "amount": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "currency": {
+                      "enum": [
+                        "VND",
+                        "USD"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "type": "object"
+                },
+                "createdAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "id": {
+                  "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                  "type": "string"
+                },
+                "paymentId": {
+                  "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "PENDING",
+                    "SUCCEEDED",
+                    "FAILED"
+                  ],
+                  "type": "string"
+                },
+                "subOrderId": {
+                  "anyOf": [
+                    {
+                      "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "paymentId",
+                "subOrderId",
+                "status",
+                "amount",
+                "createdAt"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           },
           "reviews": {
             "items": {
@@ -1148,6 +1300,13 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "zaloOptInOrderIds": {
+            "items": {
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -1158,6 +1317,9 @@
           "addresses",
           "cartItems",
           "orders",
+          "zaloOptInOrderIds",
+          "payments",
+          "refunds",
           "couponRedemptions",
           "reviews",
           "notifications",
@@ -9343,14 +9505,28 @@
             "type": "boolean"
           },
           "businessLicenseKey": {
-            "maxLength": 512,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "businessLicenseUrl": {
-            "format": "uri",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uri",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "createdAt": {
             "format": "date-time",
@@ -9368,17 +9544,31 @@
             "type": "string"
           },
           "nationalIdKey": {
-            "maxLength": 512,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "nationalIdNumber": {
             "type": "string"
           },
           "nationalIdUrl": {
-            "format": "uri",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uri",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "rejectReason": {
             "type": [
@@ -9692,10 +9882,17 @@
                   "type": "boolean"
                 },
                 "businessLicenseKey": {
-                  "maxLength": 512,
-                  "minLength": 1,
-                  "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "maxLength": 512,
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "createdAt": {
                   "format": "date-time",
@@ -9713,10 +9910,17 @@
                   "type": "string"
                 },
                 "nationalIdKey": {
-                  "maxLength": 512,
-                  "minLength": 1,
-                  "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "maxLength": 512,
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "nationalIdNumber": {
                   "type": "string"
@@ -9814,10 +10018,17 @@
                     "type": "boolean"
                   },
                   "businessLicenseKey": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "maxLength": 512,
+                        "minLength": 1,
+                        "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -9835,10 +10046,17 @@
                     "type": "string"
                   },
                   "nationalIdKey": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "maxLength": 512,
+                        "minLength": 1,
+                        "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "nationalIdNumber": {
                     "type": "string"

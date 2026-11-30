@@ -91,8 +91,10 @@ export class PlatformUsersService {
    * `target-is-admin` — revoke the role first); a DELETED account → 409 `account-deleted`. Banning
    * a BANNED user keeps the first ban (no-op) but re-sets the flag. The flag is written last inside
    * the transaction, under the advisory lock unban takes too: a Redis error rolls the ban back, and
-   * a concurrent ban / unban cannot leave the DB and the flag disagreeing. The user's shops are not
-   * suspended — that stays a vendor action.
+   * a concurrent ban / unban cannot leave the DB and the flag disagreeing. The target's `users` row
+   * is locked (`FOR UPDATE`, as account deletion does) before its status is read and the write is
+   * conditional on that status, so a deletion committing meanwhile is seen (409) and never
+   * overwritten. The user's shops are not suspended — that stays a vendor action.
    */
   async ban(actorId: string, userId: string, reason: string): Promise<PlatformUserDetail> {
     if (actorId === userId) throw new DomainError('common.error.forbidden', { reason: 'self-ban' });
@@ -101,6 +103,7 @@ export class PlatformUsersService {
       // between the admin check and the ban.
       await this.lock(tx);
       await assertPlatformAdmin(tx, actorId);
+      await this.lockUser(tx, userId);
       const target = await tx.user.findUnique({
         where: { id: userId },
         select: {
@@ -116,8 +119,8 @@ export class PlatformUsersService {
         throw new DomainError('common.error.forbidden', { reason: 'target-is-admin' });
       }
       if (target.status === 'ACTIVE') {
-        await tx.user.update({
-          where: { id: userId },
+        const { count } = await tx.user.updateMany({
+          where: { id: userId, status: 'ACTIVE' },
           data: {
             status: 'BANNED',
             bannedAt: new Date(),
@@ -125,6 +128,9 @@ export class PlatformUsersService {
             bannedById: actorId,
           },
         });
+        // Unreachable while the row lock is held; a guard, never a silent overwrite.
+        if (count !== 1)
+          throw new DomainError('common.error.conflict', { reason: 'status-changed' });
       }
       await this.access.block(userId, 'BANNED');
     });
@@ -134,13 +140,14 @@ export class PlatformUsersService {
 
   /**
    * Lifts a ban: BANNED → ACTIVE (ban fields cleared) and the Redis flag removed. ACTIVE is a
-   * no-op; DELETED → 409 `account-deleted`. Same lock and flag-last order as `ban`. Sessions
-   * revoked by the ban stay revoked: the user signs in again.
+   * no-op; DELETED → 409 `account-deleted`. Same locks (advisory + user row) and flag-last order
+   * as `ban`. Sessions revoked by the ban stay revoked: the user signs in again.
    */
   async unban(actorId: string, userId: string): Promise<PlatformUserDetail> {
     await this.prisma.client.$transaction(async (tx) => {
       await this.lock(tx);
       await assertPlatformAdmin(tx, actorId);
+      await this.lockUser(tx, userId);
       const target = await tx.user.findUnique({ where: { id: userId }, select: { status: true } });
       if (!target) throw new DomainError('common.error.not-found', { id: userId });
       if (target.status === 'DELETED') {
@@ -228,5 +235,14 @@ export class PlatformUsersService {
 
   private async lock(tx: Prisma.TransactionClient): Promise<void> {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${ADMIN_ROLES_LOCK}))`;
+  }
+
+  /**
+   * Row lock on the ban / unban target, taken after the advisory lock (account deletion takes only
+   * the row lock, so the order cannot deadlock). An unknown id locks nothing; the caller's read
+   * then answers 404.
+   */
+  private async lockUser(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
   }
 }

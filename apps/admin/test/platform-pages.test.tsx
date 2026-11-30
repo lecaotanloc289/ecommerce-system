@@ -117,6 +117,30 @@ describe('applications: detail, approve, reject', () => {
     expect(license.getAttribute('rel')).toContain('noopener');
   });
 
+  it('says the documents were erased when the applicant deleted their account', async () => {
+    signInAs(['PLATFORM_STAFF']);
+    fakeApi({
+      'GET /v1/platform/vendor-applications/APP1': () =>
+        json({
+          ...APPLICATION,
+          status: 'REJECTED',
+          taxId: '',
+          nationalIdNumber: '',
+          bankAccountNumber: '',
+          businessLicenseUrl: null,
+          nationalIdUrl: null,
+        }),
+    });
+    renderAt('/platform/applications?id=APP1');
+
+    expect(
+      await screen.findByText(
+        'The documents and identity numbers were erased when the applicant deleted their account.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Business licence' })).toBeNull();
+  });
+
   it('suggests a slug from the name and validates before sending', async () => {
     signInAs(['PLATFORM_STAFF']);
     const api = fakeApi(APPLICATION_ROUTES);

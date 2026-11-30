@@ -57,10 +57,11 @@ function toApplication(row: Prisma.VendorApplicationGetPayload<object>): VendorA
     status: row.status,
     displayName: row.displayName,
     slug: row.slug,
-    businessLicenseKey: row.businessLicenseUrl,
+    // '' = erased with the applicant's account (decision G7).
+    businessLicenseKey: row.businessLicenseUrl || null,
     taxId: row.taxId,
     nationalIdNumber: row.nationalIdNumber,
-    nationalIdKey: row.nationalIdUrl,
+    nationalIdKey: row.nationalIdUrl || null,
     bankName: row.bankName,
     bankAccountNumber: row.bankAccountNumber,
     accountHolder: row.accountHolder,
@@ -192,9 +193,11 @@ export class VendorApplicationsService {
     if (!row) throw new DomainError('common.error.not-found');
     // Audit trail for reads of full KYC data (ids only, never values).
     this.logger.log({ reviewerId, applicationId: id }, 'vendor application KYC viewed');
+    // An empty key = the document was erased with the applicant's account (decision G7).
+    const presign = (key: string) => (key === '' ? null : this.storage.presignGet(key));
     const [businessLicenseUrl, nationalIdUrl] = await Promise.all([
-      this.storage.presignGet(row.businessLicenseUrl),
-      this.storage.presignGet(row.nationalIdUrl),
+      presign(row.businessLicenseUrl),
+      presign(row.nationalIdUrl),
     ]);
     return VendorApplicationDetailSchema.parse({
       ...toApplication(row),

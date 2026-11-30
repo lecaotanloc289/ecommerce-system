@@ -1390,6 +1390,7 @@ export const vi: Messages = {
         documents: 'Giấy tờ KYC',
         documentsHint:
           'Liên kết hết hạn sau khoảng một phút và không được lưu lại. Hãy mở lại cửa sổ này để lấy liên kết mới.',
+        documentsErased: 'Giấy tờ và số định danh đã bị xoá khi người đăng ký xoá tài khoản.',
         businessLicense: 'Giấy phép kinh doanh',
         nationalIdDocument: 'Ảnh CCCD',
         openDocument: 'Mở tài liệu',

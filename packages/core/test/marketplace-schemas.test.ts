@@ -175,6 +175,17 @@ describe('vendor', () => {
     expect(
       VendorApplicationSchema.safeParse({ ...app, displayName: null, slug: null }).success,
     ).toBe(true);
+    // KYC erased with the applicant's account (G7): no document keys, blank numbers.
+    expect(
+      VendorApplicationSchema.safeParse({
+        ...app,
+        status: 'REJECTED',
+        businessLicenseKey: null,
+        nationalIdKey: null,
+        taxId: '',
+        nationalIdNumber: '',
+      }).success,
+    ).toBe(true);
     expect(VendorApplicationSchema.safeParse({ ...app, slug: 'Shop A' }).success).toBe(false);
     expect(VendorApplicationSchema.safeParse({ ...app, status: 'DONE' }).success).toBe(false);
     const pub = {

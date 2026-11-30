@@ -5,10 +5,12 @@ import {
   PlatformUserPageSchema,
   type SubOrderStatus,
   TERMS_VERSION,
+  VendorApplicationDetailSchema,
 } from '@repo/core';
 import { ulid } from 'ulid';
 import { AuthService } from '../../src/auth/auth.service';
 import { TokenService } from '../../src/auth/token.service';
+import { UserAccessStore } from '../../src/auth/user-access.store';
 import {
   type TestApp,
   createTestApp,
@@ -122,6 +124,17 @@ describe('accounts & legal (G7)', () => {
       },
     });
     return { orderId, subOrderId };
+  }
+
+  /** Resolves once some backend waits on a row / advisory lock (a request queued behind a test tx). */
+  async function lockWaiterQueued(): Promise<void> {
+    for (let i = 0; i < 100; i += 1) {
+      const [row] = await t.db.$queryRaw<{ n: bigint }[]>`
+        SELECT count(*) AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`;
+      if (row && row.n > 0n) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error('no backend ever waited on a lock');
   }
 
   async function shopWithProduct() {
@@ -275,6 +288,64 @@ describe('accounts & legal (G7)', () => {
         ownedVendors: [],
         termsVersion: TERMS_VERSION,
       });
+    });
+
+    it('a banned user signing in with a new provider identity gets nothing linked', async () => {
+      const boss = await admin();
+      const customer = await makeUser(t.db, { email: 'banned@example.com' });
+      await call(boss, 'POST', `/platform/users/${customer.id}/ban`, { reason: 'fraud' });
+      await expect(
+        t.app.get(AuthService).loginWithOAuth(
+          {
+            provider: 'GOOGLE',
+            providerUserId: 'g-new-identity',
+            email: 'banned@example.com',
+            emailVerified: true,
+            name: 'Banned',
+            avatarUrl: null,
+          },
+          'web',
+        ),
+      ).rejects.toMatchObject({ code: 'auth.error.account-banned' });
+      expect(await t.db.oAuthIdentity.count({ where: { userId: customer.id } })).toBe(0);
+      expect(await t.db.user.count({ where: { email: 'banned@example.com' } })).toBe(1);
+    });
+
+    it('a ban queued behind a deletion sees DELETED and never overwrites it', async () => {
+      const boss = await admin();
+      const customer = await makeUser(t.db);
+      let release = (): void => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      let rowLocked = (): void => undefined;
+      const locked = new Promise<void>((resolve) => (rowLocked = resolve));
+      // Stand-in for AccountService.deleteAccount: holds the user row lock, then anonymises.
+      const deletion = t.db.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM users WHERE id = ${customer.id} FOR UPDATE`;
+          rowLocked();
+          await gate;
+          await tx.user.update({
+            where: { id: customer.id },
+            data: { status: 'DELETED', email: null, name: '', deletedAt: new Date() },
+          });
+        },
+        { timeout: 15_000 },
+      );
+      await locked;
+      const ban = call(boss, 'POST', `/platform/users/${customer.id}/ban`, { reason: 'late' });
+      await lockWaiterQueued();
+      release();
+      await deletion;
+
+      const res = await ban;
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({
+        errorCode: 'common.error.conflict',
+        params: { reason: 'account-deleted' },
+      });
+      const row = await t.db.user.findUniqueOrThrow({ where: { id: customer.id } });
+      expect(row).toMatchObject({ status: 'DELETED', bannedAt: null, bannedReason: null });
+      expect(await t.redis.get(`auth:user-blocked:${customer.id}`)).toBeNull();
     });
   });
 
@@ -569,6 +640,121 @@ describe('accounts & legal (G7)', () => {
       expect(await t.db.order.count({ where: { customerId: fresh } })).toBe(0);
     });
 
+    it('erases KYC data of a rejected application and the payment IP', async () => {
+      const { vendor, variantId } = await shopWithProduct();
+      const customer = await makeUser(t.db);
+      const reviewer = await makeUser(t.db, { roles: ['CUSTOMER', 'PLATFORM_STAFF'] });
+      const application = await t.db.vendorApplication.create({
+        data: {
+          id: ulid(),
+          applicantId: customer.id,
+          status: 'REJECTED',
+          businessLicenseUrl: `kyc/${customer.id}/${ulid()}.pdf`,
+          taxId: '0312345678',
+          nationalIdNumber: '079123456789',
+          nationalIdUrl: `kyc/${customer.id}/${ulid()}.png`,
+          bankName: 'VCB',
+          bankAccountNumber: '0011001234567',
+          accountHolder: 'Alice Nguyen',
+          displayName: 'Alice Shop',
+          slug: 'alice-shop',
+          reviewedById: reviewer.id,
+          reviewedAt: new Date(),
+          rejectReason: 'blurry ID',
+          sellerAgreementVersion: '2026-11-30',
+        },
+      });
+      const { orderId } = await makeSubOrder(customer.id, vendor.id, variantId, 'COMPLETED');
+      const payment = await t.db.payment.create({
+        data: {
+          id: ulid(),
+          orderId,
+          provider: 'VNPAY',
+          status: 'CONFIRMED',
+          amount: 100_000n,
+          currency: 'VND',
+          clientIp: '203.0.113.7',
+        },
+      });
+
+      expect((await remove(customer)).statusCode).toBe(204);
+
+      const erased = await t.db.vendorApplication.findUniqueOrThrow({
+        where: { id: application.id },
+      });
+      expect(erased).toMatchObject({
+        status: 'REJECTED',
+        businessLicenseUrl: '',
+        nationalIdUrl: '',
+        taxId: '',
+        nationalIdNumber: '',
+        bankName: '',
+        bankAccountNumber: '',
+        accountHolder: '',
+        displayName: null,
+        slug: null,
+        reviewedById: reviewer.id,
+        rejectReason: 'blurry ID',
+        sellerAgreementVersion: '2026-11-30',
+      });
+      expect(
+        (await t.db.payment.findUniqueOrThrow({ where: { id: payment.id } })).clientIp,
+      ).toBeNull();
+
+      // Staff still open the (erased) application: no document links, nothing to presign.
+      const detail = await call(reviewer, 'GET', `/platform/vendor-applications/${application.id}`);
+      expect(detail.statusCode).toBe(200);
+      expect(VendorApplicationDetailSchema.parse(detail.json())).toMatchObject({
+        businessLicenseKey: null,
+        nationalIdKey: null,
+        businessLicenseUrl: null,
+        nationalIdUrl: null,
+        taxId: '',
+      });
+      expect(
+        (await call(reviewer, 'GET', '/platform/vendor-applications?status=REJECTED')).statusCode,
+      ).toBe(200);
+    });
+
+    it('a banned account cannot delete itself (deleting would lift the ban)', async () => {
+      const customer = await makeUser(t.db);
+      const token = await bearer(customer);
+      // Banned in the DB while the Redis flag is missing (the guard fails open without it).
+      await t.db.user.update({
+        where: { id: customer.id },
+        data: { status: 'BANNED', bannedAt: new Date(), bannedReason: 'fraud' },
+      });
+      const res = await remove(token);
+      expect(res.statusCode).toBe(403);
+      expect(res.json()).toEqual({ errorCode: 'auth.error.account-banned', params: {} });
+      expect(await t.db.user.findUniqueOrThrow({ where: { id: customer.id } })).toMatchObject({
+        status: 'BANNED',
+        deletedAt: null,
+      });
+    });
+
+    it('a Redis error on the block flag rolls the deletion back', async () => {
+      const customer = await makeUser(t.db, { email: 'keep@example.com' });
+      const block = jest
+        .spyOn(t.app.get(UserAccessStore), 'block')
+        .mockRejectedValueOnce(new Error('redis down'));
+      try {
+        expect((await remove(customer)).statusCode).toBe(500);
+      } finally {
+        block.mockRestore();
+      }
+      expect(await t.db.user.findUniqueOrThrow({ where: { id: customer.id } })).toMatchObject({
+        status: 'ACTIVE',
+        email: 'keep@example.com',
+        deletedAt: null,
+      });
+      expect(await t.db.userRole.count({ where: { userId: customer.id } })).toBeGreaterThan(0);
+
+      // The retry deletes and leaves the flag set.
+      expect((await remove(customer)).statusCode).toBe(204);
+      expect(await t.redis.get(`auth:user-blocked:${customer.id}`)).toBe('DELETED');
+    });
+
     it('deleting an already deleted account is a no-op', async () => {
       const customer = await makeUser(t.db);
       const token = await bearer(customer);
@@ -596,6 +782,33 @@ describe('accounts & legal (G7)', () => {
       await makeAddress(t.db, { userId: other.id });
       const mine = await makeSubOrder(customer.id, vendor.id, variantId, 'COMPLETED');
       const theirs = await makeSubOrder(other.id, vendor.id, variantId, 'COMPLETED');
+      await t.db.order.update({ where: { id: mine.orderId }, data: { zaloOptIn: true } });
+      const payment = (orderId: string, clientIp: string) =>
+        t.db.payment.create({
+          data: {
+            id: ulid(),
+            orderId,
+            provider: 'VNPAY',
+            status: 'CONFIRMED',
+            amount: 100_000n,
+            currency: 'VND',
+            clientIp,
+          },
+        });
+      const myPayment = await payment(mine.orderId, '203.0.113.7');
+      const theirPayment = await payment(theirs.orderId, '198.51.100.9');
+      const myRefund = await t.db.refund.create({
+        data: {
+          id: ulid(),
+          subOrderId: mine.subOrderId,
+          paymentId: myPayment.id,
+          amount: 100_000n,
+          currency: 'VND',
+          status: 'SUCCEEDED',
+          reason: 'test',
+          requestedById: other.id,
+        },
+      });
       await t.db.review.create({
         data: {
           id: ulid(),
@@ -628,11 +841,47 @@ describe('accounts & legal (G7)', () => {
       expect(data.orders.map((o) => o.id)).toEqual([mine.orderId]);
       expect(data.reviews).toEqual([expect.objectContaining({ rating: 4, body: 'nice' })]);
       expect(data.roles).toEqual([{ role: 'CUSTOMER', vendorId: null }]);
-      // Nothing of Bob leaks: not his id, email, name or order.
+      expect(data.zaloOptInOrderIds).toEqual([mine.orderId]);
+      expect(data.payments).toEqual([
+        expect.objectContaining({
+          id: myPayment.id,
+          orderId: mine.orderId,
+          provider: 'VNPAY',
+          status: 'CONFIRMED',
+          amount: { amount: 100_000, currency: 'VND' },
+          clientIp: '203.0.113.7',
+        }),
+      ]);
+      expect(data.refunds).toEqual([
+        expect.objectContaining({
+          id: myRefund.id,
+          paymentId: myPayment.id,
+          subOrderId: mine.subOrderId,
+          status: 'SUCCEEDED',
+        }),
+      ]);
+      // Nothing of Bob leaks: not his id (not even as the refund's requester), email, order, payment.
       const raw = res.body;
-      for (const leak of [other.id, 'bob-secret@example.com', theirs.orderId]) {
+      for (const leak of [
+        other.id,
+        'bob-secret@example.com',
+        theirs.orderId,
+        theirPayment.id,
+        '198.51.100.9',
+      ]) {
         expect(raw).not.toContain(leak);
       }
+    });
+
+    it('exports every order across read batches, in id order', async () => {
+      const { vendor, variantId } = await shopWithProduct();
+      const customer = await makeUser(t.db);
+      const ids: string[] = [];
+      for (let i = 0; i < 101; i += 1) {
+        ids.push((await makeSubOrder(customer.id, vendor.id, variantId, 'COMPLETED')).orderId);
+      }
+      const data = AccountExportSchema.parse((await call(customer, 'GET', '/me/export')).json());
+      expect(data.orders.map((o) => o.id)).toEqual([...ids].sort());
     });
 
     it('needs a signed-in user', async () => {

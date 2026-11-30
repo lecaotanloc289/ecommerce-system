@@ -1402,6 +1402,8 @@ export const en = {
         documents: 'KYC documents',
         documentsHint:
           'Links expire after about a minute and are never stored. Reopen this window for fresh links.',
+        documentsErased:
+          'The documents and identity numbers were erased when the applicant deleted their account.',
         businessLicense: 'Business licence',
         nationalIdDocument: 'National ID document',
         openDocument: 'Open document',

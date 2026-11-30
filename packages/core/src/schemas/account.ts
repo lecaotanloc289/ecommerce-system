@@ -5,14 +5,19 @@ import {
   ConsentSourceSchema,
   LocaleSchema,
   OAuthProviderSchema,
+  PaymentProviderSchema,
+  PaymentStatusSchema,
+  RefundStatusSchema,
   RoleSchema,
   UserStatusSchema,
 } from '../enums';
 import {
   CouponIdSchema,
   OrderIdSchema,
+  PaymentIdSchema,
   ProductIdSchema,
   ProductVariantIdSchema,
+  RefundIdSchema,
   ReviewIdSchema,
   SubOrderIdSchema,
   UserIdSchema,
@@ -59,6 +64,9 @@ export type AccountDelete = z.infer<typeof AccountDeleteSchema>;
  * `GET /v1/me/export`: everything the platform holds about the caller as a person, as JSON
  * (decision G7). Only the caller's own rows; other people appear as ids or public shop names only.
  * KYC numbers of vendor applications are masked (the full values never leave staff screens).
+ * `payments` are every attempt of the caller's orders (incl. the IP captured at checkout / retry),
+ * `refunds` every refund of those payments, `zaloOptInOrderIds` the orders placed with Zalo order
+ * messages switched on.
  */
 export const AccountExportSchema = z.object({
   exportedAt: IsoDateTimeSchema,
@@ -90,6 +98,30 @@ export const AccountExportSchema = z.object({
     }),
   ),
   orders: z.array(OrderSchema),
+  zaloOptInOrderIds: z.array(OrderIdSchema),
+  payments: z.array(
+    z.object({
+      id: PaymentIdSchema,
+      orderId: OrderIdSchema,
+      attemptNo: z.number().int().positive(),
+      provider: PaymentProviderSchema,
+      status: PaymentStatusSchema,
+      amount: NonNegativeMoneySchema,
+      clientIp: z.string().nullable(),
+      createdAt: IsoDateTimeSchema,
+    }),
+  ),
+  refunds: z.array(
+    z.object({
+      id: RefundIdSchema,
+      paymentId: PaymentIdSchema,
+      /** Null for an order-level refund (a duplicate payment given back whole). */
+      subOrderId: SubOrderIdSchema.nullable(),
+      status: RefundStatusSchema,
+      amount: NonNegativeMoneySchema,
+      createdAt: IsoDateTimeSchema,
+    }),
+  ),
   couponRedemptions: z.array(
     z.object({
       couponId: CouponIdSchema,

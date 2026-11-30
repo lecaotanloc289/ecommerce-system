@@ -47,7 +47,9 @@ export type VendorApplicationCreate = z.infer<typeof VendorApplicationCreateSche
 
 /**
  * Application as returned to the applicant and platform staff. Document keys point into the
- * private `kyc` bucket; staff read them through presigned GET URLs, never public links.
+ * private `kyc` bucket; staff read them through presigned GET URLs, never public links. When the
+ * applicant deleted their account (decision G7) a non-approved application's KYC data is erased:
+ * both keys are `null` and the numbers, bank name and holder are `''`.
  */
 export const VendorApplicationSchema = z.object({
   id: VendorApplicationIdSchema,
@@ -56,10 +58,10 @@ export const VendorApplicationSchema = z.object({
   /** Proposed shop name / slug; `null` on applications submitted before these fields existed. */
   displayName: z.string().nullable(),
   slug: SlugSchema.nullable(),
-  businessLicenseKey: UploadKeySchema,
+  businessLicenseKey: UploadKeySchema.nullable(),
   taxId: z.string(),
   nationalIdNumber: z.string(),
-  nationalIdKey: UploadKeySchema,
+  nationalIdKey: UploadKeySchema.nullable(),
   bankName: z.string(),
   bankAccountNumber: z.string(),
   accountHolder: z.string(),
@@ -117,13 +119,14 @@ export type VendorApplicationListPage = z.infer<typeof VendorApplicationListPage
 
 /**
  * Staff detail (`GET /v1/platform/vendor-applications/:id`): the full application plus
- * short-lived presigned GET URLs for the KYC documents (never persist or share them).
+ * short-lived presigned GET URLs for the KYC documents (never persist or share them); `null` once
+ * the documents were erased with the applicant's account.
  */
 export const VendorApplicationDetailSchema = VendorApplicationSchema.extend({
   applicantName: z.string(),
   reviewedById: UserIdSchema.nullable(),
-  businessLicenseUrl: HttpUrlSchema,
-  nationalIdUrl: HttpUrlSchema,
+  businessLicenseUrl: HttpUrlSchema.nullable(),
+  nationalIdUrl: HttpUrlSchema.nullable(),
 });
 export type VendorApplicationDetail = z.infer<typeof VendorApplicationDetailSchema>;
 

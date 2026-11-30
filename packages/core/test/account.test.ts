@@ -87,6 +87,29 @@ describe('account & legal schemas (G7)', () => {
       addresses: [],
       cartItems: [],
       orders: [],
+      zaloOptInOrderIds: [ulid(3)],
+      payments: [
+        {
+          id: ulid(4),
+          orderId: ulid(3),
+          attemptNo: 1,
+          provider: 'VNPAY',
+          status: 'CONFIRMED',
+          amount: { amount: 100_000, currency: 'VND' },
+          clientIp: '203.0.113.7',
+          createdAt: NOW,
+        },
+      ],
+      refunds: [
+        {
+          id: ulid(5),
+          paymentId: ulid(4),
+          subOrderId: null,
+          status: 'SUCCEEDED',
+          amount: { amount: 100_000, currency: 'VND' },
+          createdAt: NOW,
+        },
+      ],
       couponRedemptions: [],
       reviews: [],
       notifications: [],
@@ -104,5 +127,7 @@ describe('account & legal schemas (G7)', () => {
     expect(AccountExportSchema.parse(empty).profile.status).toBe('ACTIVE');
     const { orders: _orders, ...missing } = empty;
     expect(AccountExportSchema.safeParse(missing).success).toBe(false);
+    const { payments: _payments, ...noPayments } = empty;
+    expect(AccountExportSchema.safeParse(noPayments).success).toBe(false);
   });
 });

@@ -2644,6 +2644,23 @@ export interface components {
                     vendorName: string;
                 }[];
             }[];
+            payments: {
+                amount: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                attemptNo: number;
+                clientIp: string | null;
+                /** Format: date-time */
+                createdAt: string;
+                id: string;
+                orderId: string;
+                /** @enum {string} */
+                provider: "VNPAY" | "STRIPE";
+                /** @enum {string} */
+                status: "PENDING" | "CONFIRMED" | "FAILED" | "REFUNDED";
+            }[];
             profile: {
                 avatarUrl: string | null;
                 /** Format: date-time */
@@ -2658,6 +2675,20 @@ export interface components {
                 termsAcceptedAt: string | null;
                 termsVersion: string | null;
             };
+            refunds: {
+                amount: {
+                    amount: number;
+                    /** @enum {string} */
+                    currency: "VND" | "USD";
+                };
+                /** Format: date-time */
+                createdAt: string;
+                id: string;
+                paymentId: string;
+                /** @enum {string} */
+                status: "PENDING" | "SUCCEEDED" | "FAILED";
+                subOrderId: string | null;
+            }[];
             reviews: {
                 body: string | null;
                 /** Format: date-time */
@@ -2695,6 +2726,7 @@ export interface components {
                 serviceOptOutAt: string | null;
                 vendorId: string;
             }[];
+            zaloOptInOrderIds: string[];
         };
         AddressDto_Output: {
             city: string;
@@ -4204,17 +4236,15 @@ export interface components {
             bankAccountNumber: string;
             bankName: string;
             bankVerified: boolean;
-            businessLicenseKey: string;
-            /** Format: uri */
-            businessLicenseUrl: string;
+            businessLicenseKey: string | null;
+            businessLicenseUrl: string | null;
             /** Format: date-time */
             createdAt: string;
             displayName: string | null;
             id: string;
-            nationalIdKey: string;
+            nationalIdKey: string | null;
             nationalIdNumber: string;
-            /** Format: uri */
-            nationalIdUrl: string;
+            nationalIdUrl: string | null;
             rejectReason: string | null;
             reviewedAt: string | null;
             reviewedById: string | null;
@@ -4268,12 +4298,12 @@ export interface components {
                 bankAccountNumber: string;
                 bankName: string;
                 bankVerified: boolean;
-                businessLicenseKey: string;
+                businessLicenseKey: string | null;
                 /** Format: date-time */
                 createdAt: string;
                 displayName: string | null;
                 id: string;
-                nationalIdKey: string;
+                nationalIdKey: string | null;
                 nationalIdNumber: string;
                 rejectReason: string | null;
                 reviewedAt: string | null;
@@ -4289,12 +4319,12 @@ export interface components {
                 bankAccountNumber: string;
                 bankName: string;
                 bankVerified: boolean;
-                businessLicenseKey: string;
+                businessLicenseKey: string | null;
                 /** Format: date-time */
                 createdAt: string;
                 displayName: string | null;
                 id: string;
-                nationalIdKey: string;
+                nationalIdKey: string | null;
                 nationalIdNumber: string;
                 rejectReason: string | null;
                 reviewedAt: string | null;

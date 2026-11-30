@@ -41,7 +41,8 @@ export class AuthService {
   /**
    * Resolves the local user for an OAuth login, in one transaction:
    *  1. known (provider, providerUserId) → that user (returning login)
-   *  2. provider-VERIFIED email matching an existing User → link a new OAuthIdentity to it
+   *  2. provider-VERIFIED email matching an existing User → link a new OAuthIdentity to it (a
+   *     BANNED user is refused first, `auth.error.account-banned`: nothing is linked)
    *  3. otherwise → create User + OAuthIdentity + UserRole CUSTOMER
    * Unverified emails are never linked and never stored on User.email, so nobody can
    * pre-claim an address and later absorb its real owner's verified login.
@@ -113,8 +114,9 @@ export class AuthService {
       if (verifiedEmail) {
         const existing = await tx.user.findUnique({
           where: { email: verifiedEmail },
-          select: { id: true },
+          select: { id: true, status: true },
         });
+        if (existing?.status === 'BANNED') throw new DomainError('auth.error.account-banned');
         if (existing) {
           await tx.oAuthIdentity.create({ data: { ...identityData, userId: existing.id } });
           return existing.id;
