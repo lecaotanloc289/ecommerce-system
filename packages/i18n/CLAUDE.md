@@ -43,6 +43,13 @@ Root export only (`@repo/i18n`), built by tsup to `dist/`.
 - **`customerCrm.*` namespace:** the storefront CRM screens (T9.3) — navbar bell, `/account/notifications`,
   `/account/preferences` (per-shop switches) and the public `/unsubscribe` page. (`crm.unsubscribe.*` /
   `crm.preferences.*` predate them and are unused: the unsubscribe API returns no shop name.)
+- **`legal.*` namespace (decision G8):** long-form copy of the storefront legal / help pages — `legal.<page>.{title,
+description, intro, sections.<id>.{title, body}}` for `terms`, `privacy`, `cookies`, `returnsPolicy`,
+  `shippingPolicy`, `sellerAgreement`, `about`, `contact`, `faq`, plus `legal.nav.*` labels and the draft notice.
+  Section order = key order; a blank line in `body` starts a paragraph; no `{braces}` (tested in `test/legal.test.ts`).
+  **The text is a draft: a lawyer must review it before launch** (contact addresses use the reserved `.example`
+  domain until the company details exist). `cookieConsent.*`, `terms.*` (accept prompt + checkout box) and
+  `accountData.*` (export / delete on `/account`) are the related storefront strings.
 - Transactional email text lives under `email.*` (+ `paymentSession.description`, sent to payment
   providers); `@workers/jobs` renders it in the recipient's `User.primaryLocale` (`fromCoreLocale`).
 

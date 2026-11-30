@@ -418,9 +418,7 @@ export const vi: Messages = {
     cart: 'Giỏ hàng',
     trackOrder: 'Theo dõi đơn hàng',
     about: 'Về chúng tôi',
-    careers: 'Tuyển dụng',
     contact: 'Liên hệ',
-    blog: 'Bài viết',
     faq: 'Câu hỏi thường gặp',
     shipping: 'Vận chuyển',
     returns: 'Đổi trả',
@@ -878,6 +876,9 @@ export const vi: Messages = {
     historyTitle: 'Các đơn trước đó',
     submittedOn: 'Gửi ngày {date}',
     loadFailed: 'Không tải được trạng thái đơn đăng ký.',
+    sellerAgreement: 'Tôi đã đọc và chấp nhận Thoả thuận người bán.',
+    sellerAgreementLink: 'Đọc Thoả thuận người bán',
+    sellerAgreementRequired: 'Vui lòng chấp nhận Thoả thuận người bán để đăng ký.',
   },
   review: {
     title: 'Viết đánh giá',
@@ -1545,6 +1546,44 @@ export const vi: Messages = {
         lastAdmin: 'Không thể gỡ quản trị viên nền tảng cuối cùng.',
         selfDemotion: 'Bạn không thể tự gỡ quyền quản trị của mình. Hãy nhờ quản trị viên khác.',
         notPlatformAdmin: 'Quyền quản trị của bạn đã bị thu hồi nên bạn không thể đổi vai trò nữa.',
+        status: 'Trạng thái',
+        statusLabel: {
+          ACTIVE: 'Đang hoạt động',
+          BANNED: 'Đã khoá',
+          DELETED: 'Đã xoá',
+        },
+        view: 'Xem',
+        back: 'Quay lại danh sách',
+        detailTitle: 'Người dùng',
+        joined: 'Ngày tham gia',
+        orderCount: 'Số đơn hàng',
+        ownedShops: 'Shop sở hữu',
+        noShops: 'Không có',
+        terms: 'Đồng ý điều khoản',
+        termsNever: 'Chưa đồng ý',
+        termsValue: 'Phiên bản {version} lúc {date}',
+        bannedAt: 'Khoá lúc',
+        bannedBy: 'Người khoá',
+        banReason: 'Lý do khoá',
+        deletedAt: 'Xoá tài khoản lúc',
+        deletedNotice:
+          'Khách hàng đã xoá tài khoản: dữ liệu cá nhân đã được ẩn danh. Đơn hàng được giữ lại cho kế toán.',
+        ban: 'Khoá tài khoản',
+        unban: 'Mở khoá',
+        banTitle: 'Khoá người dùng này?',
+        banDescription:
+          'Người dùng bị đăng xuất trong vài phút và không thể đăng nhập hay làm mới phiên cho tới khi được mở khoá. Shop của họ không bị đình chỉ — hãy làm việc đó ở mục Shop nếu cần.',
+        banConfirm: 'Khoá',
+        unbanTitle: 'Mở khoá tài khoản?',
+        unbanDescription:
+          'Người dùng có thể đăng nhập lại. Các phiên đã bị kết thúc khi khoá không được khôi phục.',
+        unbanConfirm: 'Mở khoá',
+        banned: 'Đã khoá người dùng.',
+        unbanned: 'Đã mở khoá.',
+        adminOnly: 'Chỉ quản trị viên nền tảng mới được khoá người dùng.',
+        selfBan: 'Bạn không thể tự khoá tài khoản của mình.',
+        targetIsAdmin: 'Hãy gỡ quyền quản trị nền tảng trước, rồi mới khoá người dùng.',
+        accountDeleted: 'Tài khoản này đã bị xoá nên không thể khoá hay mở khoá.',
       },
     },
     user: {
@@ -1686,6 +1725,7 @@ export const vi: Messages = {
         'recipient-not-found': 'Số điện thoại chưa có tài khoản Zalo',
         'account-unavailable': 'Chưa kết nối tài khoản Zalo',
         'order-status-changed': 'Trạng thái đơn hàng đã thay đổi',
+        'customer-deleted': 'Khách hàng đã xoá tài khoản',
       },
     },
     /** Cổng người bán (`/vendor/*`). */
@@ -1917,5 +1957,322 @@ export const vi: Messages = {
     viewProduct: 'Xem sản phẩm',
     playerUnavailable: 'Video chưa sẵn sàng',
     reconnecting: 'Mất kết nối — đang kết nối lại…',
+  },
+  legal: {
+    draftNotice:
+      'Bản nháp — trang này chưa được luật sư duyệt và có thể thay đổi trước khi Elma chính thức hoạt động.',
+    updated: 'Cập nhật lần cuối: 30/11/2026',
+    onThisPage: 'Trong trang này',
+    related: 'Trang liên quan',
+    nav: {
+      terms: 'Điều khoản sử dụng',
+      privacy: 'Chính sách quyền riêng tư',
+      cookies: 'Chính sách cookie',
+      returnsPolicy: 'Đổi trả & hoàn tiền',
+      shippingPolicy: 'Vận chuyển',
+      sellerAgreement: 'Thoả thuận người bán',
+      about: 'Về chúng tôi',
+      contact: 'Liên hệ',
+      faq: 'Câu hỏi thường gặp',
+    },
+    terms: {
+      title: 'Điều khoản sử dụng',
+      description: 'Quy định khi mua sắm trên sàn Elma.',
+      intro:
+        'Các điều khoản này điều chỉnh việc bạn sử dụng sàn Elma. Khi tạo tài khoản hoặc đặt hàng, bạn đồng ý với các điều khoản này.',
+      sections: {
+        about: {
+          title: 'Chúng tôi là ai',
+          body: 'Elma vận hành một sàn thương mại điện tử nơi các shop độc lập (người bán) đăng bán sản phẩm. Trừ khi tin đăng ghi khác, người bán — không phải Elma — là bên bán hàng hoá bạn mua.',
+        },
+        account: {
+          title: 'Tài khoản của bạn',
+          body: 'Bạn đăng nhập bằng Google hoặc Facebook; chúng tôi không lưu mật khẩu. Hãy giữ an toàn cho tài khoản đó: mọi thao tác khi bạn đang đăng nhập được xem là của bạn.\n\nChúng tôi có thể tạm khoá hoặc đóng tài khoản vi phạm điều khoản, pháp luật hoặc gây rủi ro cho người dùng khác.',
+        },
+        orders: {
+          title: 'Đơn hàng và giá',
+          body: 'Giá hiển thị theo đơn vị tiền tệ được niêm yết và đã gồm các loại thuế người bán phải thu. Đơn hàng được xác nhận khi thanh toán thành công. Một đơn có thể gồm sản phẩm của nhiều shop; mỗi shop tự giao và xử lý phần của mình.',
+        },
+        payments: {
+          title: 'Thanh toán',
+          body: 'Thanh toán được xử lý bởi các đối tác thanh toán (VNPay, Stripe). Elma giữ tiền cho tới khi người bán hoàn tất đơn và hết thời gian tạm giữ, sau đó mới chuyển cho người bán.',
+        },
+        returns: {
+          title: 'Huỷ đơn, đổi trả và hoàn tiền',
+          body: 'Bạn có thể huỷ đơn chưa thanh toán bất cứ lúc nào. Việc hoàn tiền đơn đã thanh toán theo Chính sách đổi trả & hoàn tiền và được trả về phương thức thanh toán ban đầu.',
+        },
+        conduct: {
+          title: 'Sử dụng hợp lệ',
+          body: 'Không lạm dụng sàn: không gian lận, không đánh giá giả, không quấy rối người bán hay khách hàng khác, không cố phá hoặc làm quá tải hệ thống.',
+        },
+        liability: {
+          title: 'Trách nhiệm',
+          body: 'Người bán chịu trách nhiệm về sản phẩm và tin đăng của mình. Trong phạm vi pháp luật cho phép, Elma không chịu trách nhiệm cho thiệt hại gián tiếp. Không điều khoản nào hạn chế quyền của bạn với tư cách người tiêu dùng theo pháp luật Việt Nam.',
+        },
+        changes: {
+          title: 'Thay đổi điều khoản',
+          body: 'Chúng tôi có thể cập nhật các điều khoản này. Khi thay đổi quan trọng, bạn sẽ được đề nghị chấp nhận phiên bản mới ở lần đăng nhập tiếp theo và chưa thể đặt đơn mới cho tới khi chấp nhận.',
+        },
+        law: {
+          title: 'Luật áp dụng',
+          body: 'Các điều khoản này tuân theo pháp luật Việt Nam. Tranh chấp trước hết được giải quyết qua bộ phận hỗ trợ, sau đó tại toà án có thẩm quyền của Việt Nam.',
+        },
+      },
+    },
+    privacy: {
+      title: 'Chính sách quyền riêng tư',
+      description: 'Elma thu thập dữ liệu cá nhân nào, vì sao, và quyền của bạn với dữ liệu đó.',
+      intro:
+        'Chính sách này giải thích cách Elma xử lý dữ liệu cá nhân của bạn, theo Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân.',
+      sections: {
+        collect: {
+          title: 'Dữ liệu chúng tôi thu thập',
+          body: 'Thông tin tài khoản từ nhà cung cấp đăng nhập (tên, email nếu đã xác minh, ảnh đại diện), địa chỉ bạn lưu, đơn hàng và thanh toán (chúng tôi không bao giờ thấy đầy đủ số thẻ), đánh giá, thông báo và lựa chọn đồng ý của bạn.\n\nNgười đăng ký bán hàng còn cung cấp giấy tờ kinh doanh, mã số thuế và tài khoản ngân hàng để xác minh.',
+        },
+        use: {
+          title: 'Chúng tôi dùng dữ liệu để làm gì',
+          body: 'Để vận hành tài khoản, giao và hỗ trợ đơn hàng, thanh toán cho người bán, chống gian lận, thực hiện nghĩa vụ pháp lý và kế toán, và — chỉ khi bạn đồng ý theo từng shop — gửi khuyến mãi của shop đó.',
+        },
+        share: {
+          title: 'Chúng tôi chia sẻ với ai',
+          body: 'Shop bạn mua nhận tên, số điện thoại và địa chỉ giao hàng của đơn đó — không bao giờ nhận email của bạn. Đối tác thanh toán nhận thông tin cần thiết để xử lý giao dịch. Chúng tôi không bán dữ liệu cá nhân.',
+        },
+        retention: {
+          title: 'Thời gian lưu trữ',
+          body: 'Chúng tôi lưu dữ liệu tài khoản khi tài khoản còn tồn tại. Đơn hàng, thanh toán và chứng từ được lưu trong thời hạn luật kế toán và thuế yêu cầu, kể cả sau khi bạn xoá tài khoản.',
+        },
+        rights: {
+          title: 'Quyền của bạn',
+          body: 'Bạn có thể xem và sửa hồ sơ, địa chỉ; tải toàn bộ dữ liệu dưới dạng tệp JSON; rút lại đồng ý nhận khuyến mãi theo từng shop; và xoá tài khoản trong mục Tài khoản của tôi. Xoá tài khoản sẽ ẩn danh hồ sơ; đơn hàng được giữ lại cho kế toán dưới chủ sở hữu ẩn danh.',
+        },
+        security: {
+          title: 'Bảo mật',
+          body: 'Dữ liệu được mã hoá khi truyền, mã đăng nhập có thời hạn ngắn và không lưu trong bộ nhớ trình duyệt, giấy tờ của người bán được lưu riêng tư và chỉ hiển thị cho đội ngũ xét duyệt.',
+        },
+        contact: {
+          title: 'Liên hệ',
+          body: 'Với câu hỏi hoặc yêu cầu về quyền riêng tư, hãy dùng trang Liên hệ. Chúng tôi phản hồi trong thời hạn pháp luật quy định.',
+        },
+      },
+    },
+    cookies: {
+      title: 'Chính sách cookie',
+      description: 'Cookie và bộ nhớ trình duyệt mà Elma sử dụng.',
+      intro:
+        'Elma dùng một số ít cookie của chính mình và bộ nhớ trình duyệt. Chúng tôi không dùng cookie quảng cáo hay cookie theo dõi của bên thứ ba.',
+      sections: {
+        essential: {
+          title: 'Cookie thiết yếu',
+          body: 'refresh_token giữ bạn đăng nhập (HttpOnly, chỉ gửi tới địa chỉ đăng nhập của chúng tôi); oauth_state_web bảo vệ quá trình đăng nhập; NEXT_LOCALE ghi nhớ ngôn ngữ; cookie_consent ghi nhớ lựa chọn của bạn trên thanh thông báo cookie. Không thể tắt các cookie này vì trang web không hoạt động nếu thiếu chúng.',
+        },
+        storage: {
+          title: 'Bộ nhớ trình duyệt',
+          body: 'Giỏ hàng khách, cài đặt giao diện và tiến trình thanh toán được lưu trong bộ nhớ cục bộ hoặc phiên của trình duyệt. Chúng không rời khỏi thiết bị trừ khi bạn đăng nhập và thanh toán.',
+        },
+        optional: {
+          title: 'Cookie tuỳ chọn',
+          body: 'Hiện chúng tôi không đặt cookie tuỳ chọn nào (phân tích hay tiếp thị). Nếu thêm, chúng chỉ được đặt sau khi bạn chọn “Chấp nhận tất cả” trên thanh thông báo cookie.',
+        },
+        manage: {
+          title: 'Quản lý lựa chọn',
+          body: 'Bạn có thể xoá cookie trong cài đặt trình duyệt bất cứ lúc nào; thanh thông báo sẽ hỏi lại lựa chọn của bạn. Chặn cookie thiết yếu sẽ khiến bạn bị đăng xuất.',
+        },
+      },
+    },
+    returnsPolicy: {
+      title: 'Đổi trả & hoàn tiền',
+      description: 'Cách huỷ đơn, đổi trả và hoàn tiền trên Elma.',
+      intro:
+        'Mỗi shop xử lý phần đơn hàng của mình. Elma giữ khoản thanh toán của bạn cho tới khi đơn hoàn tất, nên tiền hoàn được trả từ sàn, không phải từ shop.',
+      sections: {
+        cancel: {
+          title: 'Huỷ đơn hàng',
+          body: 'Đơn đang chờ thanh toán có thể huỷ ngay trên trang đơn hàng. Hàng giữ chỗ và mã giảm giá được trả lại ngay.',
+        },
+        window: {
+          title: 'Thời hạn đổi trả',
+          body: 'Bạn có thể yêu cầu đổi trả trong thời hạn hiển thị trên đơn hàng sau khi nhận hàng. Sản phẩm phải chưa qua sử dụng và còn nguyên bao bì, trừ khi hàng bị hỏng hoặc không đúng mô tả.',
+        },
+        request: {
+          title: 'Cách yêu cầu hoàn tiền',
+          body: 'Liên hệ bộ phận hỗ trợ kèm mã đơn hàng và lý do. Chúng tôi xem xét cùng shop; khi được chấp nhận, toàn bộ phần đơn của shop đó được hoàn tiền.',
+        },
+        payout: {
+          title: 'Tiền được hoàn về đâu',
+          body: 'Tiền hoàn được trả về phương thức thanh toán ban đầu. Tuỳ ngân hàng hoặc tổ chức phát hành thẻ, có thể mất vài ngày làm việc để tiền về tài khoản.',
+        },
+        exceptions: {
+          title: 'Trường hợp ngoại lệ',
+          body: 'Hàng dễ hỏng, hàng cá nhân hoá và sản phẩm số có thể không được đổi trả trừ khi bị lỗi. Chính sách riêng trên trang shop có thể bổ sung điều kiện nhưng không thể bỏ các quyền theo luật của bạn.',
+        },
+      },
+    },
+    shippingPolicy: {
+      title: 'Vận chuyển',
+      description: 'Cách các shop giao đơn hàng Elma và chi phí vận chuyển.',
+      intro:
+        'Mỗi shop trên Elma tự giao sản phẩm của mình. Khi giỏ hàng có sản phẩm của nhiều shop, bạn sẽ nhận mỗi shop một kiện hàng.',
+      sections: {
+        methods: {
+          title: 'Phương thức và phí vận chuyển',
+          body: 'Mỗi shop tự đặt phương thức giao hàng, giá và thời gian giao dự kiến. Bạn chọn một phương thức cho mỗi shop khi thanh toán, và phí được hiển thị trước khi bạn trả tiền.',
+        },
+        times: {
+          title: 'Thời gian giao hàng',
+          body: 'Thời gian dự kiến tính từ khi shop nhận đơn. Ngày lễ, vùng xa và sự chậm trễ của đơn vị vận chuyển có thể khiến thời gian dài hơn.',
+        },
+        tracking: {
+          title: 'Theo dõi đơn hàng',
+          body: 'Khi shop gửi hàng, đơn vị vận chuyển và mã vận đơn hiển thị trên trang đơn hàng. Bạn có thể xác nhận đã nhận hàng tại đó khi kiện hàng tới.',
+        },
+        problems: {
+          title: 'Hàng thất lạc hoặc hư hỏng',
+          body: 'Nếu kiện hàng bị trễ, thất lạc hoặc hư hỏng, hãy liên hệ bộ phận hỗ trợ kèm hình ảnh. Chúng tôi làm việc với shop và hoàn tiền cho bạn khi không thể giao hàng.',
+        },
+      },
+    },
+    sellerAgreement: {
+      title: 'Thoả thuận người bán',
+      description: 'Điều khoản bán hàng trên sàn Elma.',
+      intro:
+        'Thoả thuận này áp dụng cho mọi shop trên Elma. Bạn chấp nhận khi gửi đơn đăng ký bán hàng; phiên bản bạn chấp nhận được lưu cùng đơn đăng ký.',
+      sections: {
+        eligibility: {
+          title: 'Điều kiện và xác minh',
+          body: 'Bạn phải cung cấp đúng thông tin kinh doanh, thuế và ngân hàng. Elma xét duyệt mọi đơn đăng ký và có thể yêu cầu thêm giấy tờ, từ chối đơn hoặc tạm ngưng shop cung cấp thông tin sai.',
+        },
+        listings: {
+          title: 'Tin đăng sản phẩm',
+          body: 'Bạn chịu trách nhiệm về sản phẩm, giá, mô tả và tồn kho. Hàng cấm, hàng giả hoặc không an toàn không được phép bán và có thể bị chặn mà không cần báo trước.',
+        },
+        fulfilment: {
+          title: 'Xử lý đơn hàng',
+          body: 'Nhận và giao đơn đã thanh toán kịp thời theo phương thức khách đã chọn, và cập nhật mã vận đơn khi gửi hàng. Thông tin liên hệ của khách chỉ được dùng để giao đơn đó.',
+        },
+        fees: {
+          title: 'Hoa hồng và thanh toán',
+          body: 'Elma thu tiền của khách và giữ trong tài khoản trung gian. Sau khi đơn hoàn tất và hết thời gian tạm giữ, số tiền đơn hàng trừ hoa hồng của Elma (và khoản thuế Elma phải khấu trừ, nếu có) được cộng vào ví shop.',
+        },
+        refunds: {
+          title: 'Hoàn tiền',
+          body: 'Khoản hoàn tiền được Elma duyệt sẽ trả từ tài khoản trung gian trước khi chi cho shop. Đơn đã hoàn tiền không được thanh toán cho shop.',
+        },
+        termination: {
+          title: 'Tạm ngưng và chấm dứt',
+          body: 'Elma có thể tạm ngưng shop vi phạm thoả thuận này hoặc pháp luật. Số tiền của các đơn đã hoàn tất được quyết toán theo thoả thuận có hiệu lực tại thời điểm đó.',
+        },
+      },
+    },
+    about: {
+      title: 'Về Elma',
+      description:
+        'Elma là sàn thương mại điện tử đa shop, kết nối các shop độc lập với khách hàng.',
+      intro:
+        'Elma đưa các shop độc lập trong và ngoài Việt Nam về một sàn, với một giỏ hàng, một lần thanh toán và tiền được bảo vệ.',
+      sections: {
+        mission: {
+          title: 'Chúng tôi làm gì',
+          body: 'Chúng tôi cung cấp cho các shop nhỏ và đang phát triển công cụ bán hàng trực tuyến — danh mục, đơn hàng, livestream bán hàng, chăm sóc khách — và mang tới cho khách hàng một nơi an toàn để khám phá họ.',
+        },
+        trust: {
+          title: 'Thanh toán được bảo vệ',
+          body: 'Khoản thanh toán của bạn được Elma giữ cho tới khi đơn hoàn tất, nên shop chỉ được trả tiền cho những đơn đã tới tay bạn.',
+        },
+        sellers: {
+          title: 'Bán hàng cùng chúng tôi',
+          body: 'Bạn có shop? Hãy đăng ký tại trang Bán hàng trên Elma. Đội ngũ của chúng tôi xét duyệt từng đơn trước khi shop hoạt động.',
+        },
+      },
+    },
+    contact: {
+      title: 'Liên hệ',
+      description: 'Cách liên hệ bộ phận hỗ trợ của Elma.',
+      intro: 'Chúng tôi sẵn sàng hỗ trợ về đơn hàng, hoàn tiền, tài khoản hoặc bán hàng trên Elma.',
+      sections: {
+        support: {
+          title: 'Hỗ trợ khách hàng',
+          body: 'Gửi email tới support@elma.example kèm mã đơn hàng nếu câu hỏi liên quan tới đơn. Chúng tôi phản hồi trong vòng một ngày làm việc.',
+        },
+        privacy: {
+          title: 'Yêu cầu về quyền riêng tư',
+          body: 'Với yêu cầu truy cập hoặc xoá dữ liệu mà bạn không tự thực hiện được trong Tài khoản của tôi, hãy viết tới privacy@elma.example.',
+        },
+        sellers: {
+          title: 'Người bán',
+          body: 'Chủ shop có thể liên hệ đội ngũ người bán qua sellers@elma.example hoặc từ cổng người bán.',
+        },
+        company: {
+          title: 'Thông tin doanh nghiệp',
+          body: 'Tên công ty, mã số doanh nghiệp và địa chỉ sẽ được công bố tại đây trước khi ra mắt.',
+        },
+      },
+    },
+    faq: {
+      title: 'Câu hỏi thường gặp',
+      description: 'Giải đáp các câu hỏi thường gặp khi mua sắm trên Elma.',
+      intro: 'Chưa tìm thấy câu trả lời? Hãy xem trang Liên hệ.',
+      sections: {
+        account: {
+          title: 'Tôi có cần tài khoản để mua hàng không?',
+          body: 'Bạn có thể xem sản phẩm và thêm vào giỏ khi chưa đăng nhập. Để thanh toán, hãy đăng nhập bằng Google hoặc Facebook — giỏ hàng sẽ được giữ lại.',
+        },
+        payments: {
+          title: 'Tôi có thể thanh toán bằng những cách nào?',
+          body: 'VNPay (thẻ nội địa, ứng dụng ngân hàng và QR) cho đơn bằng VND, và thẻ quốc tế qua Stripe cho đơn bằng VND và USD.',
+        },
+        multipleShops: {
+          title: 'Vì sao đơn của tôi được giao thành nhiều kiện?',
+          body: 'Mỗi shop tự giao sản phẩm của mình, nên đơn có sản phẩm của nhiều shop sẽ tới thành mỗi shop một kiện.',
+        },
+        tracking: {
+          title: 'Làm sao để theo dõi đơn hàng?',
+          body: 'Vào Tài khoản của tôi → Đơn hàng. Phần đơn của mỗi shop hiển thị trạng thái và, khi đã gửi, đơn vị vận chuyển cùng mã vận đơn.',
+        },
+        refund: {
+          title: 'Hoàn tiền hoạt động thế nào?',
+          body: 'Xem trang Đổi trả & hoàn tiền. Khoản hoàn tiền được duyệt sẽ trả về phương thức thanh toán ban đầu.',
+        },
+        data: {
+          title: 'Tôi có thể tải hoặc xoá dữ liệu của mình không?',
+          body: 'Có. Trong Tài khoản của tôi → Hồ sơ, bạn có thể tải toàn bộ dữ liệu dưới dạng tệp JSON hoặc xoá tài khoản.',
+        },
+      },
+    },
+  },
+  cookieConsent: {
+    label: 'Đồng ý cookie',
+    message:
+      'Elma dùng cookie thiết yếu để giữ bạn đăng nhập và ghi nhớ cài đặt. Chúng tôi chỉ đặt cookie tuỳ chọn khi bạn đồng ý.',
+    acceptAll: 'Chấp nhận tất cả',
+    essentialOnly: 'Chỉ cookie thiết yếu',
+    learnMore: 'Chính sách cookie',
+  },
+  terms: {
+    promptTitle: 'Điều khoản của chúng tôi đã được cập nhật',
+    promptBody:
+      'Vui lòng đọc và chấp nhận Điều khoản sử dụng và Chính sách quyền riêng tư để tiếp tục mua sắm trên Elma. Bạn cần chấp nhận trước khi đặt hàng.',
+    accept: 'Tôi đồng ý',
+    accepting: 'Đang lưu…',
+    later: 'Để sau',
+    checkoutRequired: 'Hãy chấp nhận Điều khoản sử dụng để đặt hàng.',
+    checkoutAgree: 'Tôi đã đọc và đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư.',
+  },
+  accountData: {
+    title: 'Dữ liệu của bạn',
+    exportTitle: 'Tải dữ liệu của bạn',
+    exportBody:
+      'Nhận tệp JSON gồm hồ sơ, địa chỉ, đơn hàng, đánh giá, thông báo và các lựa chọn đồng ý của bạn.',
+    exportButton: 'Tải dữ liệu của tôi',
+    exporting: 'Đang chuẩn bị…',
+    deleteTitle: 'Xoá tài khoản',
+    deleteBody:
+      'Hồ sơ, địa chỉ, giỏ hàng và thông báo của bạn sẽ bị xoá và tài khoản đăng nhập được gỡ liên kết. Đơn hàng được giữ lại cho kế toán dưới chủ sở hữu ẩn danh, đánh giá của bạn vẫn hiển thị nhưng không kèm tên. Không thể hoàn tác.',
+    deleteButton: 'Xoá tài khoản của tôi',
+    deleteConfirmTitle: 'Xoá tài khoản của bạn?',
+    deleteConfirmCheckbox: 'Tôi hiểu rằng thao tác này không thể hoàn tác.',
+    deleteConfirmButton: 'Xoá vĩnh viễn',
+    deleting: 'Đang xoá…',
+    cancel: 'Huỷ',
+    deleted: 'Tài khoản của bạn đã được xoá.',
   },
 };

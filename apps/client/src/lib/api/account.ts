@@ -1,9 +1,11 @@
 import {
+  AccountExportSchema,
   AddressSchema,
   MeResponseSchema,
   PresignResponseSchema,
   ReviewSchema,
   VendorApplicationMeSchema,
+  type AccountExport,
   type Address,
   type AddressInput,
   type AddressUpdate,
@@ -149,6 +151,28 @@ export async function createReview(
     }),
     ReviewSchema,
   );
+}
+
+/** `POST /v1/me/accept-terms` → the profile with the accepted version (decision G7). */
+export async function acceptTerms(version: string, key: string): Promise<MeResponse> {
+  return parseResult(
+    await browserApi().POST('/v1/me/accept-terms', { body: { version }, headers: idem(key) }),
+    MeResponseSchema,
+  );
+}
+
+/** `POST /v1/me/delete` — anonymises the account; every session ends. */
+export async function deleteAccount(key: string): Promise<void> {
+  const result = await browserApi().POST('/v1/me/delete', {
+    body: { confirm: true },
+    headers: idem(key),
+  });
+  if (!result.response.ok) throw new ApiError(result.response.status, errorCodeOf(result.error));
+}
+
+/** `GET /v1/me/export` — the caller's personal data (validated before it is saved). */
+export async function exportAccountData(): Promise<AccountExport> {
+  return parseResult(await browserApi().GET('/v1/me/export'), AccountExportSchema);
 }
 
 async function presign(body: PresignRequest): Promise<PresignResponse> {

@@ -47,6 +47,9 @@ First run: `pnpm --filter @repo/e2e exec playwright install chromium` (or set `E
    down (process groups, database, Redis DB 13).
 
 No `webServer` in `playwright.config.ts`: the DB must exist and be seeded before the API starts.
+`use.storageState` presets the storefront's `cookie_consent=essential` cookie so the cookie banner (fixed at the
+bottom of the viewport) never covers a button a flow clicks; the seeded demo users already accepted the current
+terms (`packages/db` seed), so no terms dialog opens either.
 
 ## Auth without OAuth (and without a login endpoint)
 
