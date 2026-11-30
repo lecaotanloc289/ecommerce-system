@@ -106,6 +106,117 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/mfa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Own 2FA state and whether this session must still pass it */
+        get: operations["MfaController_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/mfa/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn own 2FA off (needs a valid code) */
+        post: operations["MfaController_disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/mfa/enrollment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start TOTP enrolment (vendor / platform users)
+         * @description Returns a new pending secret + `otpauth://` URI (shown once). Already enabled → 409 `auth.error.mfa-already-enabled`; no key configured → 503 `auth.error.mfa-unavailable`.
+         */
+        post: operations["MfaController_startEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/mfa/enrollment/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm enrolment with a TOTP code
+         * @description Turns the factor on, marks this admin session verified and returns its new access token plus the recovery codes (shown once). Wrong code → 422 `auth.error.mfa-code-invalid`.
+         */
+        post: operations["MfaController_confirmEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/mfa/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue new recovery codes (the old ones stop working) */
+        post: operations["MfaController_regenerateRecoveryCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/mfa/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pass the second factor for this session (TOTP or recovery code)
+         * @description Returns an access token carrying `mfa: verified`; later refreshes of the session keep it. Five wrong codes lock the factor for 15 minutes (429 `auth.error.mfa-locked`).
+         */
+        post: operations["MfaController_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/refresh": {
         parameters: {
             query?: never;
@@ -526,6 +637,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Own login sessions, most recently used first (`current` = this one) */
+        get: operations["SessionsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/sessions/revoke-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out of every other session
+         * @description Revokes every session of the caller except the one making the request (end that one with `POST /v1/auth/logout`). Access tokens already issued expire within 15 minutes.
+         */
+        post: operations["SessionsController_revokeAll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign out of one own session
+         * @description Unknown, expired or another user's session → 404 `auth.error.session-not-found`.
+         */
+        delete: operations["SessionsController_revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/vendor-preferences": {
         parameters: {
             query?: never;
@@ -703,6 +871,26 @@ export interface paths {
         };
         /** Currencies and limits the storefront needs (public) */
         get: operations["PlatformSettingsPublicController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit log, newest first (admin only)
+         * @description Filters: `actorId`, `action` (prefix), `vendorId`, `targetType` + `targetId`, `from` / `to` (inclusive instants). Request bodies in `metadata` are redacted.
+         */
+        get: operations["PlatformAuditLogsController_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1052,6 +1240,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/platform/users/{id}/mfa/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset a user's 2FA and sign them out everywhere (admin only, not yourself)
+         * @description Deletes the factor + recovery codes and revokes every session; the user enrols again at the next sign-in. Audited with the reason. Self → 403 `common.error.forbidden`.
+         */
+        post: operations["PlatformUserMfaController_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/platform/users/{id}/roles": {
         parameters: {
             query?: never;
@@ -1380,6 +1588,26 @@ export interface paths {
         put?: never;
         /** Accept an invitation (verified email must match); then refresh the token */
         post: operations["VendorInvitationAcceptController_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendor/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit log of the own shop, newest first (owner only)
+         * @description Filters: `actorId`, `action` (prefix), `from` / `to`.
+         */
+        get: operations["VendorAuditLogsController_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2411,6 +2639,27 @@ export interface components {
             recipientName?: string;
             ward?: string;
         };
+        AuditLogPageDto_Output: {
+            items: {
+                action: string;
+                actorEmail: string | null;
+                actorId: string | null;
+                actorName: string | null;
+                actorRoles: ("GUEST" | "CUSTOMER" | "VENDOR_OWNER" | "VENDOR_STAFF" | "PLATFORM_STAFF" | "PLATFORM_ADMIN")[];
+                /** Format: date-time */
+                createdAt: string;
+                id: string;
+                ip: string | null;
+                metadata: {
+                    [key: string]: unknown;
+                };
+                requestId: string | null;
+                targetId: string | null;
+                targetType: string | null;
+                vendorId: string | null;
+            }[];
+            nextCursor: string | null;
+        };
         CancelCrmCampaignDto: {
             reason: string;
         };
@@ -2897,6 +3146,41 @@ export interface components {
             primaryLocale: "VI" | "EN";
             roles: ("GUEST" | "CUSTOMER" | "VENDOR_OWNER" | "VENDOR_STAFF" | "PLATFORM_STAFF" | "PLATFORM_ADMIN")[];
             vendorId: string | null;
+        };
+        MfaChallengeDto: {
+            code: string;
+        };
+        MfaEnrollmentDto_Output: {
+            /** Format: starts_with */
+            otpauthUri: string;
+            secret: string;
+        };
+        MfaEnrollmentResultDto_Output: {
+            recoveryCodes: string[];
+            token: {
+                accessToken: string;
+                expiresIn: number;
+                /** @constant */
+                tokenType: "Bearer";
+            };
+        };
+        MfaRecoveryCodesDto_Output: {
+            recoveryCodes: string[];
+        };
+        MfaResetDto: {
+            reason: string;
+        };
+        MfaResetResultDto_Output: {
+            revokedSessions: number;
+        };
+        MfaStatusDto_Output: {
+            enabled: boolean;
+            recoveryCodesRemaining: number;
+            required: boolean;
+            verified: boolean;
+        };
+        MfaTotpBodyDto: {
+            code: string;
         };
         MuteLiveUserDto: {
             userId: string;
@@ -3684,6 +3968,9 @@ export interface components {
                 ];
             };
         };
+        RevokeSessionsResultDto_Output: {
+            revoked: number;
+        };
         ScheduleCrmCampaignDto: {
             scheduledAt: string | null;
         };
@@ -3816,6 +4103,18 @@ export interface components {
         UpdateVendorPreferenceDto: {
             marketingOptIn?: boolean;
             serviceOptOut?: boolean;
+        };
+        UserSessionListDto_Output: {
+            items: {
+                app: ("web" | "admin") | null;
+                createdAt: string | null;
+                current: boolean;
+                id: string;
+                ip: string | null;
+                lastUsedAt: string | null;
+                mfaVerified: boolean;
+                userAgent: string | null;
+            }[];
         };
         VariantStockUpdateDto: {
             stockOnHand: number;
@@ -4534,6 +4833,143 @@ export interface operations {
             };
         };
     };
+    MfaController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaStatusDto_Output"];
+                };
+            };
+        };
+    };
+    MfaController_disable: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaChallengeDto"];
+            };
+        };
+        responses: {
+            /** @description Disabled */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MfaController_startEnrollment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending secret */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaEnrollmentDto_Output"];
+                };
+            };
+        };
+    };
+    MfaController_confirmEnrollment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaTotpBodyDto"];
+            };
+        };
+        responses: {
+            /** @description Enabled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaEnrollmentResultDto_Output"];
+                };
+            };
+        };
+    };
+    MfaController_regenerateRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaChallengeDto"];
+            };
+        };
+        responses: {
+            /** @description New codes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaRecoveryCodesDto_Output"];
+                };
+            };
+        };
+    };
+    MfaController_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaChallengeDto"];
+            };
+        };
+        responses: {
+            /** @description Verified access token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponseDto_Output"];
+                };
+            };
+        };
+    };
     AuthController_refresh: {
         parameters: {
             query?: never;
@@ -5183,6 +5619,72 @@ export interface operations {
             };
         };
     };
+    SessionsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sessions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSessionListDto_Output"];
+                };
+            };
+        };
+    };
+    SessionsController_revokeAll: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sessions revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokeSessionsResultDto_Output"];
+                };
+            };
+        };
+    };
+    SessionsController_revoke: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     VendorPreferencesController_list: {
         parameters: {
             query?: never;
@@ -5428,6 +5930,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatformSettingsPublicDto_Output"];
+                };
+            };
+        };
+    };
+    PlatformAuditLogsController_list: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                actorId?: string;
+                action?: string;
+                from?: string;
+                to?: string;
+                vendorId?: string;
+                targetType?: string;
+                targetId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLogPageDto_Output"];
                 };
             };
         };
@@ -5932,6 +6464,35 @@ export interface operations {
             };
         };
     };
+    PlatformUserMfaController_reset: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated ULID; a retry with the same key replays the first response. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaResetDto"];
+            };
+        };
+        responses: {
+            /** @description Reset */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaResetResultDto_Output"];
+                };
+            };
+        };
+    };
     PlatformUsersController_grant: {
         parameters: {
             query?: never;
@@ -6415,6 +6976,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvitationAcceptResultDto_Output"];
+                };
+            };
+        };
+    };
+    VendorAuditLogsController_list: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                actorId?: string;
+                action?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLogPageDto_Output"];
                 };
             };
         };

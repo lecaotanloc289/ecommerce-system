@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing';
 import { DomainError } from '@repo/core';
 import { TokenService } from '../../src/auth/token.service';
 import { JwtAuthGuard } from '../../src/auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../../src/auth/guards/roles.guard';
+import { assertMfaPolicy, RolesGuard } from '../../src/auth/guards/roles.guard';
 import { PlatformRoleGuard } from '../../src/auth/guards/platform-role.guard';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { OAuthCallbackGuard, OAuthStartGuard } from '../../src/auth/guards/oauth.guards';
@@ -87,7 +87,7 @@ describe('RolesGuard + @Roles', () => {
     open() {}
   }
 
-  const guard = new RolesGuard(new Reflector());
+  const guard = new RolesGuard(new Reflector(), testEnv());
   const ctx = (user: unknown, cls: new () => object, handler: () => void) =>
     httpContext(fakeRequest({ user }), fakeReply(), { cls, handler });
 
@@ -142,6 +142,81 @@ describe('RolesGuard + @Roles', () => {
     expect(() =>
       guard.canActivate(ctx(undefined, AdminController, AdminController.prototype.anyAdmin)),
     ).toThrow(expect.objectContaining({ code: 'common.error.unauthorized' }));
+  });
+});
+
+describe('RolesGuard second-factor policy (G9)', () => {
+  @Roles('PLATFORM_STAFF', 'PLATFORM_ADMIN')
+  class ConsoleController {
+    read() {}
+    @Roles(...ALL_ROLES)
+    open() {}
+  }
+  @Roles('VENDOR_OWNER', 'VENDOR_STAFF')
+  class ShopController {
+    write() {}
+  }
+
+  const strict = new RolesGuard(new Reflector(), testEnv({ ADMIN_MFA_REQUIRED: 'true' }));
+  const relaxed = new RolesGuard(new Reflector(), testEnv());
+  const ctx = (user: unknown, cls: new () => object, handler: () => void) =>
+    httpContext(fakeRequest({ user }), fakeReply(), { cls, handler });
+  const admin = (mfa?: 'pending' | 'verified') => ({
+    id: 'u',
+    roles: ['CUSTOMER', 'PLATFORM_ADMIN', 'VENDOR_OWNER'],
+    ...(mfa && { mfa }),
+  });
+
+  it('ADMIN_MFA_REQUIRED: a platform route needs a verified session', () => {
+    expect(() =>
+      strict.canActivate(ctx(admin(), ConsoleController, ConsoleController.prototype.read)),
+    ).toThrow(
+      expect.objectContaining({
+        code: 'auth.error.mfa-required',
+        params: { reason: 'enrollment-required' },
+      }),
+    );
+    expect(
+      strict.canActivate(
+        ctx(admin('verified'), ConsoleController, ConsoleController.prototype.read),
+      ),
+    ).toBe(true);
+  });
+
+  it('without ADMIN_MFA_REQUIRED a platform user without a factor passes', () => {
+    expect(
+      relaxed.canActivate(ctx(admin(), ConsoleController, ConsoleController.prototype.read)),
+    ).toBe(true);
+  });
+
+  it('an enabled factor (opt-in, e.g. a shop owner) is enforced on every privileged route', () => {
+    for (const guard of [strict, relaxed]) {
+      expect(() =>
+        guard.canActivate(ctx(admin('pending'), ShopController, ShopController.prototype.write)),
+      ).toThrow(
+        expect.objectContaining({
+          code: 'auth.error.mfa-required',
+          params: { reason: 'verification-required' },
+        }),
+      );
+    }
+  });
+
+  it('routes that also admit customers are never gated (the MFA screens stay reachable)', () => {
+    expect(
+      strict.canActivate(
+        ctx(admin('pending'), ConsoleController, ConsoleController.prototype.open),
+      ),
+    ).toBe(true);
+  });
+
+  it('a vendor route is not gated by ADMIN_MFA_REQUIRED (platform roles only)', () => {
+    expect(() =>
+      assertMfaPolicy(['VENDOR_OWNER'], { roles: ['VENDOR_OWNER', 'PLATFORM_ADMIN'] }, true),
+    ).not.toThrow();
+    expect(() => assertMfaPolicy(['PLATFORM_ADMIN'], { roles: ['PLATFORM_ADMIN'] }, true)).toThrow(
+      expect.objectContaining({ code: 'auth.error.mfa-required' }),
+    );
   });
 });
 

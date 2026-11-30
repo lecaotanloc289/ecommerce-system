@@ -23,6 +23,8 @@ export class JwtAuthGuard implements CanActivate {
       id: claims.sub,
       roles: claims.roles,
       ...(claims.vendorId !== undefined && { vendorId: claims.vendorId }),
+      ...(claims.sid !== undefined && { sessionId: claims.sid }),
+      ...(claims.mfa !== undefined && { mfa: claims.mfa }),
     };
     return true;
   }

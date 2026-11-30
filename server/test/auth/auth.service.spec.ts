@@ -152,7 +152,7 @@ describe('AuthService', () => {
   it('loginWithOAuth starts a session for the resolved user', async () => {
     tx.oAuthIdentity.findUnique.mockResolvedValue({ userId: EXISTING_USER });
     await expect(service.loginWithOAuth(profile(), 'web')).resolves.toBe('refresh-token');
-    expect(startSession).toHaveBeenCalledWith(EXISTING_USER, 'web');
+    expect(startSession).toHaveBeenCalledWith(EXISTING_USER, 'web', {});
   });
 
   describe('getMe', () => {

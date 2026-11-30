@@ -9,11 +9,25 @@ import {
   VendorIdSchema,
 } from '@repo/core';
 
-/** Access JWT payload (Golden Rule #5). `vendorId` only for users with an ACTIVE vendor role. */
+/**
+ * Admin second factor state carried by an `admin`-session access token (decision G9):
+ * `pending` = the user has an enabled TOTP factor but this session did not pass it yet,
+ * `verified` = it did. Absent = no factor (and every storefront token).
+ */
+export const MfaClaimSchema = z.enum(['pending', 'verified']);
+export type MfaClaim = z.infer<typeof MfaClaimSchema>;
+
+/**
+ * Access JWT payload (Golden Rule #5). `vendorId` only for users with an ACTIVE vendor role.
+ * `sid` = the session (refresh-token family) that minted it — absent on tokens not minted from a
+ * session (tests) and on tokens issued before the claim existed.
+ */
 export const AccessTokenClaimsSchema = z.object({
   sub: UserIdSchema,
   roles: z.array(RoleSchema),
   vendorId: VendorIdSchema.optional(),
+  sid: UlidSchema.optional(),
+  mfa: MfaClaimSchema.optional(),
 });
 export type AccessTokenClaims = z.infer<typeof AccessTokenClaimsSchema>;
 /** Unbranded shape (plain-string ids) — what is built from DB rows before parsing. */
@@ -42,6 +56,10 @@ export const AuthUserSchema = z.object({
   id: UserIdSchema,
   roles: z.array(RoleSchema),
   vendorId: VendorIdSchema.optional(),
+  /** The token's `sid` claim: the caller's session (refresh-token family). */
+  sessionId: UlidSchema.optional(),
+  /** The token's `mfa` claim (G9). */
+  mfa: MfaClaimSchema.optional(),
 });
 export type AuthUser = z.infer<typeof AuthUserSchema>;
 
