@@ -3,6 +3,7 @@ import { ApplicationStatusSchema } from '../enums';
 import { UserIdSchema, VendorApplicationIdSchema, VendorIdSchema } from '../ids';
 import { HttpUrlSchema, PageQuerySchema, PageSchema, SlugSchema } from './common';
 import { IsoDateTimeSchema } from './datetime';
+import { SellerAgreementVersionSchema } from './account';
 import { UploadKeySchema } from './upload';
 
 const requiredText = (max: number) => z.string().trim().min(1).max(max);
@@ -36,6 +37,11 @@ export const VendorApplicationCreateSchema = z.object({
     .trim()
     .regex(/^[0-9]{6,24}$/, { message: 'Invalid bank account number' }),
   accountHolder: requiredText(120),
+  /**
+   * Seller agreement version the applicant accepted (`SELLER_AGREEMENT_VERSION`); another version
+   * (a stale form) is refused with 409 `terms.error.version-mismatch`.
+   */
+  sellerAgreementVersion: SellerAgreementVersionSchema,
 });
 export type VendorApplicationCreate = z.infer<typeof VendorApplicationCreateSchema>;
 
@@ -61,6 +67,8 @@ export const VendorApplicationSchema = z.object({
   reviewedAt: IsoDateTimeSchema.nullable(),
   rejectReason: z.string().nullable(),
   createdAt: IsoDateTimeSchema,
+  /** Seller agreement version accepted with the application; `null` on older applications. */
+  sellerAgreementVersion: z.string().nullable(),
 });
 export type VendorApplication = z.infer<typeof VendorApplicationSchema>;
 

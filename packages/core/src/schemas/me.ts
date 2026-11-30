@@ -20,6 +20,11 @@ export const MeResponseSchema = z.object({
   primaryLocale: LocaleSchema,
   roles: z.array(RoleSchema),
   vendorId: VendorIdSchema.nullable(),
+  /**
+   * Terms version the user last accepted (null = never). The storefront asks again when it differs
+   * from `TERMS_VERSION` (`schemas/account`), and checkout requires the current one.
+   */
+  termsAcceptedVersion: z.string().nullable(),
 });
 export type MeResponse = z.infer<typeof MeResponseSchema>;
 

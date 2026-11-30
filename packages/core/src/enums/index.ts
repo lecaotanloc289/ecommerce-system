@@ -133,7 +133,12 @@ export const CrmMessageStatusSchema = z.enum(['SCHEDULED', 'SENT', 'SKIPPED', 'F
 export type CrmMessageStatus = z.infer<typeof CrmMessageStatusSchema>;
 export const CrmMessageStatus = CrmMessageStatusSchema.enum;
 
-export const ConsentSourceSchema = z.enum(['STOREFRONT', 'CHECKOUT', 'UNSUBSCRIBE_LINK']);
+export const ConsentSourceSchema = z.enum([
+  'STOREFRONT',
+  'CHECKOUT',
+  'UNSUBSCRIBE_LINK',
+  'ACCOUNT_DELETION',
+]);
 export type ConsentSource = z.infer<typeof ConsentSourceSchema>;
 export const ConsentSource = ConsentSourceSchema.enum;
 
@@ -173,3 +178,8 @@ export const LiveSessionStatus = LiveSessionStatusSchema.enum;
 export const LiveEndReasonSchema = z.enum(['VENDOR', 'DISCONNECT_TIMEOUT', 'TERMINATED']);
 export type LiveEndReason = z.infer<typeof LiveEndReasonSchema>;
 export const LiveEndReason = LiveEndReasonSchema.enum;
+
+// Accounts & legal (decision G7).
+export const UserStatusSchema = z.enum(['ACTIVE', 'BANNED', 'DELETED']);
+export type UserStatus = z.infer<typeof UserStatusSchema>;
+export const UserStatus = UserStatusSchema.enum;

@@ -151,6 +151,7 @@ enum ConsentSource {
   STOREFRONT
   CHECKOUT
   UNSUBSCRIBE_LINK
+  ACCOUNT_DELETION
 }
 
 enum DiscountType {
@@ -186,6 +187,15 @@ enum ZaloMessageStatus {
   FAILED
 }
 
+/// Account state (decision G7). BANNED: login, refresh and live access tokens are refused (a
+/// platform admin can unban). DELETED: the customer erased the account — personal data is
+/// anonymised in place, the row stays for the orders / reviews / ledger that reference it. Final.
+enum UserStatus {
+  ACTIVE
+  BANNED
+  DELETED
+}
+
 model User {
   id            String   @id
   email         String?  @unique
@@ -194,6 +204,15 @@ model User {
   primaryLocale Locale   @default(VI) @map("primary_locale")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
+
+  status          UserStatus @default(ACTIVE)
+  bannedAt        DateTime?  @map("banned_at")
+  bannedReason    String?    @map("banned_reason")
+  bannedById      String?    @map("banned_by_id")
+  deletedAt       DateTime?  @map("deleted_at")
+  /// Terms of service version (`@repo/core` TERMS_VERSION) the user last accepted, and when.
+  termsVersion    String?    @map("terms_version")
+  termsAcceptedAt DateTime?  @map("terms_accepted_at")
 
   oauthIdentities     OAuthIdentity[]
   roles               UserRole[]
@@ -217,7 +236,10 @@ model User {
   crmMessages         CrmMessage[]
   notifications       Notification[]
   createdLiveSessions LiveSession[]              @relation("LiveSessionCreator")
+  bannedBy            User?                      @relation("UserBannedBy", fields: [bannedById], references: [id], onDelete: SetNull)
+  bannedUsers         User[]                     @relation("UserBannedBy")
 
+  @@index([bannedById])
   @@map("users")
 }
 
@@ -335,6 +357,11 @@ model VendorApplication {
   rejectReason       String?           @map("reject_reason")
   createdAt          DateTime          @default(now()) @map("created_at")
   updatedAt          DateTime          @updatedAt @map("updated_at")
+
+  /// Seller agreement version (`@repo/core` SELLER_AGREEMENT_VERSION) the applicant accepted when
+  /// submitting, and when; NULL on applications older than these columns.
+  sellerAgreementVersion    String?   @map("seller_agreement_version")
+  sellerAgreementAcceptedAt DateTime? @map("seller_agreement_accepted_at")
 
   applicant  User  @relation("Applicant", fields: [applicantId], references: [id])
   reviewedBy User? @relation("Reviewer", fields: [reviewedById], references: [id])
