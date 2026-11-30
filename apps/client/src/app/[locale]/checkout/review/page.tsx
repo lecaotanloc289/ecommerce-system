@@ -117,6 +117,7 @@ export default function CheckoutReviewPage() {
   // fallback while it loads or when it fails.
   const price = usePricePreview(
     ready && placedOrderId === null ? pricePreviewBody(lines, choices) : null,
+    lines,
   );
   const exactTotals = price.preview ? previewTotals(price.preview, lines) : null;
   const priceErrorCode = errorCodeOfThrown(price.error);

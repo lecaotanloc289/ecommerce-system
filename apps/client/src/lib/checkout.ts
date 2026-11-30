@@ -236,12 +236,22 @@ export function pricePreviewBody(
     : null;
 }
 
-/** Identity of a preview request: a new preview is fetched only when it changes. */
-export function pricePreviewKey(body: PricePreviewRequest): string {
+/**
+ * Identity of a preview: a new one is fetched only when it changes — the request itself, plus the
+ * current unit prices of the cart lines, so a cart refresh that brings a new price re-prices too.
+ * Address, provider and the Zalo opt-in do not change the price and are not part of it.
+ */
+export function pricePreviewKey(
+  body: PricePreviewRequest,
+  lines: readonly CartLineView[] = [],
+): string {
   return JSON.stringify({
     items: [...body.items].sort((a, b) => a.variantId.localeCompare(b.variantId)),
     shippingMethodIds: [...body.shippingMethodIds].sort(),
     couponCodes: [...body.couponCodes].sort(),
+    prices: payableLines(lines)
+      .map((l) => `${l.variantId}:${l.unitPrice.amount}:${l.unitPrice.currency}`)
+      .sort(),
   });
 }
 

@@ -3,6 +3,7 @@
 import * as React from 'react';
 import type { PricePreview, PricePreviewRequest } from '@repo/core';
 import { previewPrice } from '@/lib/api/commerce';
+import type { CartLineView } from '@/lib/cart';
 import { pricePreviewKey } from '@/lib/checkout';
 
 export interface PricePreviewState {
@@ -15,11 +16,14 @@ export interface PricePreviewState {
 
 /**
  * Asks the API to price the current checkout choices (`POST /v1/cart/price-preview`, T11.3)
- * whenever items, shipping methods or coupon codes change. Writes nothing server-side; a stale
+ * whenever items, shipping methods, coupon codes or the cart's unit prices change. Writes nothing server-side; a stale
  * reply (choices changed meanwhile) is ignored.
  */
-export function usePricePreview(body: PricePreviewRequest | null): PricePreviewState {
-  const key = body ? pricePreviewKey(body) : null;
+export function usePricePreview(
+  body: PricePreviewRequest | null,
+  lines: readonly CartLineView[],
+): PricePreviewState {
+  const key = body ? pricePreviewKey(body, lines) : null;
   const [state, setState] = React.useState<{ key: string | null } & PricePreviewState>({
     key: null,
     preview: null,
