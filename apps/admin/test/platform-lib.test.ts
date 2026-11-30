@@ -163,6 +163,18 @@ describe('errorMessage with params.reason', () => {
     },
   );
 
+  it.each([
+    ['self-moderation', 'You cannot moderate a shop you belong to.', 'mà bạn là thành viên'],
+    ['platform-role-revoked', 'Your platform role was removed — sign in again.', 'đăng nhập lại'],
+  ])('replaces the generic forbidden text for %s (en + vi)', (reason, en, vi) => {
+    const error = new ApiError(403, 'common.error.forbidden', { reason });
+    expect(errorMessage('en', error)).toContain(en);
+    expect(errorMessage('vi', error)).toContain(vi);
+    expect(errorMessage('en', error)).not.toBe(
+      errorMessage('en', new ApiError(403, 'common.error.forbidden')),
+    );
+  });
+
   it('appends the not-refundable reason to the base message', () => {
     const base = errorMessage('en', new ApiError(409, 'refund.error.not-refundable'));
     const message = errorMessage(

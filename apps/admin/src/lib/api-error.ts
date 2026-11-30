@@ -78,11 +78,17 @@ const REFUND_REASON_KEYS: Readonly<Record<string, MessageKey>> = {
   'not-duplicate': 'admin.platform.refundReason.notDuplicate',
 };
 
-/** `params.reason` of the platform role endpoints → replaces the generic forbidden / conflict text. */
+/**
+ * `params.reason` tied to the caller's roles → replaces the generic forbidden / conflict text: the
+ * platform role endpoints, moderation of a shop the caller belongs to, and `PlatformRoleGuard`
+ * (a platform role removed since the token was issued).
+ */
 const ROLE_REASON_KEYS: Readonly<Record<string, MessageKey>> = {
   'last-platform-admin': 'admin.platform.users.lastAdmin',
   'self-demotion': 'admin.platform.users.selfDemotion',
   'not-platform-admin': 'admin.platform.users.notPlatformAdmin',
+  'self-moderation': 'admin.platform.forbiddenReason.selfModeration',
+  'platform-role-revoked': 'admin.platform.forbiddenReason.platformRoleRevoked',
 };
 
 /**

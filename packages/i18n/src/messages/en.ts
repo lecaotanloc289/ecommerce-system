@@ -1482,6 +1482,11 @@ export const en = {
         notDuplicate:
           'This payment is not a duplicate: it paid for the order, or its money is not held by the platform.',
       },
+      /** `common.error.forbidden` `params.reason` on platform routes (replaces the generic text). */
+      forbiddenReason: {
+        selfModeration: 'You cannot moderate a shop you belong to. Ask another platform member.',
+        platformRoleRevoked: 'Your platform role was removed — sign in again.',
+      },
       refunds: {
         refund: 'Refund',
         amount: 'Amount',

@@ -667,6 +667,40 @@ describe('users page: role changes', () => {
   });
 });
 
+describe('forbidden reasons: own shop, removed platform role', () => {
+  it('explains a refusal to moderate a shop the user belongs to', async () => {
+    signInAs(['PLATFORM_STAFF']);
+    const api = fakeApi({
+      [VENDORS_LIST]: () => json({ items: [VENDOR], nextCursor: null }),
+      [SUSPEND_VENDOR]: () => err(403, 'common.error.forbidden', { reason: 'self-moderation' }),
+    });
+    renderAt('/platform/vendors');
+    const user = ui();
+
+    await user.click(await screen.findByRole('button', { name: 'Suspend' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Suspend shop' });
+    await user.type(within(dialog).getByLabelText('Suspension reason'), 'Fake');
+    await user.click(within(dialog).getByRole('button', { name: 'Suspend' }));
+
+    expect(
+      await within(dialog).findByText(
+        'You cannot moderate a shop you belong to. Ask another platform member.',
+      ),
+    ).toBeTruthy();
+    expect(api.posts(SUSPEND_VENDOR)).toHaveLength(1);
+  });
+
+  it('explains a refusal once the platform role was removed', async () => {
+    signInAs(['PLATFORM_STAFF']);
+    fakeApi({
+      [VENDORS_LIST]: () => err(403, 'common.error.forbidden', { reason: 'platform-role-revoked' }),
+    });
+    renderAt('/platform/vendors');
+
+    expect(await screen.findByText('Your platform role was removed — sign in again.')).toBeTruthy();
+  });
+});
+
 describe('dashboard', () => {
   it('shows pending counts and recent orders', async () => {
     signInAs(['PLATFORM_STAFF']);

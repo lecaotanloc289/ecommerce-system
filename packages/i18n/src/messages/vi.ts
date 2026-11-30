@@ -1470,6 +1470,12 @@ export const vi: Messages = {
         notDuplicate:
           'Đây không phải thanh toán trùng: khoản này đã dùng để thanh toán đơn hàng, hoặc tiền không do nền tảng đang giữ.',
       },
+      /** `params.reason` của `common.error.forbidden` trên các route nền tảng (thay cho câu chung). */
+      forbiddenReason: {
+        selfModeration:
+          'Bạn không thể kiểm duyệt cửa hàng mà bạn là thành viên. Hãy nhờ một thành viên khác của nền tảng.',
+        platformRoleRevoked: 'Quyền trên nền tảng của bạn đã bị gỡ — hãy đăng nhập lại.',
+      },
       refunds: {
         refund: 'Hoàn tiền',
         amount: 'Số tiền',
