@@ -7,6 +7,7 @@ import helmet from '@fastify/helmet';
 import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
 import { AppModule } from './app.module';
+import { handleProcessEvents, prepareGracefulShutdown } from './common/graceful-shutdown';
 import { registerRawBodyCapture } from './common/raw-body';
 import { registerRateLimit } from './common/rate-limit';
 import { ENV } from './config/config.module';
@@ -41,6 +42,11 @@ async function bootstrap() {
       jsonDocumentUrl: 'v1/openapi.json',
     });
   }
+
+  // SIGTERM / SIGINT (Fly deploys + auto-stop) and unhandled rejections drain in-flight requests
+  // and close Redis / Prisma before exiting — see src/common/graceful-shutdown.ts. Registered
+  // before listen() so every connection is tracked.
+  handleProcessEvents(prepareGracefulShutdown(app));
 
   await app.listen({ port: env.PORT, host: '0.0.0.0' });
 }

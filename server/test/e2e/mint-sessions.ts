@@ -61,7 +61,7 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } finally {
     await redis.quit();
-    await prisma.onModuleDestroy();
+    await prisma.onApplicationShutdown();
   }
 }
 

@@ -54,7 +54,7 @@ Steps:
 | --------------------------------- | --------------------------------------------------------------------------------------------- |
 | `server/Dockerfile`               | Node 24 (pinned digest) build → production-deps-only runtime, runs as `node`                  |
 | `.dockerignore` (repo root)       | Build context of both Fly images: drops `.env*`, `node_modules`, `dist`, `.git`, `.claude`    |
-| `server/fly.toml`                 | Fly app config (region `sin`, internal port `3001`, health check `/v1/health`)                |
+| `server/fly.toml`                 | Fly app config (region `sin`, port `3001`, check `/v1/health`, SIGTERM + `kill_timeout` 30s)  |
 | `workers/jobs/Dockerfile`         | Node 24 worker image (build context = repo root; `Dockerfile.dockerignore` beside it)         |
 | `workers/jobs/fly.toml`           | Worker Fly app config (region `sin`, no `[http_service]`, `kill_timeout` 90s)                 |
 | `apps/client/wrangler.jsonc`      | Worker config: `.open-next/worker.js`, `nodejs_compat`, `ASSETS` binding, envs `dev` / `prod` |
@@ -220,6 +220,8 @@ Run exactly one machine per worker app for now (`fly scale count 1`); more are s
 ```toml
 app = "elma-api-dev"           # overridden at deploy via --app flag
 primary_region = "sin"
+kill_signal = "SIGTERM"        # graceful shutdown: drain ≤ 20 s, forced exit at 25 s
+kill_timeout = "30s"           # Fly's default (SIGINT, 5 s) would cut the drain short
 [build]
   dockerfile = "Dockerfile"
 [http_service]

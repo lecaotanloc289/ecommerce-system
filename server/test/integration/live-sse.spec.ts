@@ -1,4 +1,4 @@
-import type { AddressInfo } from 'node:net';
+import net, { type AddressInfo } from 'node:net';
 import { ulid } from 'ulid';
 import { LiveRealtimeService } from '../../src/live/realtime/live-realtime.service';
 import { LiveSseService } from '../../src/live/realtime/live-sse.service';
@@ -182,5 +182,38 @@ describe('GET /live-sessions/:id/events (SSE)', () => {
     expect(eventsOf(stream.frames(), 'session.ended')).toEqual([]);
     await eventually(async () => (await ctx.redis.zcard(liveKeys.viewers(sessionId))) === 0);
     await eventually(() => ctx.app.get(LiveSseService).openStreamCount() === 0);
+  });
+
+  it('a client gone before its stream is set up leaves no ping timer behind', async () => {
+    const { sessionId } = await liveSession(ctx, vendor);
+    const original = ctx.service.getPublicStatus.bind(ctx.service);
+    let lookups = 0;
+    let releaseSecondCheck: () => void = () => undefined;
+    // The stream checks the status before and after joining the channel: hold the second check
+    // while the client goes away.
+    const status = jest.spyOn(ctx.service, 'getPublicStatus').mockImplementation(async (id) => {
+      lookups += 1;
+      if (lookups === 2) await new Promise<void>((resolve) => (releaseSecondCheck = resolve));
+      return original(id);
+    });
+    try {
+      const port = new URL(baseUrl).port;
+      const socket = net.connect(Number(port), '127.0.0.1');
+      socket.on('error', () => undefined);
+      socket.write(`GET /v1/live-sessions/${sessionId}/events HTTP/1.1\r\nHost: localhost\r\n\r\n`);
+      await eventually(() => lookups === 2);
+      socket.destroy();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      releaseSecondCheck();
+
+      await eventually(() => ctx.app.get(LiveSseService).openStreamCount() === 0);
+      await eventually(async () => (await ctx.redis.zcard(liveKeys.viewers(sessionId))) === 0);
+      // A leaked ping timer would re-check the status every 2nd ping (200 ms here).
+      const settled = lookups;
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      expect(lookups).toBe(settled);
+    } finally {
+      status.mockRestore();
+    }
   });
 });

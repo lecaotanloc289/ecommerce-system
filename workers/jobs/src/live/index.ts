@@ -3,6 +3,7 @@ import { Redis } from 'ioredis';
 import type { Env } from '../env';
 import type { LiveSessionDeps } from '../handlers/live-session';
 import { describeError, type Logger } from '../logger';
+import { COMMAND_TIMEOUT_MS } from '../redis';
 import { LiveGraceWorker } from './grace-worker';
 import { streamProviderConfig } from './stream-provider';
 
@@ -23,13 +24,18 @@ export function createLiveShopping(
   streamProvider: StreamProvider = createStreamProvider(streamProviderConfig(env)),
 ): LiveShopping {
   // Own connection for PUBLISH / key commands: default retry limits, so a Redis outage fails the
-  // handler (retried with backoff) instead of parking the command behind BullMQ's endless retries.
-  const redis = new Redis(env.REDIS_URL);
+  // handler (retried with backoff) instead of parking the command behind BullMQ's endless retries;
+  // `commandTimeout` does the same for a Redis that stops answering (`COMMAND_TIMEOUT_MS`).
+  const redis = new Redis(env.REDIS_URL, { commandTimeout: COMMAND_TIMEOUT_MS });
   // Own connection for adding grace jobs, offline queue disabled: the add runs inside the event's
   // DB transaction (`live_session.encoder_disconnected`), so during a Redis outage it must fail at
   // once. On `bullConnection` it would wait for Redis for ever, holding the row lock, a DB
   // connection and the dispatcher lane — one such event would stall every other outbox event.
-  const producer = new Redis(env.REDIS_URL, { enableOfflineQueue: false });
+  // A stalled (connected, silent) Redis is cut off by `commandTimeout`.
+  const producer = new Redis(env.REDIS_URL, {
+    enableOfflineQueue: false,
+    commandTimeout: COMMAND_TIMEOUT_MS,
+  });
   for (const [name, connection] of [
     ['publish', redis],
     ['grace-producer', producer],
@@ -60,7 +66,10 @@ export function createLiveShopping(
   };
 }
 
-/** QUIT when connected, else just drop the socket: shutdown never waits for an unreachable Redis. */
+/**
+ * QUIT when connected, else just drop the socket: shutdown never waits for an unreachable Redis
+ * (an unanswered QUIT fails after `COMMAND_TIMEOUT_MS`, then the socket is dropped too).
+ */
 async function closeConnection(connection: Redis): Promise<void> {
   if (connection.status !== 'ready') {
     connection.disconnect();

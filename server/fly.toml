@@ -2,6 +2,11 @@
 # Default app name here is the dev placeholder; the deploy workflow always passes --app explicitly.
 app = "elma-api-dev"
 primary_region = "sin"
+# Graceful shutdown on deploys / auto-stop (src/common/graceful-shutdown.ts): SIGTERM → stop
+# accepting, end SSE streams, let in-flight requests finish (≤ 20 s), close Redis + Prisma, exit
+# (forced at 25 s). Fly's defaults (SIGINT, 5 s) would cut that drain short.
+kill_signal = "SIGTERM"
+kill_timeout = "30s"
 
 [build]
   # Build context is the repo root (set in workflow: working-directory: server, dockerfile: Dockerfile)

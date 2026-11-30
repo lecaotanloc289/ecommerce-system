@@ -56,6 +56,7 @@ export class LiveSseService implements OnModuleDestroy {
   private readonly open = new Set<() => Promise<void>>();
   private readonly connectionsByIp = new Map<string, number>();
   private connectionCount = 0;
+  private isClosing = false;
 
   constructor(
     private readonly sessions: LiveSessionService,
@@ -84,8 +85,12 @@ export class LiveSseService implements OnModuleDestroy {
     return this.connectionCount;
   }
 
-  /** Ends every open stream so the HTTP server can close (SSE connections never go idle). */
+  /**
+   * Ends every open stream so the HTTP server can close (SSE connections never go idle). A stream
+   * still being set up (awaiting its status check / subscribe) is ended as soon as it is piped.
+   */
   async onModuleDestroy(): Promise<void> {
+    this.isClosing = true;
     await Promise.all([...this.open].map((cleanup) => cleanup()));
   }
 
@@ -134,8 +139,12 @@ export class LiveSseService implements OnModuleDestroy {
     this.open.add(cleanup);
     raw.on('close', close);
     raw.on('error', close);
-    // The client may have gone before the listeners were attached ('close' fires only once).
-    if (raw.destroyed || raw.socket === null || raw.socket.destroyed) close();
+    // The client may have gone before the listeners were attached ('close' fires only once), and a
+    // stream set up during module destroy was not in `open` when it was swept.
+    if (raw.destroyed || raw.socket === null || raw.socket.destroyed || this.isClosing) close();
+    // Closed already: start no subscription and no ping timer (cleanup ran before they existed, so
+    // they would never be stopped — a leaked timer re-checks the status in the DB for ever).
+    if (isClosed) return;
 
     const write = (chunk: string): void => {
       if (isClosed || raw.writableEnded || raw.destroyed) return;
