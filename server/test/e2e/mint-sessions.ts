@@ -51,7 +51,11 @@ async function main(): Promise<void> {
       });
       if (!user) throw new Error(`no seeded user with email ${email}`);
       const sessions: string[] = [];
-      for (let i = 0; i < perUser; i += 1) sessions.push(await tokens.startSession(user.id));
+      // `admin` sessions carry every role (the storefront ignores the extra ones), so one minted
+      // token works in either app.
+      for (let i = 0; i < perUser; i += 1) {
+        sessions.push(await tokens.startSession(user.id, 'admin'));
+      }
       result[email] = sessions;
     }
     process.stdout.write(`${JSON.stringify(result)}\n`);

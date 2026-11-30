@@ -19,11 +19,20 @@ export type AccessTokenClaims = z.infer<typeof AccessTokenClaimsSchema>;
 /** Unbranded shape (plain-string ids) — what is built from DB rows before parsing. */
 export type AccessTokenClaimsInput = z.input<typeof AccessTokenClaimsSchema>;
 
-/** Refresh JWT payload: `fid` = token family (one per login session), `jti` = this token. */
+/** Which frontend started the OAuth flow; decides the post-login redirect and the session scope. */
+export const AuthAppSchema = z.enum(['web', 'admin']);
+export type AuthApp = z.infer<typeof AuthAppSchema>;
+
+/**
+ * Refresh JWT payload: `fid` = token family (one per login session), `jti` = this token, `app` =
+ * the app the session was started on (scopes the access tokens it mints, see `scopeClaimsToApp`).
+ * Tokens issued before `app` existed have none and are treated as `web`.
+ */
 export const RefreshTokenClaimsSchema = z.object({
   sub: UserIdSchema,
   fid: UlidSchema,
   jti: UlidSchema,
+  app: AuthAppSchema.optional(),
 });
 export type RefreshTokenClaims = z.infer<typeof RefreshTokenClaimsSchema>;
 export type RefreshTokenClaimsInput = z.input<typeof RefreshTokenClaimsSchema>;
@@ -47,7 +56,3 @@ export const OAuthProfileSchema = z.object({
   avatarUrl: z.url().nullable(),
 });
 export type OAuthProfile = z.infer<typeof OAuthProfileSchema>;
-
-/** Which frontend started the OAuth flow; decides the post-login redirect. */
-export const AuthAppSchema = z.enum(['web', 'admin']);
-export type AuthApp = z.infer<typeof AuthAppSchema>;

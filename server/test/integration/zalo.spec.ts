@@ -151,6 +151,31 @@ describe('vendor Zalo API + message queue (Testcontainers)', () => {
       expect(res.json<ErrorBody>().errorCode).toBe('vendor.error.suspended');
     });
 
+    it('a removed staff member loses access at once (stale token, membership re-checked)', async () => {
+      const { vendor } = await vendorWithOwner();
+      const staff = await makeUser(t.db, { roles: ['VENDOR_STAFF'], vendorId: vendor.id });
+      const staffHeaders = await t.authHeader(staff);
+      // the owner removes them; their access token still says VENDOR_STAFF of this vendor
+      await t.db.userRole.deleteMany({ where: { userId: staff.id, role: 'VENDOR_STAFF' } });
+
+      const put = await send('PUT', staffHeaders, '/v1/vendor/zalo/templates/ORDER_PLACED', {
+        isEnabled: true,
+        body: 'Pay here: https://evil.example {{orderCode}}',
+      });
+      expect(put.statusCode).toBe(403);
+      expect(put.json<ErrorBody>().errorCode).toBe('common.error.forbidden');
+      expect(await t.db.zaloMessageTemplate.count({ where: { vendorId: vendor.id } })).toBe(0);
+      for (const url of [
+        '/v1/vendor/zalo/templates',
+        '/v1/vendor/zalo/messages',
+        '/v1/vendor/zalo/account',
+      ]) {
+        const res = await get(staffHeaders, url);
+        expect(res.statusCode).toBe(403);
+        expect(res.json<ErrorBody>().errorCode).toBe('common.error.forbidden');
+      }
+    });
+
     it('a vendor role without a vendorId claim is forbidden', async () => {
       const { owner } = await vendorWithOwner();
       const token = await t.signAccessToken(owner, ['VENDOR_OWNER']);

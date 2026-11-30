@@ -51,7 +51,8 @@ No `webServer` in `playwright.config.ts`: the DB must exist and be seeded before
 ## Auth without OAuth (and without a login endpoint)
 
 `server/test/e2e/mint-sessions.ts` (run via `pnpm --filter @server/api e2e:mint-sessions`) builds
-the API's real `TokenService` and calls `startSession(userId)` for each seeded user: a new refresh
+the API's real `TokenService` and calls `startSession(userId, 'admin')` for each seeded user (an `admin`-scoped
+session carries every role, so one token works in either app): a new refresh
 family in Redis + a signed refresh JWT. The suite plants it as the `refresh_token` cookie
 (`support/sessions.ts`: host `localhost`, path `/v1/auth`, HttpOnly, Secure, SameSite=Lax), and the
 apps' normal boot-time `POST /v1/auth/refresh` signs the user in. A token is handed out once (a

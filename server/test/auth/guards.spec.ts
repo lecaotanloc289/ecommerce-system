@@ -4,6 +4,8 @@ import { DomainError } from '@repo/core';
 import { TokenService } from '../../src/auth/token.service';
 import { JwtAuthGuard } from '../../src/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../src/auth/guards/roles.guard';
+import { PlatformRoleGuard } from '../../src/auth/guards/platform-role.guard';
+import { PrismaService } from '../../src/prisma/prisma.service';
 import { OAuthCallbackGuard, OAuthStartGuard } from '../../src/auth/guards/oauth.guards';
 import { ALL_ROLES, Roles } from '../../src/auth/decorators/roles.decorator';
 import {
@@ -140,6 +142,64 @@ describe('RolesGuard + @Roles', () => {
     expect(() =>
       guard.canActivate(ctx(undefined, AdminController, AdminController.prototype.anyAdmin)),
     ).toThrow(expect.objectContaining({ code: 'common.error.unauthorized' }));
+  });
+});
+
+describe('PlatformRoleGuard', () => {
+  @Roles('PLATFORM_STAFF', 'PLATFORM_ADMIN')
+  class ConsoleController {
+    read() {}
+    @Roles('PLATFORM_ADMIN')
+    adminOnly() {}
+    @Roles('VENDOR_OWNER')
+    misplaced() {}
+  }
+
+  const makeGuard = async (held: number) => {
+    const count = jest.fn(() => Promise.resolve(held));
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        PlatformRoleGuard,
+        Reflector,
+        { provide: PrismaService, useValue: { client: { userRole: { count } } } },
+      ],
+    }).compile();
+    return { guard: moduleRef.get(PlatformRoleGuard), count };
+  };
+  const ctx = (user: unknown, handler: () => void) =>
+    httpContext(fakeRequest({ user }), fakeReply(), { cls: ConsoleController, handler });
+
+  it('re-checks only the platform roles the route allows and the token claims', async () => {
+    const { guard, count } = await makeGuard(1);
+    const user = { id: 'u', roles: ['CUSTOMER', 'PLATFORM_STAFF'] };
+    await expect(guard.canActivate(ctx(user, ConsoleController.prototype.read))).resolves.toBe(
+      true,
+    );
+    expect(count).toHaveBeenCalledWith({
+      where: { userId: 'u', vendorId: null, role: { in: ['PLATFORM_STAFF'] } },
+    });
+  });
+
+  it('forbids a stale token whose platform role row is gone', async () => {
+    const { guard } = await makeGuard(0);
+    await expect(
+      guard.canActivate(
+        ctx({ id: 'u', roles: ['PLATFORM_ADMIN'] }, ConsoleController.prototype.adminOnly),
+      ),
+    ).rejects.toMatchObject({ code: 'common.error.forbidden' });
+  });
+
+  it('fails closed on a route that allows no platform role', async () => {
+    const { guard, count } = await makeGuard(1);
+    await expect(
+      guard.canActivate(
+        ctx({ id: 'u', roles: ['VENDOR_OWNER'] }, ConsoleController.prototype.misplaced),
+      ),
+    ).rejects.toMatchObject({ code: 'common.error.forbidden' });
+    await expect(
+      guard.canActivate(ctx(undefined, ConsoleController.prototype.read)),
+    ).rejects.toMatchObject({ code: 'common.error.unauthorized' });
+    expect(count).not.toHaveBeenCalled();
   });
 });
 

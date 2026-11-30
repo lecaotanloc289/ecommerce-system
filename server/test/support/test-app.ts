@@ -135,7 +135,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     redis,
     env,
     async authHeader(user) {
-      const issued = await tokens.issueAccessToken(user.id);
+      const issued = await tokens.issueAccessToken(user.id, 'admin');
       if (!issued) throw new Error(`authHeader: user ${user.id} does not exist`);
       return { authorization: `Bearer ${issued.accessToken}` };
     },

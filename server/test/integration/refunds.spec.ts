@@ -423,6 +423,26 @@ describe('platform refunds API (Testcontainers)', () => {
     ).toBe(403);
   });
 
+  it('a demoted admin cannot refund with a stale token (role re-checked in the DB)', async () => {
+    const order = await paidOrder([{}]);
+    const s = order.subs[0];
+    if (!s) throw new Error('setup');
+    const demoted = await makeUser(t.db); // no PLATFORM_ADMIN row any more
+    const token = await t.signAccessToken(demoted, ['PLATFORM_ADMIN']);
+    const res = await t.app.inject({
+      method: 'POST',
+      url: `/v1/platform/sub-orders/${s.subOrderId}/refund`,
+      headers: { authorization: `Bearer ${token}`, 'idempotency-key': ulid() },
+      payload: { reason: 'Customer complaint' },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json<ErrorBody>().errorCode).toBe('common.error.forbidden');
+    expect(await t.db.refund.count()).toBe(0);
+    expect((await t.db.subOrder.findUniqueOrThrow({ where: { id: s.subOrderId } })).status).toBe(
+      'PAID',
+    );
+  });
+
   it('lists refunds newest first with status filter and cursor', async () => {
     const order = await paidOrder([
       {},

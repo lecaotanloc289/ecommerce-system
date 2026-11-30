@@ -10,6 +10,7 @@ import {
 import { type Prisma, toMoney } from '@repo/db';
 import { cursorPageArgs, toPage } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertNotVendorMember } from './platform-admin-guard';
 
 const LIST_INCLUDE = {
   include: {
@@ -36,7 +37,8 @@ function toPlatformProduct(row: ProductRow): PlatformProduct {
 
 /**
  * Product moderation. BLOCKED products are invisible everywhere (catalog and cart/checkout
- * require ACTIVE) and the vendor cannot publish, archive or edit them (`product.error.blocked`).
+ * require ACTIVE) and the vendor cannot publish, archive or edit them (`product.error.blocked`). A
+ * platform user who owns or staffs the product's vendor cannot moderate it (`assertNotVendorMember`).
  */
 @Injectable()
 export class PlatformProductsService {
@@ -71,7 +73,7 @@ export class PlatformProductsService {
 
   /** Any non-BLOCKED status → BLOCKED with the reason (already BLOCKED → 409). */
   async block(actorId: string, id: string, reason: string): Promise<PlatformProduct> {
-    const row = await this.lockedUpdate(id, (status) => status !== 'BLOCKED', {
+    const row = await this.lockedUpdate(actorId, id, (status) => status !== 'BLOCKED', {
       status: 'BLOCKED',
       blockedReason: reason,
     });
@@ -81,7 +83,7 @@ export class PlatformProductsService {
 
   /** BLOCKED → DRAFT (the vendor must publish again), clearing the reason (else 409). */
   async unblock(actorId: string, id: string): Promise<PlatformProduct> {
-    const row = await this.lockedUpdate(id, (status) => status === 'BLOCKED', {
+    const row = await this.lockedUpdate(actorId, id, (status) => status === 'BLOCKED', {
       status: 'DRAFT',
       blockedReason: null,
     });
@@ -90,15 +92,18 @@ export class PlatformProductsService {
   }
 
   private lockedUpdate(
+    actorId: string,
     id: string,
     allowed: (status: string) => boolean,
     data: Prisma.ProductUpdateInput,
   ): Promise<ProductRow> {
     return this.prisma.client.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<{ status: string }[]>`
-        SELECT status::text AS status FROM products WHERE id = ${id} FOR UPDATE`;
-      const status = rows[0]?.status;
-      if (status === undefined) throw new DomainError('product.error.not-found', { id });
+      const rows = await tx.$queryRaw<{ status: string; vendor_id: string }[]>`
+        SELECT status::text AS status, vendor_id FROM products WHERE id = ${id} FOR UPDATE`;
+      const row = rows[0];
+      if (row === undefined) throw new DomainError('product.error.not-found', { id });
+      await assertNotVendorMember(tx, actorId, row.vendor_id);
+      const { status } = row;
       if (!allowed(status)) throw new DomainError('common.error.conflict', { id, status });
       return tx.product.update({ where: { id }, data, ...LIST_INCLUDE });
     });

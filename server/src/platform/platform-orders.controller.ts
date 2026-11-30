@@ -4,6 +4,7 @@ import type { PlatformOrderDetail, PlatformOrderPage } from '@repo/core';
 import { ZodResponse } from 'nestjs-zod';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PlatformRoleGuard } from '../auth/guards/platform-role.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { BEARER_AUTH } from '../openapi/openapi';
 import {
@@ -17,7 +18,7 @@ import { PlatformOrdersService } from './platform-orders.service';
 @ApiTags('platform')
 @ApiBearerAuth(BEARER_AUTH)
 @Controller('platform/orders')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, PlatformRoleGuard)
 @Roles('PLATFORM_STAFF', 'PLATFORM_ADMIN')
 export class PlatformOrdersController {
   constructor(private readonly orders: PlatformOrdersService) {}
