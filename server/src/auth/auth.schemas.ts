@@ -2,6 +2,7 @@
 // (TokenResponse, MeResponse) live in @repo/core/schemas/me so @repo/sdk and the frontends share them.
 import { z } from 'zod';
 import {
+  MfaSessionStateSchema,
   OAuthProviderSchema,
   RoleSchema,
   UlidSchema,
@@ -9,11 +10,28 @@ import {
   VendorIdSchema,
 } from '@repo/core';
 
-/** Access JWT payload (Golden Rule #5). `vendorId` only for users with an ACTIVE vendor role. */
+/**
+ * Admin second factor state carried by an `admin`-session access token (decision G9):
+ * `enroll` = no factor yet but `ADMIN_MFA_REQUIRED` and a platform role — the session must enrol,
+ * `pending` = the user has an enabled TOTP factor but this session did not pass it yet,
+ * `verified` = it did. Absent = nothing required (and every storefront token). The admin app reads
+ * it (unverified, UX only) to decide whether to show the 2FA screen; the API enforces the policy
+ * in RolesGuard from the claim + its own env.
+ */
+export const MfaClaimSchema = MfaSessionStateSchema;
+export type MfaClaim = z.infer<typeof MfaClaimSchema>;
+
+/**
+ * Access JWT payload (Golden Rule #5). `vendorId` only for users with an ACTIVE vendor role.
+ * `sid` = the session (refresh-token family) that minted it — absent on tokens not minted from a
+ * session (tests) and on tokens issued before the claim existed.
+ */
 export const AccessTokenClaimsSchema = z.object({
   sub: UserIdSchema,
   roles: z.array(RoleSchema),
   vendorId: VendorIdSchema.optional(),
+  sid: UlidSchema.optional(),
+  mfa: MfaClaimSchema.optional(),
 });
 export type AccessTokenClaims = z.infer<typeof AccessTokenClaimsSchema>;
 /** Unbranded shape (plain-string ids) — what is built from DB rows before parsing. */
@@ -42,6 +60,10 @@ export const AuthUserSchema = z.object({
   id: UserIdSchema,
   roles: z.array(RoleSchema),
   vendorId: VendorIdSchema.optional(),
+  /** The token's `sid` claim: the caller's session (refresh-token family). */
+  sessionId: UlidSchema.optional(),
+  /** The token's `mfa` claim (G9). */
+  mfa: MfaClaimSchema.optional(),
 });
 export type AuthUser = z.infer<typeof AuthUserSchema>;
 

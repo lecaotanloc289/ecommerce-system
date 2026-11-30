@@ -3,6 +3,7 @@ import { DomainError, type MeResponse, MeResponseSchema, Role } from '@repo/core
 import { ulid } from 'ulid';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthApp, OAuthProfile } from './auth.schemas';
+import type { SessionMeta } from './session-index';
 import { buildClaims, TokenService } from './token.service';
 
 /** Prisma unique-constraint violation (concurrent first login racing on the same identity/email). */
@@ -18,10 +19,14 @@ export class AuthService {
   ) {}
 
   /** OAuth callback: resolve (or create/link) the user and start a session on `app` → refresh token. */
-  async loginWithOAuth(profile: OAuthProfile, app: AuthApp): Promise<string> {
+  async loginWithOAuth(
+    profile: OAuthProfile,
+    app: AuthApp,
+    meta: SessionMeta = {},
+  ): Promise<string> {
     const userId = await this.resolveOAuthUser(profile);
     await this.assertCanSignIn(userId);
-    return this.tokens.startSession(userId, app);
+    return this.tokens.startSession(userId, app, meta);
   }
 
   /**

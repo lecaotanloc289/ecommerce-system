@@ -105,6 +105,7 @@ describe('vendor roles', () => {
       'Staff',
       'Vouchers',
       'Shop profile',
+      'Audit log',
     ]);
   });
 

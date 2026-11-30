@@ -33,6 +33,9 @@ import { VendorOrdersModule } from './vendor-orders/vendor-orders.module';
 import { ZaloModule } from './zalo/zalo.module';
 import { PayoutsModule } from './payouts/payouts.module';
 import { CouponsModule } from './coupons/coupons.module';
+import { AuditModule } from './audit/audit.module';
+import { MfaModule } from './mfa/mfa.module';
+import { SessionsModule } from './sessions/sessions.module';
 
 const isDev = process.env.NODE_ENV !== 'production';
 
@@ -82,6 +85,9 @@ const isDev = process.env.NODE_ENV !== 'production';
     LiveModule.register({ devRoutes: devLiveRoutesEnabled(process.env) }),
     PayoutsModule,
     CouponsModule,
+    AuditModule,
+    MfaModule,
+    SessionsModule,
   ],
   providers: [
     { provide: APP_PIPE, useClass: ZodValidationPipe },

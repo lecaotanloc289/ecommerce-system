@@ -143,6 +143,14 @@ export const ERROR_CODES = [
   'account.error.platform-role',
   'terms.error.not-accepted',
   'terms.error.version-mismatch',
+  // admin 2FA + sessions (T11.5, decision G9)
+  'auth.error.mfa-required',
+  'auth.error.mfa-code-invalid',
+  'auth.error.mfa-locked',
+  'auth.error.mfa-not-enrolled',
+  'auth.error.mfa-already-enabled',
+  'auth.error.mfa-unavailable',
+  'auth.error.session-not-found',
 ] as const;
 
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
@@ -267,6 +275,15 @@ export const ERROR_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   'account.error.platform-role': 409,
   'terms.error.not-accepted': 409,
   'terms.error.version-mismatch': 409,
+  // admin 2FA + sessions (T11.5). A wrong code is 422, never 401: the SDK answers a 401 with a
+  // token refresh and a retry, which would replay the wrong code.
+  'auth.error.mfa-required': 403,
+  'auth.error.mfa-code-invalid': 422,
+  'auth.error.mfa-locked': 429,
+  'auth.error.mfa-not-enrolled': 409,
+  'auth.error.mfa-already-enabled': 409,
+  'auth.error.mfa-unavailable': 503,
+  'auth.error.session-not-found': 404,
 };
 
 /** Interpolation values for the translated message (e.g. `{ sku, available }`). */

@@ -87,6 +87,8 @@ const ROLE_REASON_KEYS: Readonly<Record<string, MessageKey>> = {
   'self-ban': 'admin.platform.users.selfBan',
   'target-is-admin': 'admin.platform.users.targetIsAdmin',
   'account-deleted': 'admin.platform.users.accountDeleted',
+  // Admin 2FA reset of one's own factor.
+  'self-mfa-reset': 'admin.mfaReset.self',
 };
 
 /**

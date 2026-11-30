@@ -165,12 +165,33 @@ describe('parseEnv', () => {
         OAUTH_CALLBACK_ORIGIN_WEB: 'https://shop.example.com',
         OAUTH_CALLBACK_ORIGIN_ADMIN: 'https://admin.example.com',
         API_PROXY_SECRET: 'test-api-proxy-secret-0123456789abcdef',
+        MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
       };
       expect(() => testEnv({ ...production, ...cloudflare })).not.toThrow();
+      // …where admin 2FA is on by default.
+      expect(testEnv({ ...production, ...cloudflare }).ADMIN_MFA_REQUIRED).toBe(true);
     });
 
     it('rejects an unknown provider', () => {
       expect(() => testEnv({ LIVE_STREAM_PROVIDER: 'mux' })).toThrow(/LIVE_STREAM_PROVIDER/);
+    });
+  });
+
+  describe('admin 2FA (G9)', () => {
+    it('ADMIN_MFA_REQUIRED defaults off outside production and can be forced either way', () => {
+      expect(testEnv().ADMIN_MFA_REQUIRED).toBe(false);
+      expect(testEnv({ ADMIN_MFA_REQUIRED: 'true' }).ADMIN_MFA_REQUIRED).toBe(true);
+      expect(() => testEnv({ ADMIN_MFA_REQUIRED: 'yes' })).toThrow(/ADMIN_MFA_REQUIRED/);
+    });
+
+    it('MFA_ENCRYPTION_KEY must be 32 bytes and is required in production', () => {
+      expect(testEnv().MFA_ENCRYPTION_KEY).toBeUndefined();
+      expect(() => testEnv({ MFA_ENCRYPTION_KEY: Buffer.alloc(16).toString('base64') })).toThrow(
+        /MFA_ENCRYPTION_KEY/,
+      );
+      expect(() => testEnv({ NODE_ENV: 'production' })).toThrow(
+        /MFA_ENCRYPTION_KEY is required in production/,
+      );
     });
   });
 });

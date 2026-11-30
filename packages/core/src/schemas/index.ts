@@ -30,3 +30,6 @@ export * from './payout';
 export * from './catalog-admin';
 export * from './price-preview';
 export * from './account';
+export * from './mfa';
+export * from './session';
+export * from './audit-log';

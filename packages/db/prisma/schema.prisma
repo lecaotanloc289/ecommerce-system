@@ -253,6 +253,8 @@ model User {
   withdrawPayments    VendorWithdrawal[]         @relation("WithdrawalPayer")
   bannedBy            User?                      @relation("UserBannedBy", fields: [bannedById], references: [id], onDelete: SetNull)
   bannedUsers         User[]                     @relation("UserBannedBy")
+  mfaFactor           MfaFactor?
+  mfaRecoveryCodes    MfaRecoveryCode[]
 
   @@index([bannedById])
   @@map("users")
@@ -1399,4 +1401,62 @@ enum NotificationType {
 enum NotificationAudience {
   CUSTOMER
   VENDOR
+}
+
+/// Admin second factor (decision G9): one TOTP factor per user. `enabledAt` null = enrolment started
+/// but not confirmed yet (a new enrolment replaces the pending secret). `secretEncrypted` is
+/// AES-256-GCM ciphertext (`MFA_ENCRYPTION_KEY`, user id as AAD) — never return or log it.
+/// `lastUsedStep` = highest accepted TOTP time step: a code is accepted only for a later step
+/// (anti-replay, compare-and-set in the verifying UPDATE).
+model MfaFactor {
+  id              String    @id
+  userId          String    @unique @map("user_id")
+  secretEncrypted String    @map("secret_encrypted")
+  enabledAt       DateTime? @map("enabled_at")
+  lastUsedStep    Int?      @map("last_used_step")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("mfa_factors")
+}
+
+/// One-time recovery codes of a TOTP factor: only an HMAC of the normalised code is stored.
+/// `usedAt` set = consumed (compare-and-set). Regenerating deletes the old set.
+model MfaRecoveryCode {
+  id        String    @id
+  userId    String    @map("user_id")
+  codeHash  String    @map("code_hash")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
+  @@map("mfa_recovery_codes")
+}
+
+/// Append-only audit trail (decision G10): one row per successful mutation under `/v1/platform/*`
+/// and `/v1/vendor/*` (API interceptor) plus explicit security events (MFA, sessions). The API never
+/// updates or deletes rows. Ids are plain text without foreign keys on purpose: the trail must
+/// outlive (and never block deleting) the users, vendors and records it mentions.
+model AuditLog {
+  id         String   @id
+  actorId    String?  @map("actor_id")
+  actorRoles Role[]   @map("actor_roles")
+  vendorId   String?  @map("vendor_id")
+  action     String
+  targetType String?  @map("target_type")
+  targetId   String?  @map("target_id")
+  requestId  String?  @map("request_id")
+  ip         String?
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([actorId, id])
+  @@index([vendorId, id])
+  @@index([targetType, targetId])
+  @@index([action, id])
+  @@map("audit_logs")
 }

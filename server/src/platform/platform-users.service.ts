@@ -12,6 +12,7 @@ import {
 } from '@repo/core';
 import type { Prisma } from '@repo/db';
 import { ulid } from 'ulid';
+import { type AuditEntry, insertAuditLog, withAuditResult } from '../audit/audit.service';
 import { cursorPageArgs, toPage } from '../common/pagination';
 import { UserAccessStore } from '../auth/user-access.store';
 import { PrismaService } from '../prisma/prisma.service';
@@ -188,7 +189,12 @@ export class PlatformUsersService {
   }
 
   /** Grants a platform role; already held is a no-op (the unique index does not cover NULL vendor ids). */
-  async grant(actorId: string, userId: string, role: PlatformRole): Promise<PlatformUser> {
+  async grant(
+    actorId: string,
+    userId: string,
+    role: PlatformRole,
+    audit: AuditEntry,
+  ): Promise<PlatformUser> {
     const row = await this.prisma.client.$transaction(async (tx) => {
       await this.lock(tx);
       await assertPlatformAdmin(tx, actorId);
@@ -196,6 +202,7 @@ export class PlatformUsersService {
       if (!exists) throw new DomainError('common.error.not-found', { id: userId });
       const held = await tx.userRole.findFirst({ where: { userId, role, vendorId: null } });
       if (!held) await tx.userRole.create({ data: { id: ulid(), userId, role, vendorId: null } });
+      await insertAuditLog(tx, withAuditResult(audit, { changed: !held }));
       return tx.user.findUniqueOrThrow({ where: { id: userId }, ...WITH_ROLES });
     });
     this.logger.log({ actorId, userId, role }, 'platform role granted');
@@ -206,7 +213,12 @@ export class PlatformUsersService {
    * Revokes a platform role; not held is a no-op. An admin cannot remove their own
    * PLATFORM_ADMIN (403) and the last PLATFORM_ADMIN can never be removed (409).
    */
-  async revoke(actorId: string, userId: string, role: PlatformRole): Promise<PlatformUser> {
+  async revoke(
+    actorId: string,
+    userId: string,
+    role: PlatformRole,
+    audit: AuditEntry,
+  ): Promise<PlatformUser> {
     if (role === 'PLATFORM_ADMIN' && actorId === userId) {
       throw new DomainError('common.error.forbidden', { reason: 'self-demotion' });
     }
@@ -227,6 +239,7 @@ export class PlatformUsersService {
         }
         await tx.userRole.deleteMany({ where: { userId, role, vendorId: null } });
       }
+      await insertAuditLog(tx, withAuditResult(audit, { changed: held !== null }));
       return tx.user.findUniqueOrThrow({ where: { id: userId }, ...WITH_ROLES });
     });
     this.logger.log({ actorId, userId, role }, 'platform role revoked');

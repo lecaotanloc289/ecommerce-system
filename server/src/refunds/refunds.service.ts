@@ -15,6 +15,7 @@ import {
 } from '@repo/core';
 import { type Prisma, refundSubOrderInTx, toMoney } from '@repo/db';
 import { ulid } from 'ulid';
+import { type AuditEntry, insertAuditLog, withAuditResult } from '../audit/audit.service';
 import { cursorPageArgs, toPage } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -67,10 +68,20 @@ export class RefundsService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async refundSubOrder(adminId: string, subOrderId: string, input: RefundCreate): Promise<Refund> {
+  /** `audit` = the request's `@PendingAudit()` entry, written in the same transaction. */
+  async refundSubOrder(
+    adminId: string,
+    subOrderId: string,
+    input: RefundCreate,
+    audit: AuditEntry,
+  ): Promise<Refund> {
     try {
       const refund = await this.prisma.client.$transaction(
-        (tx) => this.refundInTx(tx, adminId, subOrderId, input.reason),
+        async (tx) => {
+          const created = await this.refundInTx(tx, adminId, subOrderId, input.reason);
+          await insertAuditLog(tx, withAuditResult(audit, { refundId: created.id }));
+          return created;
+        },
         { timeout: REFUND_TX_TIMEOUT_MS },
       );
       this.logger.log({ refundId: refund.id, subOrderId, adminId }, 'sub-order refunded');
@@ -115,10 +126,14 @@ export class RefundsService {
    * the original refund and stays as is; this only asks the provider again through a NEW PENDING
    * Refund row (new id = new provider idempotency id) + `refund.requested`. Never touches the ledger.
    */
-  async retryRefund(adminId: string, refundId: string): Promise<Refund> {
+  async retryRefund(adminId: string, refundId: string, audit: AuditEntry): Promise<Refund> {
     try {
       const refund = await this.prisma.client.$transaction(
-        (tx) => this.retryInTx(tx, adminId, refundId),
+        async (tx) => {
+          const created = await this.retryInTx(tx, adminId, refundId);
+          await insertAuditLog(tx, withAuditResult(audit, { refundId: created.id }));
+          return created;
+        },
         { timeout: REFUND_TX_TIMEOUT_MS },
       );
       this.logger.log({ refundId: refund.id, retryOf: refundId, adminId }, 'refund retried');

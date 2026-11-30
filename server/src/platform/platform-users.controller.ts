@@ -12,6 +12,9 @@ import {
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { PlatformUser, PlatformUserDetail, PlatformUserPage } from '@repo/core';
 import { ZodResponse } from 'nestjs-zod';
+import { AuditAction } from '../audit/audit-action';
+import type { AuditEntry } from '../audit/audit.service';
+import { PendingAudit } from '../audit/pending-audit.decorator';
 import type { AuthUser } from '../auth/auth.schemas';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -59,12 +62,14 @@ export class PlatformUsersController {
   @HttpCode(200)
   @Roles('PLATFORM_ADMIN')
   @Idempotent()
+  @AuditAction('user.role.grant', { targetType: 'user', inTransaction: true })
   grant(
     @CurrentUser() user: AuthUser,
     @Param() params: PlatformUserParamsDto,
     @Body() body: PlatformRoleGrantDto,
+    @PendingAudit() audit: AuditEntry,
   ): Promise<PlatformUser> {
-    return this.users.grant(user.id, params.id, body.role);
+    return this.users.grant(user.id, params.id, body.role, audit);
   }
 
   @ApiOperation({
@@ -79,11 +84,13 @@ export class PlatformUsersController {
   @HttpCode(200)
   @Roles('PLATFORM_ADMIN')
   @Idempotent()
+  @AuditAction('user.role.revoke', { targetType: 'user', targetParam: 'id', inTransaction: true })
   revoke(
     @CurrentUser() user: AuthUser,
     @Param() params: PlatformUserRoleParamsDto,
+    @PendingAudit() audit: AuditEntry,
   ): Promise<PlatformUser> {
-    return this.users.revoke(user.id, params.id, params.role);
+    return this.users.revoke(user.id, params.id, params.role, audit);
   }
 
   @ApiOperation({ summary: 'One user: status, ban details, terms acceptance, orders, shops' })

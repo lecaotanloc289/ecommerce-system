@@ -18,11 +18,13 @@ import {
   type AccessTokenClaims,
   type AuthApp,
   type AccessTokenClaimsInput,
+  type MfaClaim,
   RefreshTokenClaimsSchema,
   type RefreshTokenClaims,
   type RefreshTokenClaimsInput,
 } from './auth.schemas';
 import { RefreshTokenStore } from './refresh-token.store';
+import type { SessionMeta, SessionRecord } from './session-index';
 
 const ALGORITHM = 'HS256';
 
@@ -62,12 +64,36 @@ export function scopeClaimsToApp(
   app: AuthApp,
 ): AccessTokenClaimsInput {
   if (app === 'admin') return claims;
-  return { sub: claims.sub, roles: claims.roles.filter((role) => role === Role.CUSTOMER) };
+  return {
+    sub: claims.sub,
+    roles: claims.roles.filter((role) => role === Role.CUSTOMER),
+    ...(claims.sid !== undefined && { sid: claims.sid }),
+  };
 }
+
+/**
+ * The `mfa` claim (G9): users with an enabled TOTP factor carry `verified` once their session
+ * passed it, `pending` until then; a user without a factor carries `enroll` when the policy
+ * requires one (`ADMIN_MFA_REQUIRED` + a platform role), else nothing. Storefront tokens drop it
+ * (`scopeClaimsToApp`).
+ */
+export function mfaClaim(
+  factorEnabled: boolean,
+  sessionVerified: boolean,
+  enrolmentRequired = false,
+): MfaClaim | undefined {
+  if (!factorEnabled) return enrolmentRequired ? 'enroll' : undefined;
+  return sessionVerified ? 'verified' : 'pending';
+}
+
+const PLATFORM_ROLES: ReadonlySet<Role> = new Set([Role.PLATFORM_STAFF, Role.PLATFORM_ADMIN]);
 
 interface CurrentClaims {
   claims: AccessTokenClaimsInput;
+  /** Account status (decision G7): only ACTIVE users may hold tokens. */
   status: UserStatus;
+  /** Id of the user's enabled TOTP factor, null without one. */
+  mfaFactorId: string | null;
 }
 
 /**
@@ -110,12 +136,13 @@ export class TokenService {
   async issueAccessToken(userId: string, app: AuthApp): Promise<TokenResponse | null> {
     const current = await this.currentClaims(userId);
     if (!current || current.status !== 'ACTIVE') return null;
-    return this.signAccessToken(scopeClaimsToApp(current.claims, app));
+    return this.signAccessToken(this.sessionClaims(current, app, undefined, null));
   }
 
   /**
-   * The user's unscoped claims from their current UserRole rows plus the account status (decision
-   * G7: only ACTIVE users may hold tokens); null if the user is gone.
+   * The user's unscoped claims from their current UserRole rows, the account status (decision
+   * G7: only ACTIVE users may hold tokens) and their enabled TOTP factor (id); null if the user is
+   * gone.
    */
   private async currentClaims(userId: string): Promise<CurrentClaims | null> {
     const user = await this.prisma.client.user.findUnique({
@@ -127,13 +154,40 @@ export class TokenService {
           select: { role: true, vendorId: true, vendor: { select: { status: true } } },
           orderBy: { createdAt: 'asc' },
         },
+        mfaFactor: { select: { id: true, enabledAt: true } },
       },
     });
     if (!user) return null;
     return {
       claims: buildClaims(user.id, user.roles),
       status: blockedStatus(user.status) ?? 'ACTIVE',
+      mfaFactorId: user.mfaFactor?.enabledAt ? user.mfaFactor.id : null,
     };
+  }
+
+  /**
+   * Claims for a token of session `sid` on `app`, with the `mfa` claim, scoped to the app.
+   * `passedFactorId` = the factor the session passed (null: none) — verified only when it is the
+   * user's current enabled factor.
+   */
+  private sessionClaims(
+    current: CurrentClaims,
+    app: AuthApp,
+    sid: string | undefined,
+    passedFactorId: string | null,
+  ): AccessTokenClaimsInput {
+    const sessionVerified = passedFactorId !== null && passedFactorId === current.mfaFactorId;
+    const enrolmentRequired =
+      this.env.ADMIN_MFA_REQUIRED && current.claims.roles.some((role) => PLATFORM_ROLES.has(role));
+    const mfa = mfaClaim(current.mfaFactorId !== null, sessionVerified, enrolmentRequired);
+    return scopeClaimsToApp(
+      {
+        ...current.claims,
+        ...(sid !== undefined && { sid }),
+        ...(mfa !== undefined && { mfa }),
+      },
+      app,
+    );
   }
 
   private async signAccessToken(input: AccessTokenClaimsInput): Promise<TokenResponse> {
@@ -162,7 +216,7 @@ export class TokenService {
    * Starts a new token family (one per login) on `app` and returns its first refresh token. The app
    * is signed into every refresh token of the family and scopes the access tokens it mints.
    */
-  async startSession(userId: string, app: AuthApp): Promise<string> {
+  async startSession(userId: string, app: AuthApp, meta: SessionMeta = {}): Promise<string> {
     const familyId = ulid();
     const refreshToken = await this.signRefreshToken({
       sub: userId,
@@ -175,6 +229,7 @@ export class TokenService {
       userId,
       hashToken(refreshToken),
       this.env.JWT_REFRESH_TTL,
+      { ...meta, app },
     );
     return refreshToken;
   }
@@ -185,33 +240,39 @@ export class TokenService {
    * except a retry of the just-rotated token within REFRESH_REUSE_GRACE_MS, which gets an access
    * token but no new refresh token (`refreshToken: null`; the winner's cookie stays current).
    */
-  async rotate(presented: string): Promise<RotatedSession> {
+  async rotate(presented: string, meta: SessionMeta = {}): Promise<RotatedSession> {
     const claims = await this.verifyRefreshToken(presented);
 
     // Everything that can fail transiently (DB) happens BEFORE the Redis swap: once the swap
     // commits, the client must receive the new cookie or its next retry would look like reuse.
-    const user = await this.currentClaims(claims.sub);
+    const current = await this.currentClaims(claims.sub);
     // A banned or deleted account (decision G7) loses the session for good: the family is revoked,
     // so even an unban needs a fresh sign-in.
-    if (user && user.status !== 'ACTIVE') {
-      await this.store.revokeFamily(claims.fid);
+    if (current && current.status !== 'ACTIVE') {
+      await this.store.revokeFamily(claims.fid, claims.sub);
       throw new DomainError(
-        user.status === 'BANNED' ? 'auth.error.account-banned' : 'auth.error.refresh-revoked',
+        current.status === 'BANNED' ? 'auth.error.account-banned' : 'auth.error.refresh-revoked',
       );
     }
-    const current = user?.claims;
+    const family = await this.store.getFamily(claims.fid);
+    if (!family || family.userId !== claims.sub) {
+      throw new DomainError('auth.error.refresh-revoked');
+    }
     // A refresh token from before sessions carried `app` cannot say which app holds it, so it is
     // scoped as the storefront. That is lossless for a customer; anyone holding another role is
     // signed out instead (both apps then show their sign-in), because a CUSTOMER-only session
     // would leave the admin console showing the portals `/auth/me` reports while every call 403s.
     const isLegacyPrivileged =
-      claims.app === undefined && current?.roles.some((role) => role !== Role.CUSTOMER);
+      claims.app === undefined && current?.claims.roles.some((role) => role !== Role.CUSTOMER);
     if (!current || isLegacyPrivileged) {
-      await this.store.revokeFamily(claims.fid);
+      await this.store.revokeFamily(claims.fid, claims.sub);
       throw new DomainError('auth.error.refresh-revoked');
     }
     const app = claims.app ?? 'web';
-    const access = await this.signAccessToken(scopeClaimsToApp(current, app));
+    // The family remembers a passed second factor: every token it mints keeps `mfa: verified`.
+    const access = await this.signAccessToken(
+      this.sessionClaims(current, app, claims.fid, family.mfaFactorId),
+    );
     const next = await this.signRefreshToken({
       sub: claims.sub,
       fid: claims.fid,
@@ -221,9 +282,11 @@ export class TokenService {
 
     const result = await this.store.rotate(
       claims.fid,
+      claims.sub,
       hashToken(presented),
       hashToken(next),
       this.env.JWT_REFRESH_TTL,
+      meta,
     );
     if (result === 'rotated') return { refreshToken: next, access };
     if (result === 'grace') {
@@ -252,7 +315,65 @@ export class TokenService {
     } catch {
       return;
     }
-    await this.store.revokeFamily(claims.fid);
+    await this.store.revokeFamily(claims.fid, claims.sub);
+  }
+
+  /**
+   * After the second factor was checked (MfaService): records on admin session `sessionId` of the
+   * user that it passed factor `factorId`. A gone / foreign / storefront session → 401
+   * `auth.error.refresh-revoked` (sign in again). Undo with `forgetSessionMfa`.
+   */
+  async markSessionMfa(userId: string, sessionId: string, factorId: string): Promise<void> {
+    if (!(await this.store.markMfaVerified(sessionId, userId, factorId))) {
+      throw new DomainError('auth.error.refresh-revoked');
+    }
+  }
+
+  forgetSessionMfa(sessionId: string, factorId: string): Promise<void> {
+    return this.store.clearMfaVerified(sessionId, factorId);
+  }
+
+  /**
+   * Access token of admin session `sessionId` right after `markSessionMfa`: current roles, `mfa:
+   * verified` while factor `factorId` is still the user's enabled one. It does not re-read the
+   * session, so a session revoked in between still gets this one token (≤ 15 min) — its next
+   * refresh fails.
+   */
+  async verifiedSessionToken(
+    userId: string,
+    sessionId: string,
+    factorId: string,
+  ): Promise<TokenResponse> {
+    const current = await this.currentClaims(userId);
+    if (!current) throw new DomainError('auth.error.refresh-revoked');
+    return this.signAccessToken(this.sessionClaims(current, 'admin', sessionId, factorId));
+  }
+
+  /** The admin session `sessionId` of the user, or null (gone, foreign, storefront, legacy). */
+  async adminSession(userId: string, sessionId: string | undefined): Promise<SessionRecord | null> {
+    if (sessionId === undefined) return null;
+    const family = await this.store.getFamily(sessionId);
+    return family && family.userId === userId && family.app === 'admin' ? family : null;
+  }
+
+  /** The user's live sessions, most recently used first. */
+  listSessions(userId: string): Promise<SessionRecord[]> {
+    return this.store.listSessions(userId);
+  }
+
+  /** Revokes one session of the user → 404 `auth.error.session-not-found` when not theirs / gone. */
+  async revokeSession(userId: string, sessionId: string): Promise<void> {
+    if (!(await this.store.revokeSession(userId, sessionId))) {
+      throw new DomainError('auth.error.session-not-found');
+    }
+  }
+
+  /**
+   * Signs the user out of every session (except `keepSessionId`); returns how many were revoked.
+   * For account bans (T11.4) and MFA resets — see `revokeAllForUser` in `session-index.ts`.
+   */
+  revokeAllForUser(userId: string, keepSessionId?: string): Promise<number> {
+    return this.store.revokeAllForUser(userId, keepSessionId);
   }
 
   private async verifyRefreshToken(token: string): Promise<RefreshTokenClaims> {

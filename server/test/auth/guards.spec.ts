@@ -1,13 +1,14 @@
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import { DomainError } from '@repo/core';
+import { DomainError, type Role } from '@repo/core';
 import { TokenService } from '../../src/auth/token.service';
 import { JwtAuthGuard } from '../../src/auth/guards/jwt-auth.guard';
 import { type BlockedAccountState, UserAccessStore } from '../../src/auth/user-access.store';
-import { RolesGuard } from '../../src/auth/guards/roles.guard';
+import { assertMfaPolicy, RolesGuard } from '../../src/auth/guards/roles.guard';
 import { PlatformRoleGuard } from '../../src/auth/guards/platform-role.guard';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { OAuthCallbackGuard, OAuthStartGuard } from '../../src/auth/guards/oauth.guards';
+import { MfaExempt } from '../../src/auth/decorators/mfa-exempt.decorator';
 import { ALL_ROLES, Roles } from '../../src/auth/decorators/roles.decorator';
 import {
   currentUserFactory,
@@ -108,7 +109,7 @@ describe('RolesGuard + @Roles', () => {
     open() {}
   }
 
-  const guard = new RolesGuard(new Reflector());
+  const guard = new RolesGuard(new Reflector(), testEnv());
   const ctx = (user: unknown, cls: new () => object, handler: () => void) =>
     httpContext(fakeRequest({ user }), fakeReply(), { cls, handler });
 
@@ -163,6 +164,120 @@ describe('RolesGuard + @Roles', () => {
     expect(() =>
       guard.canActivate(ctx(undefined, AdminController, AdminController.prototype.anyAdmin)),
     ).toThrow(expect.objectContaining({ code: 'common.error.unauthorized' }));
+  });
+});
+
+describe('RolesGuard second-factor policy (G9)', () => {
+  @Roles('PLATFORM_STAFF', 'PLATFORM_ADMIN')
+  class ConsoleController {
+    read() {}
+    @Roles(...ALL_ROLES)
+    open() {}
+    @Roles(...ALL_ROLES)
+    @MfaExempt()
+    exempt() {}
+  }
+  @Roles('VENDOR_OWNER', 'VENDOR_STAFF')
+  class ShopController {
+    write() {}
+    @Roles('CUSTOMER', 'VENDOR_OWNER', 'VENDOR_STAFF')
+    upload() {}
+  }
+
+  const strict = new RolesGuard(new Reflector(), testEnv({ ADMIN_MFA_REQUIRED: 'true' }));
+  const relaxed = new RolesGuard(new Reflector(), testEnv());
+  const ctx = (user: unknown, cls: new () => object, handler: () => void) =>
+    httpContext(fakeRequest({ user }), fakeReply(), { cls, handler });
+  const admin = (mfa?: 'pending' | 'verified') => ({
+    id: 'u',
+    roles: ['CUSTOMER', 'PLATFORM_ADMIN', 'VENDOR_OWNER'] satisfies Role[],
+    ...(mfa && { mfa }),
+  });
+
+  it('ADMIN_MFA_REQUIRED: a platform route needs a verified session', () => {
+    expect(() =>
+      strict.canActivate(ctx(admin(), ConsoleController, ConsoleController.prototype.read)),
+    ).toThrow(
+      expect.objectContaining({
+        code: 'auth.error.mfa-required',
+        params: { reason: 'enrollment-required' },
+      }),
+    );
+    expect(
+      strict.canActivate(
+        ctx(admin('verified'), ConsoleController, ConsoleController.prototype.read),
+      ),
+    ).toBe(true);
+  });
+
+  it('without ADMIN_MFA_REQUIRED a platform user without a factor passes', () => {
+    expect(
+      relaxed.canActivate(ctx(admin(), ConsoleController, ConsoleController.prototype.read)),
+    ).toBe(true);
+  });
+
+  it('an enabled factor (opt-in, e.g. a shop owner) is enforced on every privileged route', () => {
+    for (const guard of [strict, relaxed]) {
+      expect(() =>
+        guard.canActivate(ctx(admin('pending'), ShopController, ShopController.prototype.write)),
+      ).toThrow(
+        expect.objectContaining({
+          code: 'auth.error.mfa-required',
+          params: { reason: 'verification-required' },
+        }),
+      );
+    }
+  });
+
+  it('@MfaExempt() routes stay reachable (the MFA screens), even for a pending session', () => {
+    expect(
+      strict.canActivate(
+        ctx(admin('pending'), ConsoleController, ConsoleController.prototype.exempt),
+      ),
+    ).toBe(true);
+  });
+
+  it('a route open to every role is gated for a user who reaches it through a portal role', () => {
+    // e.g. `/me/sessions`: a first-factor-only session must not list / revoke the real sessions
+    expect(() =>
+      relaxed.canActivate(
+        ctx(admin('pending'), ConsoleController, ConsoleController.prototype.open),
+      ),
+    ).toThrow(expect.objectContaining({ params: { reason: 'verification-required' } }));
+    expect(() =>
+      strict.canActivate(ctx(admin(), ConsoleController, ConsoleController.prototype.open)),
+    ).toThrow(expect.objectContaining({ params: { reason: 'enrollment-required' } }));
+    // a customer-only token (storefront session) is never gated there
+    expect(
+      strict.canActivate(
+        ctx({ id: 'u', roles: ['CUSTOMER'] }, ConsoleController, ConsoleController.prototype.open),
+      ),
+    ).toBe(true);
+  });
+
+  it('a route mixing CUSTOMER and vendor roles is gated for a vendor user (`/uploads/presign`)', () => {
+    const staff = { id: 'u', roles: ['CUSTOMER', 'VENDOR_STAFF'], mfa: 'pending' as const };
+    expect(() =>
+      relaxed.canActivate(ctx(staff, ShopController, ShopController.prototype.upload)),
+    ).toThrow(expect.objectContaining({ code: 'auth.error.mfa-required' }));
+    expect(
+      relaxed.canActivate(
+        ctx({ id: 'c', roles: ['CUSTOMER'] }, ShopController, ShopController.prototype.upload),
+      ),
+    ).toBe(true);
+  });
+
+  it('a CUSTOMER-only route is not gated (it grants nothing a portal role adds)', () => {
+    expect(() => assertMfaPolicy(['CUSTOMER'], admin('pending'), true)).not.toThrow();
+  });
+
+  it('a vendor route is not gated by ADMIN_MFA_REQUIRED (platform roles only)', () => {
+    expect(() =>
+      assertMfaPolicy(['VENDOR_OWNER'], { roles: ['VENDOR_OWNER', 'PLATFORM_ADMIN'] }, true),
+    ).not.toThrow();
+    expect(() => assertMfaPolicy(['PLATFORM_ADMIN'], { roles: ['PLATFORM_ADMIN'] }, true)).toThrow(
+      expect.objectContaining({ code: 'auth.error.mfa-required' }),
+    );
   });
 });
 

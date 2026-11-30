@@ -134,3 +134,10 @@ export type VendorWithdrawalId = z.infer<typeof VendorWithdrawalIdSchema>;
 
 export const VendorTaxWithholdingIdSchema = UlidSchema.brand<'VendorTaxWithholdingId'>();
 export type VendorTaxWithholdingId = z.infer<typeof VendorTaxWithholdingIdSchema>;
+/** One row of the append-only audit log (`audit_logs`, decision G10). */
+export const AuditLogIdSchema = UlidSchema.brand<'AuditLogId'>();
+export type AuditLogId = z.infer<typeof AuditLogIdSchema>;
+
+/** A login session = one refresh-token family (Redis only, `GET /v1/me/sessions`). */
+export const SessionIdSchema = UlidSchema.brand<'SessionId'>();
+export type SessionId = z.infer<typeof SessionIdSchema>;

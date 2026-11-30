@@ -46,8 +46,16 @@ export interface TestApp {
   env: Env;
   /** `{ authorization: 'Bearer …' }` with a real access JWT built from the user's DB roles. */
   authHeader(user: { id: string }): Promise<{ authorization: string }>;
-  /** Signs arbitrary claims (bypasses the DB), e.g. a stale vendorId or a role the user lost. */
-  signAccessToken(user: { id: string }, roles: readonly Role[], vendorId?: string): Promise<string>;
+  /**
+   * Signs arbitrary claims (bypasses the DB), e.g. a stale vendorId or a role the user lost;
+   * `extra` adds the session id / second-factor claim.
+   */
+  signAccessToken(
+    user: { id: string },
+    roles: readonly Role[],
+    vendorId?: string,
+    extra?: { sid?: string; mfa?: 'pending' | 'verified' },
+  ): Promise<string>;
   /** Truncates every table of this worker's database and FLUSHDBs its Redis DB. */
   reset(): Promise<void>;
   close(): Promise<void>;
@@ -57,6 +65,8 @@ export interface TestApp {
 const TEST_ENV_DEFAULTS: Record<string, string> = {
   RATE_LIMIT_MAX: '100000',
   RATE_LIMIT_STRICT_MAX: '100000',
+  // Admin 2FA (G9) works in tests; ADMIN_MFA_REQUIRED stays off (default outside production).
+  MFA_ENCRYPTION_KEY: Buffer.alloc(32, 11).toString('base64'),
 };
 
 /**
@@ -139,11 +149,12 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       if (!issued) throw new Error(`authHeader: user ${user.id} does not exist`);
       return { authorization: `Bearer ${issued.accessToken}` };
     },
-    signAccessToken(user, roles, vendorId) {
+    signAccessToken(user, roles, vendorId, extra = {}) {
       const claims = AccessTokenClaimsSchema.parse({
         sub: user.id,
         roles,
         ...(vendorId !== undefined && { vendorId }),
+        ...extra,
       });
       return jwt.signAsync(claims, {
         secret: env.JWT_ACCESS_SECRET,

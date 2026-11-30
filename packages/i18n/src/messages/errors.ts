@@ -147,6 +147,13 @@ export const errorsEn: ErrorMessages = {
   'terms.error.not-accepted': 'Please accept the Terms of Service before placing an order.',
   'terms.error.version-mismatch':
     'The terms were updated while this page was open. Reload the page to see the latest version.',
+  'auth.error.mfa-required': 'Enter your two-step verification code to continue.',
+  'auth.error.mfa-code-invalid': 'That code is incorrect or has already been used.',
+  'auth.error.mfa-locked': 'Too many wrong codes. Please wait 15 minutes and try again.',
+  'auth.error.mfa-not-enrolled': 'Two-step verification is not set up for this account.',
+  'auth.error.mfa-already-enabled': 'Two-step verification is already turned on.',
+  'auth.error.mfa-unavailable': 'Two-step verification is temporarily unavailable.',
+  'auth.error.session-not-found': 'This session no longer exists.',
 };
 
 export const errorsVi: ErrorMessages = {
@@ -291,4 +298,11 @@ export const errorsVi: ErrorMessages = {
   'terms.error.not-accepted': 'Vui lòng đồng ý Điều khoản sử dụng trước khi đặt hàng.',
   'terms.error.version-mismatch':
     'Điều khoản vừa được cập nhật khi trang đang mở. Tải lại trang để xem phiên bản mới nhất.',
+  'auth.error.mfa-required': 'Nhập mã xác minh hai bước để tiếp tục.',
+  'auth.error.mfa-code-invalid': 'Mã không đúng hoặc đã được dùng.',
+  'auth.error.mfa-locked': 'Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.',
+  'auth.error.mfa-not-enrolled': 'Tài khoản chưa bật xác minh hai bước.',
+  'auth.error.mfa-already-enabled': 'Xác minh hai bước đã được bật.',
+  'auth.error.mfa-unavailable': 'Xác minh hai bước tạm thời không khả dụng.',
+  'auth.error.session-not-found': 'Phiên đăng nhập này không còn tồn tại.',
 };

@@ -6,6 +6,7 @@ import {
   type PlatformSettingsUpdate,
 } from '@repo/core';
 import { type Prisma, toDbAmount, toMoney } from '@repo/db';
+import { type AuditEntry, insertAuditLog } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertPlatformAdmin } from './platform-admin-guard';
 
@@ -54,7 +55,11 @@ export class PlatformSettingsService {
    * the merged result must keep `defaultCurrency` inside `supportedCurrencies` (the schema can only
    * check that when both are sent).
    */
-  async update(adminId: string, body: PlatformSettingsUpdate): Promise<PlatformSettings> {
+  async update(
+    adminId: string,
+    body: PlatformSettingsUpdate,
+    audit: AuditEntry,
+  ): Promise<PlatformSettings> {
     const updated = await this.prisma.client.$transaction(async (tx) => {
       await assertPlatformAdmin(tx, adminId);
       const locked = await tx.$queryRaw<{ id: string }[]>`
@@ -115,7 +120,9 @@ export class PlatformSettingsService {
         ...(body.vendorShipHours !== undefined && { vendorShipHours: body.vendorShipHours }),
         ...(body.autoDeliverDays !== undefined && { autoDeliverDays: body.autoDeliverDays }),
       };
-      return tx.platformSettings.update({ where: { id }, data });
+      const saved = await tx.platformSettings.update({ where: { id }, data });
+      await insertAuditLog(tx, audit);
+      return saved;
     });
     this.logger.log({ adminId, fields: Object.keys(body) }, 'platform settings updated');
     return toSettings(updated);
