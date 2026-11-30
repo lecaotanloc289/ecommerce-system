@@ -10,13 +10,13 @@ Build a **multi-vendor marketplace** with international reach (vi + en, VND + US
 - **Vendor** — a regular user who applies to sell; only ACTIVE after admin approval. Manages their own products, sub-orders, and payouts.
 - **Platform** — approves vendors, runs the marketplace, holds escrow, charges commission, releases payouts to vendors after the hold period.
 
-A single order may contain products from multiple vendors → the backend automatically splits it into **sub-orders per vendor** inside one DB transaction. Funds flow through the **platform's escrow**; only after a sub-order is COMPLETED and the hold period has elapsed are funds released to the vendor (minus commission).
+A single order may contain products from multiple vendors → the backend automatically splits it into **sub-orders per vendor** inside one DB transaction. Funds flow through the **platform's escrow**; only after a sub-order is COMPLETED and the hold period has elapsed are funds released to the vendor's wallet (minus commission, and minus the VAT + PIT the platform withholds for household / individual shops — decision G2). The vendor owner then withdraws from the wallet to a platform-verified bank account; a platform admin approves, transfers outside the system and marks it paid (decision G3, manual — no automatic bank transfer).
 
 This file is the **constitution**. Every PR must respect the Golden Rules and NEVER DO list. Any deviation must be justified in the PR description and the file updated accordingly.
 
 ### Implementation status (as of 2026-11-26)
 
-- `packages/db` — done: Prisma schema (43 models, 28 enums) incl. ops fields (payment redirect/expiry, sub-order fulfilment and platform discount, `OutboxEvent.nextAttemptAt`), `Refund`, `VendorInvitation` the Zalo, vendor CRM and live-shopping tables; migrations, idempotent seed, ledger/money tests (see `packages/db/CLAUDE.md`).
+- `packages/db` — done: Prisma schema (46 models, 30 enums) incl. ops fields (payment redirect/expiry, sub-order fulfilment and platform discount, `OutboxEvent.nextAttemptAt`), `Refund`, `VendorInvitation` the Zalo, vendor CRM and live-shopping tables; migrations, idempotent seed, ledger/money tests (see `packages/db/CLAUDE.md`).
 - `apps/client` (`@apps/web`) — storefront on the API: catalog, search and vendor pages in RSC, SSR on Cloudflare Workers via OpenNext (D1), OAuth sign-in with in-memory session, guest + server cart (merged on sign-in), checkout (per-vendor shipping, VNPay/Stripe, coupons, payment-session polling), order pages, account, seller application and product reviews; live list/watch pages (`/live`: SSE realtime, chat, reactions, line-up products with add-to-cart); appearance panel (mode / accent / radius / text size), seasonal theming and the `/events` calendar; `/design-system` showcase (see `apps/client/CLAUDE.md`).
 - `apps/admin` (`@apps/admin`) — Vite 6 + React Router 7: in-memory auth session + role guards, `@repo/sdk` with `useApiMutation` (stable Idempotency-Key), `admin.*` i18n; vendor portal (`/vendor/*`: dashboard, products, orders with fulfilment actions, shipping, live studio, CRM, Zalo, wallet, staff + invitations) and platform console (`/platform/*`: applications, vendors, products, orders, refunds, live oversight, CRM campaigns, seasonal events, settings, users); ESLint + Vitest (see `apps/admin/CLAUDE.md`).
 - `server` (`@server/api`) — NestJS 11 + Fastify API: OAuth + JWT + rotating refresh, `@Idempotent()`, Redis rate limit, cursor pagination, Zod env, OpenAPI export; modules for me/addresses, cart, public catalog, vendor catalog + shipping methods, vendor applications (KYC), checkout + customer orders, vendor fulfilment + wallet, presigned uploads, payment webhooks + confirmation, refunds, reviews, vendor staff, platform admin, Zalo, vendor CRM and live sessions (Cloudflare Stream webhooks, SSE realtime chat / reactions / viewers); ESLint, Jest with a Testcontainers harness (see `server/CLAUDE.md`).
@@ -32,6 +32,7 @@ This file is the **constitution**. Every PR must respect the Golden Rules and NE
 - Live-shopping side effects run in `@workers/jobs` too (one outbox worker for the whole platform): `live_session.*` handlers (provision / retire Cloudflare live inputs) and the BullMQ `live-disconnect-grace` queue (disconnect-grace auto-end) (see `workers/jobs/CLAUDE.md` "Live shopping").
 - Vendor CRM (wave 7) — backend done: customer 360 / segments / tags / notes, post-purchase automations config, segment campaigns with coupons, customer notifications + per-shop consent + unsubscribe (see `docs/superpowers/plans/2026-11-23-vendor-crm.md`). Delivery (K5) runs in `@workers/jobs`: automation scheduling on `sub-order.delivered` / `.completed`, campaign start, per-message send with send-time re-checks (in-app; email behind `CRM_EMAIL_ENABLED`, default off, may be turned on; RFC 8058 one-click unsubscribe). Storefront (T9.3): navbar notification bell, `/account/notifications`, `/account/preferences` (per-shop opt-in / opt-out) and the public `/{locale}/unsubscribe` page (see `apps/client/CLAUDE.md` "Customer CRM"). Admin CRM screens: `/vendor/crm/*` (customers, segments, automations, campaigns) and `/platform/crm` (see `apps/admin/CLAUDE.md` "Vendor CRM").
 - Seasonal events (T8.8, decision H8) — admin-managed: table `seasonal_event_settings` (`SeasonalEventSetting`, 43rd model; on/off + featured category ids per calendar event, no row = on with nothing featured), `GET /v1/seasonal-events` (public) + `GET/PUT /v1/platform/seasonal-events[/:eventId]` (PLATFORM_ADMIN) in `server/src/seasonal-events/`, admin page `/platform/seasonal-events`; the storefront only themes enabled events and takes its picks from the featured categories (top-rated products when none).
+- Payouts + tax withholding (T11.1, decisions G2 / G3 of `docs/superpowers/plans/2026-11-30-marketplace-gaps.md`; D15 partly replaced) — `release-payouts` withholds VAT + PIT (settings bps, half-even, base = subtotal − vendor discount) for HOUSEHOLD / INDIVIDUAL shops in its own zero-sum `TAX_WITHHOLDING` group and records it in `vendor_tax_withholdings`; manual withdrawals (`server/src/payouts/`: owner bank account + request / cancel; admin approve / reject / mark paid, transfer CSV, versioned bank verification, taxpayer type, tax report + CSV); admin screens `/vendor/wallet`, `/platform/payouts`, `/platform/tax`, payout settings on `/platform/vendors`. Rates and base await the owner's accountant; no e-invoice, no automatic bank transfer.
 
 Same-origin API (decision H3): the deployed frontends and the API are different sites, so each frontend serves the API under its own origin — browsers call relative `/v1/*`, which the storefront route handler (`apps/client/src/app/v1/[...path]/route.ts`) and the admin Pages Function (`apps/admin/functions/v1/[[path]].ts`) forward to the API via `@repo/sdk/proxy`; the refresh and OAuth state cookies are first-party and the OAuth callback returns to the origin of the app that started the login. Sign-in on the deployed apps still depends on configuration outside the repo: `OAUTH_CALLBACK_ORIGIN_WEB|ADMIN` + `API_PROXY_SECRET` on the API / Worker / Pages project and the redirect URIs in the Google / Facebook consoles (see `docs/ci-cd-plan.md` "Same-origin `/v1` proxies").
 
@@ -175,7 +176,16 @@ Worked example: **a customer checks out a cart containing items from 2 vendors**
 [Hold period elapses (cron / scheduler)]
    │  16. Job scans SubOrders that are COMPLETED past the hold window
    │      → computes net = subtotal + shipping − vendor discount − commission (roadmap D7).
-   │  17. Writes LedgerEntry (escrow OUT → vendor wallet, PAYOUT_OUT) + wallet credit; outbox payout.released.
+   │  17. Writes LedgerEntry (escrow OUT → vendor wallet, PAYOUT_OUT) + for household / individual
+   │      shops a TAX_WITHHOLDING group (wallet → TAX_PAYABLE, G2) + wallet credit (net − tax);
+   │      outbox payout.released.
+   ▼
+[Withdrawal (vendor owner → platform admin, G3)]
+   │  18. POST /v1/vendor/withdrawals: wallet locked, ≤ balance, verified bank account, one open
+   │      request → LedgerEntry WITHDRAWAL (wallet → PAYOUT_CLEARING) + wallet debit.
+   │  19. Admin approves, transfers outside the platform, marks paid with the transfer reference
+   │      → WITHDRAWAL_PAID (PAYOUT_CLEARING → VENDOR_BANK); reject / cancel → WITHDRAWAL_REVERSAL
+   │      (back to the wallet). Outbox vendor.withdrawal.paid / .rejected → owner email.
 ```
 
 **Principles enforced by this flow:**
@@ -408,7 +418,11 @@ User ─── OAuthIdentity[]            (provider, providerUserId, emailVerifi
 
 Vendor ─── Product[]
        ─── ShippingMethod[]
-       ─── Wallet                   (balance from released escrow)
+       ─── Wallet                   (balance from released escrow, net of withheld tax; = Σ VENDOR_WALLET ledger)
+       ─── VendorBankAccount?       (payout account: copied from the application, verified by an admin)
+       ─── VendorWithdrawal[]       (REQUESTED → APPROVED → PAID, or REJECTED / CANCELLED; bank snapshot)
+       ─── VendorTaxWithholding[]   (one per payout of a HOUSEHOLD / INDIVIDUAL shop: base, VAT, PIT)
+       ─── taxpayerType             (HOUSEHOLD default / INDIVIDUAL / COMPANY — G2)
        ─── SubOrder[]
        ─── VendorApplication        (PENDING → APPROVED / REJECTED)
        ─── VendorInvitation[]       (staff invite: email lowercased, tokenHash, expiresAt; accepted / revoked)
@@ -438,10 +452,15 @@ Order (parent, customer-facing)
   ├── Payment[]                      (one row per attempt; latest = current; refunds reference it)
   ├── Refund[]                       (order-level: admin refund of a whole duplicate payment, tied to
   │                                   no sub-order; at most one non-FAILED per payment)
-  └── LedgerEntry[]                  (escrow IN, payout OUT, refund, fees)
+  └── LedgerEntry[]                  (escrow IN, payout OUT, refund, fees, tax withheld; withdrawal
+                                      groups carry withdrawalId instead of an order. Accounts:
+                                      CUSTOMER, PLATFORM_ESCROW, VENDOR_WALLET, PLATFORM_REVENUE,
+                                      TAX_PAYABLE, PAYOUT_CLEARING, VENDOR_BANK; every txn group
+                                      sums to zero)
 
 PlatformSettings (singleton row)
-  commission_bps, hold_period_days, refund_window_days, supported_currencies, ...
+  commission_bps, hold_period_days, refund_window_days, supported_currencies,
+  vat_withhold_bps / pit_withhold_bps (G2, accountant to confirm), min_withdrawal_amount + _currency, ...
 
 SeasonalEventSetting (optional row per calendar event id from @repo/core SEASONAL_EVENT_IDS)
   event_id, is_enabled, category_ids[]   (no row = enabled, nothing featured)
