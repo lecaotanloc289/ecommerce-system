@@ -5,6 +5,7 @@ import {
   OrderSchema,
   OrderSummaryPageSchema,
   PaymentSessionSchema,
+  PricePreviewSchema,
   type Cart,
   type CartLineInput,
   type CartMergeResult,
@@ -14,6 +15,8 @@ import {
   type Order,
   type OrderSummaryPage,
   type PaymentProvider,
+  type PricePreview,
+  type PricePreviewRequest,
 } from '@repo/core';
 import type { PaymentSessionReply } from '../payment-session';
 import { newIdempotencyKey as newUlid } from '../idempotency';
@@ -91,6 +94,17 @@ export async function placeOrder(body: Checkout, idempotencyKey: string): Promis
       body,
     }),
     OrderSchema,
+  );
+}
+
+/**
+ * `POST /v1/cart/price-preview` (T11.3) — the exact numbers checkout would charge now (coupons
+ * included). Writes nothing on the server, so no Idempotency-Key.
+ */
+export async function previewPrice(body: PricePreviewRequest): Promise<PricePreview> {
+  return parseResult(
+    await browserApi().POST('/v1/cart/price-preview', { body }),
+    PricePreviewSchema,
   );
 }
 

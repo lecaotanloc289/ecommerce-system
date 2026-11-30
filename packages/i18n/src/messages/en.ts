@@ -221,7 +221,7 @@ export const en = {
     couponRemove: 'Remove code {code}',
     couponInvalid: 'This code format is not valid.',
     couponDuplicate: 'You already added this code.',
-    couponNote: 'Codes are checked and applied by the server when you place the order.',
+    couponNote: 'Codes are checked right away; the summary shows the exact discount.',
     estimateTitle: 'Estimated total',
     estimateNote:
       'This is an estimate from your cart and the chosen shipping. Vouchers and the final amounts are calculated when you place the order.',
@@ -241,6 +241,10 @@ export const en = {
     emptyCart: 'Your cart has nothing to check out.',
     backToCart: 'Back to cart',
     paidInstantly: 'Your order is confirmed — no payment is needed.',
+    priceLoading: 'Calculating the exact price…',
+    priceFailed: 'We couldn’t calculate the exact price: {reason}',
+    couponRejected: 'This voucher cannot be used: {reason}',
+    couponDiscount: 'Voucher {code}',
   },
   payment: {
     vnpay: 'VNPay',
@@ -378,6 +382,10 @@ export const en = {
   vendor: {
     products: 'Products from this shop',
     metaDescription: 'Shop {name} on Elma.',
+    policies: 'Shop policies',
+    returnPolicy: 'Returns',
+    shippingPolicy: 'Shipping',
+    supportHours: 'Support hours',
   },
   auth: {
     registerTitle: 'Register to Elma',

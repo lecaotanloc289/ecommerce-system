@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CartShippingOptionsSchema } from '@repo/core';
+import { CartShippingOptionsSchema, PricePreviewSchema } from '@repo/core';
 import { CartItemSnapshotSchema, type CartLineView } from '../src/lib/cart';
 import {
   EMPTY_CHOICES,
@@ -7,6 +7,9 @@ import {
   checkoutFingerprint,
   checkoutGuard,
   methodsForVendor,
+  pricePreviewBody,
+  pricePreviewKey,
+  previewTotals,
   resolveProvider,
   resolveShipping,
   sanitizeChoices,
@@ -257,5 +260,56 @@ describe('stepForError', () => {
     [null, null],
   ] as const)('%s → %s', (code, step) => {
     expect(stepForError(code)).toBe(step);
+  });
+});
+
+describe('price preview (T11.3)', () => {
+  it('sends only the pricing part of a complete checkout, and nothing while incomplete', () => {
+    expect(pricePreviewBody(twoVendorLines, { ...complete, couponCodes: ['SAVE10'] })).toEqual({
+      items: [
+        { variantId: ulid(1), quantity: 1 },
+        { variantId: ulid(2), quantity: 1 },
+      ],
+      shippingMethodIds: [ulid(12), ulid(21)],
+      couponCodes: ['SAVE10'],
+    });
+    expect(
+      pricePreviewBody(twoVendorLines, { ...complete, shipping: { [V1]: ulid(12) } }),
+    ).toBeNull();
+  });
+
+  it('keys a preview by its content, not by order; address / provider changes do not refetch', () => {
+    const a = pricePreviewBody(twoVendorLines, { ...complete, couponCodes: ['A', 'B'] });
+    const b = pricePreviewBody([...twoVendorLines].reverse(), {
+      ...complete,
+      couponCodes: ['B', 'A'],
+      provider: 'STRIPE',
+      addressId: ulid(901),
+    });
+    if (!a || !b) throw new Error('bodies expected');
+    expect(pricePreviewKey(a)).toBe(pricePreviewKey(b));
+    expect(pricePreviewKey(a)).not.toBe(pricePreviewKey({ ...a, couponCodes: ['A'] }));
+  });
+
+  it('shows the server totals (discount included) instead of the estimate', () => {
+    const vnd = (amount: number) => ({ amount, currency: 'VND' as const });
+    const preview = PricePreviewSchema.parse({
+      currency: 'VND',
+      subOrders: [],
+      coupons: [{ code: 'SAVE10', scope: 'PLATFORM', vendorId: null, discount: vnd(20_000) }],
+      itemsTotal: vnd(200_000),
+      shippingTotal: vnd(55_000),
+      discountTotal: vnd(20_000),
+      grandTotal: vnd(235_000),
+    });
+    expect(
+      previewTotals(preview, [line(1, V1, { quantity: 2 }), line(2, V2, { unavailable: true })]),
+    ).toEqual({
+      itemCount: 2,
+      subtotal: vnd(200_000),
+      shipping: vnd(55_000),
+      discount: vnd(20_000),
+      total: vnd(235_000),
+    });
   });
 });

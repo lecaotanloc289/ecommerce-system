@@ -7,9 +7,11 @@ import {
   type Currency,
   type Money,
   type PaymentProvider,
+  type PricePreview,
+  type PricePreviewRequest,
   type ShippingMethod,
 } from '@repo/core';
-import { payableLines, type CartLineView } from './cart';
+import { cartItemCount, payableLines, type CartLineView, type OrderTotals } from './cart';
 
 export type CheckoutStepName = 'cart' | 'info' | 'shipping' | 'review';
 
@@ -217,4 +219,39 @@ export function checkoutFingerprint(body: Checkout): string {
     provider: body.provider,
     zaloOptIn: body.zaloOptIn,
   });
+}
+
+/** The pricing part of the checkout body (`POST /v1/cart/price-preview`), or null while incomplete. */
+export function pricePreviewBody(
+  lines: readonly CartLineView[],
+  choices: CheckoutChoices,
+): PricePreviewRequest | null {
+  const body = buildCheckoutBody(lines, choices);
+  return body
+    ? {
+        items: body.items,
+        shippingMethodIds: body.shippingMethodIds,
+        couponCodes: body.couponCodes,
+      }
+    : null;
+}
+
+/** Identity of a preview request: a new preview is fetched only when it changes. */
+export function pricePreviewKey(body: PricePreviewRequest): string {
+  return JSON.stringify({
+    items: [...body.items].sort((a, b) => a.variantId.localeCompare(b.variantId)),
+    shippingMethodIds: [...body.shippingMethodIds].sort(),
+    couponCodes: [...body.couponCodes].sort(),
+  });
+}
+
+/** The server's exact price → the totals the order summary shows (no longer an estimate). */
+export function previewTotals(preview: PricePreview, lines: readonly CartLineView[]): OrderTotals {
+  return {
+    itemCount: cartItemCount(payableLines(lines)),
+    subtotal: preview.itemsTotal,
+    shipping: preview.shippingTotal,
+    discount: preview.discountTotal,
+    total: preview.grandTotal,
+  };
 }

@@ -38,10 +38,26 @@ export default async function VendorPage({ params, searchParams }: Props) {
   const currency = settings.defaultCurrency;
   const filters = parseCatalogFilters(query, currency);
   const vendor = await getVendor(slug, { locale, limit: CATALOG_PAGE_SIZE, ...filters });
+  // Shop profile (T11.3): texts already resolved to this locale by the API (en → vi fallback).
+  const policies = [
+    { key: 'returnPolicy', label: t('vendor.returnPolicy'), text: vendor.returnPolicy },
+    { key: 'shippingPolicy', label: t('vendor.shippingPolicy'), text: vendor.shippingPolicy },
+    { key: 'supportHours', label: t('vendor.supportHours'), text: vendor.supportHours },
+  ].filter((p): p is { key: string; label: string; text: string } => p.text !== null);
 
   return (
     <div className="flex flex-col">
       <section className="border-b border-border-subtle bg-bg-muted/30">
+        {vendor.bannerUrl ? (
+          <Container className="pt-6">
+            <ProductImage
+              src={vendor.bannerUrl}
+              alt={vendor.displayName}
+              loading="eager"
+              className="aspect-[4/1] w-full rounded-lg object-cover"
+            />
+          </Container>
+        ) : null}
         <Container className="flex flex-col gap-4 py-8 lg:py-10">
           <Breadcrumb
             label={t('catalog.breadcrumb')}
@@ -65,6 +81,30 @@ export default async function VendorPage({ params, searchParams }: Props) {
           </div>
         </Container>
       </section>
+
+      {policies.length > 0 ? (
+        <Container as="section" className="pt-8" aria-labelledby="shop-policies">
+          <h2
+            id="shop-policies"
+            className="mb-4 font-heading text-h5 font-semibold text-text-primary"
+          >
+            {t('vendor.policies')}
+          </h2>
+          <dl className="grid gap-4 md:grid-cols-3">
+            {policies.map((policy) => (
+              <div
+                key={policy.key}
+                className="rounded-lg border border-border-subtle bg-bg-elevated p-4"
+              >
+                <dt className="text-body-m font-semibold text-text-primary">{policy.label}</dt>
+                <dd className="mt-1 whitespace-pre-line text-body-s text-text-muted">
+                  {policy.text}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Container>
+      ) : null}
 
       <Container as="section" className="py-8 lg:py-12">
         <h2 className="mb-6 font-heading text-h5 font-semibold text-text-primary">

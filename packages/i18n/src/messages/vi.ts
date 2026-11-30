@@ -222,7 +222,7 @@ export const vi: Messages = {
     couponRemove: 'Bỏ mã {code}',
     couponInvalid: 'Định dạng mã không hợp lệ.',
     couponDuplicate: 'Bạn đã thêm mã này rồi.',
-    couponNote: 'Mã được máy chủ kiểm tra và áp dụng khi bạn đặt hàng.',
+    couponNote: 'Mã được kiểm tra ngay; phần tóm tắt hiển thị đúng số tiền được giảm.',
     estimateTitle: 'Tổng tạm tính',
     estimateNote:
       'Đây là số tạm tính từ giỏ hàng và phương thức vận chuyển đã chọn. Mã giảm giá và số tiền cuối cùng được tính khi bạn đặt hàng.',
@@ -242,6 +242,10 @@ export const vi: Messages = {
     emptyCart: 'Giỏ hàng chưa có gì để thanh toán.',
     backToCart: 'Quay lại giỏ hàng',
     paidInstantly: 'Đơn hàng đã được xác nhận — không cần thanh toán.',
+    priceLoading: 'Đang tính giá chính xác…',
+    priceFailed: 'Không tính được giá chính xác: {reason}',
+    couponRejected: 'Không dùng được mã này: {reason}',
+    couponDiscount: 'Mã {code}',
   },
   payment: {
     vnpay: 'VNPay',
@@ -379,6 +383,10 @@ export const vi: Messages = {
   vendor: {
     products: 'Sản phẩm của cửa hàng',
     metaDescription: 'Mua sắm tại {name} trên Elma.',
+    policies: 'Chính sách của shop',
+    returnPolicy: 'Đổi trả',
+    shippingPolicy: 'Giao hàng',
+    supportHours: 'Giờ hỗ trợ',
   },
   auth: {
     registerTitle: 'Đăng ký Elma',
