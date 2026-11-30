@@ -10,7 +10,7 @@ Async work (outbox dispatcher, scheduled jobs, emails, live-shopping side effect
 - NestJS 11 + Fastify adapter, prefix `/v1`
 - `nestjs-zod` pipe (validation from schemas in `@repo/core`; global `ZodValidationPipe`, failures → 422)
 - Auth: `@nestjs/passport` 11 + `passport-google-oauth20` + `passport-facebook` + `@nestjs/jwt` 11 (v12 of both is ESM-only / Nest 12 — stay on 11 while the server is CJS on Nest 11)
-- Redis: `ioredis` 5 (`RedisModule`, token `REDIS`) — refresh-token sessions, idempotency records, rate-limit counters, live realtime (pub/sub, chat stream, presence); BullMQ later
+- Redis: `ioredis` 5 (`RedisModule`, token `REDIS`) — refresh-token sessions, idempotency records, rate-limit counters, live realtime (pub/sub, chat stream, presence); BullMQ later. Every command is bounded by `REDIS_COMMAND_TIMEOUT_MS` (2 s, `commandTimeout`, offline-queue time included; `maxRetriesPerRequest: 3`): a Redis that accepts connections but stops answering would otherwise hang every request at the rate limiter. A timed-out command fails like any Redis error (default rate-limit bucket fails open, strict routes 500). The API issues no blocking commands — keep it that way or give such a call its own connection.
 - Errors: global `DomainErrorFilter` — every error leaves as `{ errorCode, params }` (`@repo/core` `DomainError` / `ERROR_CODES`)
 - Logger: `nestjs-pino`
 - Security: `@fastify/helmet`, `@fastify/cors` (credentials true), `@fastify/cookie`
@@ -23,7 +23,7 @@ Controllers orchestrate only: middleware (helmet, cors, rate-limit, request-id) 
 
 ## State (as of 2026-11-23)
 
-- Bootstrap: NestJS 11 + Fastify, helmet + cors + cookie + pino + rate limit, `GET /v1/health`, `GET /v1/health/ready` (DB probe via `PrismaService`).
+- Bootstrap: NestJS 11 + Fastify, helmet + cors + cookie + pino + rate limit, `GET /v1/health`, `GET /v1/health/ready` (DB probe via `PrismaService`), graceful shutdown (see "Shutdown" below).
 - Config: `src/config/env.ts` — Zod schema parsed at boot (`ConfigModule`, inject `@Inject(ENV) env: Env`); missing/invalid keys abort startup with a list. Env is injected by Doppler (`doppler run -- pnpm --filter @server/api dev`) or your shell — the server does **not** read `.env` itself.
 - Auth module (`src/auth/`) — see below.
 - Platform infra (`src/common/`): idempotency, rate limit, cursor pagination — see below. Integration test harness in `test/support/`.
@@ -45,6 +45,16 @@ Controllers orchestrate only: middleware (helmet, cors, rate-limit, request-id) 
 - Zalo module (`src/zalo/`) — vendor Zalo automation (account QR login, templates, message log) + the `queueZaloMessages` helper; delivery runs in `workers/zalo`. See "Zalo notifications" below.
 - Live module (`src/live/`, live shopping) — see "Live sessions" below, incl. realtime (SSE, chat, reactions, viewers). Its outbox events (`live_session.*`) are handled by `workers/jobs` (`workers/jobs/CLAUDE.md` "Live shopping").
 - Payouts are released by the worker job `release-payouts` (T3.2, `workers/jobs`), which also runs payment expiry, auto-complete and the `refund.requested` / zero-amount handlers next to the outbox dispatcher (see its CLAUDE.md).
+
+## Shutdown (`src/common/graceful-shutdown.ts`)
+
+`main.ts` calls `handleProcessEvents(prepareGracefulShutdown(app))` before `listen()`. On SIGTERM / SIGINT (Fly sends SIGTERM on deploys and auto-stop — `fly.toml` `kill_signal`, `kill_timeout = "30s"`):
+
+1. **Drain:** sockets with nothing in flight are closed at once — also those that never sent a request (Node 24's `closeIdleConnections()` does not count them as idle, so `server.close()` would wait for them for ever) — and every other socket right after its last response (`Connection: close`). After `SHUTDOWN_DRAIN_MS` (20 s, above the 15 s transaction timeouts) whatever is still open is destroyed.
+2. **`app.close()`:** `onModuleDestroy` (live SSE streams end cleanly and leave the viewer ZSET, reaction bursts are flushed, the subscriber connection closes) → Fastify stops accepting (late requests on open sockets get 503 + `Connection: close`) and waits for the drain → `onApplicationShutdown`: Redis `QUIT` (the socket is dropped if Redis does not answer) and Prisma `$disconnect` — after the last request, which may still need them. **Close shared resources in `onApplicationShutdown`, not `onModuleDestroy`.**
+3. **Exit** 0; 1 if `app.close()` threw or is still running after `SHUTDOWN_HARD_EXIT_MS` (25 s).
+
+An **unhandled promise rejection** is logged (`fatal`) and runs the same shutdown with exit code 1, instead of Node's default crash, which cut every in-flight request and SSE stream and printed an unstructured stack. `uncaughtException` keeps Node's default (immediate exit — state may be corrupt). Before T10.3 a SIGTERM killed the API in ~10 ms (in-flight requests reset, SSE streams aborted, their viewers left in the ZSET until pruned). Tests: `test/common/graceful-shutdown.spec.ts`.
 
 ## Idempotency (Golden Rule #3, roadmap D9)
 
