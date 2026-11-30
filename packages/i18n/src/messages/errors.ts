@@ -67,6 +67,8 @@ export const errorsEn: ErrorMessages = {
   'upload.error.invalid-key': 'The uploaded file reference is invalid.',
   'upload.error.content-type-not-allowed': 'This file type is not supported.',
   'upload.error.too-large': 'The file is too large.',
+  'upload.error.quota-exceeded':
+    'You have uploaded too many files today. Please try again tomorrow.',
   'invitation.error.invalid': 'This invitation is invalid or has already been used.',
   'invitation.error.expired': 'This invitation has expired.',
   'invitation.error.email-mismatch':
@@ -178,6 +180,8 @@ export const errorsVi: ErrorMessages = {
   'upload.error.invalid-key': 'Tệp tải lên không hợp lệ.',
   'upload.error.content-type-not-allowed': 'Định dạng tệp này không được hỗ trợ.',
   'upload.error.too-large': 'Tệp quá lớn.',
+  'upload.error.quota-exceeded':
+    'Bạn đã tải lên quá nhiều tệp trong hôm nay. Vui lòng thử lại vào ngày mai.',
   'invitation.error.invalid': 'Lời mời không hợp lệ hoặc đã được sử dụng.',
   'invitation.error.expired': 'Lời mời đã hết hạn.',
   'invitation.error.email-mismatch':

@@ -2,6 +2,24 @@
 const SECRET_QUERY_PARAMS = ['token', 'code', 'state'];
 
 /**
+ * Request headers the request log keeps; every other header is dropped. An allow-list, so a new
+ * credential header (webhook secrets such as Cloudflare's `cf-webhook-auth`, proxy / SSR keys,
+ * cookies, bearer tokens) is never logged by default. No `referer`: it can carry another page's
+ * query-string token.
+ */
+export const LOGGED_REQUEST_HEADERS: readonly string[] = [
+  'host',
+  'user-agent',
+  'content-type',
+  'content-length',
+  'accept',
+  'origin',
+  'x-forwarded-for',
+  'x-request-id',
+  'cf-ray',
+];
+
+/**
  * Replaces the values of secret query parameters (`?token=…`, e.g. the RFC 8058 one-click
  * unsubscribe link `POST /v1/crm/unsubscribe/one-click?token=…` — a permanent per-(customer, shop)
  * credential) and the OAuth callback's `?code=` / `?state=` (`GET /v1/auth/<provider>/callback`: a code
@@ -22,28 +40,47 @@ export function redactUrlSecrets(url: string): string {
   return changed ? `${url.slice(0, q)}?${params.toString()}` : url;
 }
 
-/**
- * A copy of a parsed query object with the secret values replaced; any other value is returned as
- * is. Never mutates its argument: it is the live `request.query` the handler reads.
- */
-function redactQuerySecrets(query: unknown): unknown {
-  if (typeof query !== 'object' || query === null) return query;
-  if (!SECRET_QUERY_PARAMS.some((name) => Object.hasOwn(query, name))) return query;
-  const copy: Record<string, unknown> = { ...query };
-  for (const name of SECRET_QUERY_PARAMS) {
-    if (Object.hasOwn(copy, name)) copy[name] = '[redacted]';
-  }
-  return copy;
+/** The standard pino request serialization (pino-std-serializers) this serializer receives. */
+export interface SerializedRequest {
+  id?: unknown;
+  method?: unknown;
+  url?: unknown;
+  query?: unknown;
+  params?: unknown;
+  headers?: unknown;
+  remoteAddress?: unknown;
+  remotePort?: unknown;
+}
+
+export interface LoggedRequest {
+  id?: unknown;
+  method?: unknown;
+  url?: unknown;
+  headers: Record<string, unknown>;
+  remoteAddress?: unknown;
+  remotePort?: unknown;
 }
 
 /**
- * pino-http `serializers.req`: the standard serialized request with secret query values redacted —
- * in `url` and in `query`, which the standard serializer also logs (Nest's Fastify middleware layer
- * copies the parsed query onto the raw request). `query` is replaced by a copy, never edited in
- * place: pino serializes the request binding when the request starts, before the handler runs.
+ * pino-http `serializers.req` (pino-http wraps it around the standard serializer): keeps id,
+ * method, the url with secret query values redacted, the allow-listed headers and the peer address.
+ * `query` and `params` are dropped — the url already carries both (redacted), while `query` is the
+ * parsed copy the Nest Fastify adapter puts on the raw request, with the token in clear.
  */
-export function redactRequestUrl<T extends { url?: unknown; query?: unknown }>(req: T): T {
-  if (typeof req.url === 'string') req.url = redactUrlSecrets(req.url);
-  if (req.query !== undefined) req.query = redactQuerySecrets(req.query);
-  return req;
+export function serializeRequest(req: SerializedRequest): LoggedRequest {
+  const headers: Record<string, unknown> = {};
+  if (req.headers && typeof req.headers === 'object') {
+    const source = req.headers as Record<string, unknown>;
+    for (const name of LOGGED_REQUEST_HEADERS) {
+      if (source[name] !== undefined) headers[name] = source[name];
+    }
+  }
+  return {
+    id: req.id,
+    method: req.method,
+    url: typeof req.url === 'string' ? redactUrlSecrets(req.url) : req.url,
+    headers,
+    remoteAddress: req.remoteAddress,
+    remotePort: req.remotePort,
+  };
 }

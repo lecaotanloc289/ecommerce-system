@@ -52,8 +52,8 @@ Steps:
 
 | Path                              | Purpose                                                                                       |
 | --------------------------------- | --------------------------------------------------------------------------------------------- |
-| `server/Dockerfile`               | Multi-stage Node 24 build → small runtime image                                               |
-| `server/.dockerignore`            | Exclude `node_modules`, `.next`, `dist`, tests, env files                                     |
+| `server/Dockerfile`               | Node 24 (pinned digest) build → production-deps-only runtime, runs as `node`                  |
+| `.dockerignore` (repo root)       | Build context of both Fly images: drops `.env*`, `node_modules`, `dist`, `.git`, `.claude`    |
 | `server/fly.toml`                 | Fly app config (region `sin`, internal port `3001`, health check `/v1/health`)                |
 | `workers/jobs/Dockerfile`         | Node 24 worker image (build context = repo root; `Dockerfile.dockerignore` beside it)         |
 | `workers/jobs/fly.toml`           | Worker Fly app config (region `sin`, no `[http_service]`, `kill_timeout` 90s)                 |
@@ -76,6 +76,7 @@ Each deploy workflow:
 - Branch-based env selection: `${{ github.ref_name }}` is already `dev` or `prod`, used directly as the secret suffix and Fly app suffix.
 - Concurrency group `deploy-${{ github.workflow }}-${{ github.ref }}` w/ `cancel-in-progress: true`.
 - pnpm + Turbo cache restored from `actions/cache` keyed on `pnpm-lock.yaml` + `turbo.json`.
+- Every `uses:` is pinned to a full commit SHA with the version in a comment (`actions/checkout@<sha> # v4.4.0`), never a movable tag or branch — these jobs hold `FLY_API_TOKEN` / `CLOUDFLARE_API_TOKEN`. `.github/dependabot.yml` (github-actions, weekly) proposes the bumps; the CI step "Workflow actions pinned to commit SHAs" fails on any `uses:` that is not a 40-hex SHA. Every workflow declares `permissions:` (`contents: read`, plus `deployments: write` where Pages/Workers deploys need it).
 
 ### Edits
 
@@ -102,7 +103,7 @@ The storefront renders SSR on a Worker built by `@opennextjs/cloudflare` (roadma
 
 Caching: `open-next.config.ts` uses the read-only static-assets incremental cache, so no R2 bucket / KV / Durable Object is needed yet. When pages start using ISR or `revalidate`, switch to the R2 incremental cache and add the bucket + `WORKER_SELF_REFERENCE` service binding to `wrangler.jsonc` (https://opennext.js.org/cloudflare/caching). Custom domains: add a `routes` entry per env in `wrangler.jsonc`.
 
-Runtime secret (optional, one-time per env, kept across deploys): `SSR_CLIENT_KEY` — the storefront's server-side API reads send it with the visitor's IP (`CF-Connecting-IP`) so the API rate-limits them per visitor instead of per Worker egress IP. Same value on the Worker and on the API of that environment:
+Runtime secret (**required in production**, one-time per env, kept across deploys): `SSR_CLIENT_KEY` — the storefront's server-side API reads send it with the visitor's IP (`CF-Connecting-IP`) so the API rate-limits them per visitor instead of per Worker egress IP. Same value on the Worker and on the API of that environment:
 
 ```bash
 KEY=$(openssl rand -base64 32)
@@ -110,7 +111,7 @@ fly secrets set --app elma-api-dev SSR_CLIENT_KEY="$KEY"
 cd apps/client && printf '%s' "$KEY" | pnpm exec wrangler secret put SSR_CLIENT_KEY --env dev
 ```
 
-Unset on either side (or different values) → SSR traffic shares the Worker egress IP's bucket, nothing breaks. It is a runtime secret, not a build variable: it is not in GitHub secrets and never `NEXT_PUBLIC_`.
+The API refuses to boot with `NODE_ENV=production` without it. Unset on the Worker (or different values) → every visitor's SSR reads share the Worker egress IP's single bucket (`RATE_LIMIT_MAX`/min), which one client looping over product pages can exhaust (every page render then answers 429 → error page) — so set it on both sides in every deployed environment. It is a runtime secret, not a build variable: it is not in GitHub secrets and never `NEXT_PUBLIC_`.
 
 Local check of the Workers build: `pnpm --filter @apps/web preview` (OpenNext build + `wrangler dev`).
 
@@ -234,32 +235,35 @@ primary_region = "sin"
   timeout = "5s"
 ```
 
-`server/Dockerfile` outline:
+`server/Dockerfile` outline (build context = repo root, so the root `.dockerignore` applies):
 
 ```dockerfile
-FROM node:24-slim AS base
-RUN corepack enable
-WORKDIR /app
+# Pinned by digest; Dependabot (docker, /server) bumps it.
+FROM node:24-slim@sha256:<digest> AS base
+RUN apt-get install openssl ca-certificates && corepack prepare pnpm@9.15.0 --activate
+WORKDIR /repo
 
-FROM base AS deps
-COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
-COPY server/package.json server/
-COPY packages packages/
-RUN pnpm install --filter @server/api --frozen-lockfile
-
+# The API + its workspace packages (+ root devDeps: tsup).
 FROM base AS build
-COPY --from=deps /app /app
-COPY server server
-COPY tsconfig.base.json .
-RUN pnpm --filter @server/api build
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json turbo.json tsconfig.base.json ./
+COPY packages packages/
+COPY server server/
+RUN pnpm install --frozen-lockfile --filter "@server/api..." --filter "ecommerce-system"
+RUN pnpm --filter @repo/db generate && pnpm --filter "@server/api..." run build
 
+# Same tree, production dependencies only. The root `prepare` (husky, a devDependency) would
+# fail a --prod install, so it is dropped from the image's package.json first.
+FROM build AS prod
+RUN rm -rf node_modules packages/*/node_modules server/node_modules && npm pkg delete scripts.prepare
+RUN pnpm install --frozen-lockfile --prod --filter "@server/api..." && pnpm --filter @repo/db generate
+
+# Root-owned, read-only files; the process runs as `node`.
 FROM base AS runtime
 ENV NODE_ENV=production PORT=3001
-COPY --from=build /app/server/dist server/dist
-COPY --from=build /app/server/package.json server/
-COPY --from=build /app/node_modules node_modules
-EXPOSE 3001
-CMD ["node", "server/dist/main.js"]
+COPY --from=prod /repo /repo
+WORKDIR /repo/server
+USER node
+CMD ["node", "dist/main.js"]
 ```
 
 ---
@@ -371,7 +375,7 @@ env:
    - Create CF API token + Fly deploy token + add all GitHub repo secrets listed above.
 
 3. Code changes (PR on `dev`)
-   - Add `server/Dockerfile`, `server/.dockerignore`, `server/fly.toml`.
+   - Add `server/Dockerfile`, `.dockerignore` (repo root — the build context), `server/fly.toml`.
    - Add 3 deploy workflows.
    - Update `ci.yml` triggers to `dev` + `prod`.
    - Add `@opennextjs/cloudflare` + `wrangler` to `apps/client` (+ `wrangler.jsonc`, `open-next.config.ts`); add `wrangler` to `apps/admin` devDeps.

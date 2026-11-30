@@ -14,6 +14,10 @@ on:
       - 'turbo.json'
       - '.github/workflows/deploy-worker.yml'
 
+# Least privilege for GITHUB_TOKEN while third-party code (actions, install scripts) runs.
+permissions:
+  contents: read
+
 concurrency:
   group: deploy-worker-${{ github.ref }}
   cancel-in-progress: true
@@ -25,10 +29,10 @@ jobs:
     env:
       FLY_APP: elma-worker-${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Install flyctl
-        uses: superfly/flyctl-actions/setup-flyctl@master
+        uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
 
       - name: Deploy
         env:

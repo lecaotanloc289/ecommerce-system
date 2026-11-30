@@ -46,8 +46,9 @@ src/
   lib/                     api-error (ApiError, unwrap, errorMessage), idempotency, use-api-mutation, query-client,
                            money-input, use-cursor-list, upload, row-id, compact, bps, slug, settings-form
   i18n/use-locale.ts       useLocale() / useT() + locale store
-test/                      Vitest: guards.test.tsx, auth-store.test.ts, idempotency.test.tsx, lib.test.ts, v1-proxy.test.ts, portal-layout.test.tsx
+test/                      Vitest: guards.test.tsx, auth-store.test.ts, idempotency.test.tsx, lib.test.ts, v1-proxy.test.ts, portal-layout.test.tsx, security-headers.test.ts
 functions/v1/[[path]].ts   Cloudflare Pages Function: same-origin `/v1/*` → API (see "Same-origin `/v1` proxy")
+public/_headers            Cloudflare Pages security headers for the SPA (see "Security headers")
 wrangler.jsonc             Pages project config: `dist` output + `API_ORIGIN` per environment
 ```
 
@@ -239,6 +240,18 @@ function. Cookies are therefore first-party on the admin origin and sign-in pers
   a per-deployment URL (`<hash>.elma-admin.pages.dev`) serves the app but its logins fail at the callback.
 - Tests: `test/v1-proxy.test.ts` (the function with a fake `fetch`), `normalizeApiUrl` in `test/lib.test.ts`;
   the forwarding rules themselves are tested in `packages/sdk/test/proxy.test.ts`.
+
+## Security headers
+
+`public/_headers` (Vite copies it into `dist/`; Cloudflare Pages and `wrangler pages dev` serve it, the Vite dev
+server does not) sets on every SPA path: `Content-Security-Policy: script-src 'self'; object-src 'none'; base-uri
+'self'; frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security: max-age=31536000`. No other site
+may frame the consoles, and only the bundle's own scripts run — so **never add an inline `<script>` to
+`index.html`** or load a script from another origin without widening `script-src`. There is no `default-src`
+on purpose: images, fonts, styles and connections stay open (Google Fonts, R2 media + presigned uploads,
+OAuth avatars, `data:` QR codes). Pages Function responses (`/v1/*`) do not get these headers; they carry
+the API's. Test: `test/security-headers.test.ts` (parses `_headers`, checks `index.html` has no inline script).
 
 ## Platform console (`/platform/*`, T5.4)
 

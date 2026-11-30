@@ -3,13 +3,13 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { LoggerModule } from 'nestjs-pino';
-import { redactRequestUrl } from '../../src/common/log-redaction';
+import { serializeRequest } from '../../src/common/log-redaction';
 
 /**
  * The request log through the real wiring (nestjs-pino → pino-http on Fastify, `serializers.req`
- * as in AppModule): Nest's Fastify middleware layer copies the parsed query onto the raw request,
- * so pino's request serializer logs `query` next to `url` — both must be redacted, while the
- * handler still receives the real values.
+ * as in `pinoHttpOptions`): Nest's Fastify middleware layer copies the parsed query onto the raw
+ * request, so the serializer must redact the url and drop `query`, while the handler still
+ * receives the real values.
  */
 @Controller('auth/google')
 class CallbackController {
@@ -32,7 +32,7 @@ describe('request log redaction (HTTP)', () => {
     });
     const moduleRef = await Test.createTestingModule({
       imports: [
-        LoggerModule.forRoot({ pinoHttp: [{ serializers: { req: redactRequestUrl } }, stream] }),
+        LoggerModule.forRoot({ pinoHttp: [{ serializers: { req: serializeRequest } }, stream] }),
       ],
       controllers: [CallbackController],
     }).compile();
@@ -57,7 +57,8 @@ describe('request log redaction (HTTP)', () => {
     expect(log).toContain('/auth/google/callback');
     expect(log).not.toContain('s3cr3tstate');
     expect(log).not.toContain('secretcode');
-    expect(log).toContain('"scope":"email"');
+    expect(log).toContain('scope=email');
+    expect(log).not.toContain('"query"');
   });
 
   it('never writes the CRM one-click unsubscribe token either', async () => {

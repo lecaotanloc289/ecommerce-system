@@ -61,11 +61,25 @@ describe('rate limit', () => {
     expect((await me('203.0.113.4')).statusCode).toBe(401);
   });
 
-  it('never limits health probes', async () => {
+  it('never limits the liveness probe', async () => {
     for (let i = 0; i < 5; i += 1) {
       const res = await t.app.inject({ method: 'GET', url: '/v1/health', ...via('203.0.113.5') });
       expect(res.statusCode).toBe(200);
     }
+  });
+
+  it('limits the readiness probe (it queries the DB) like any public route', async () => {
+    const ready = () =>
+      t.app.inject({ method: 'GET', url: '/v1/health/ready', ...via('203.0.113.7') });
+    for (let i = 0; i < 3; i += 1) expect((await ready()).statusCode).toBe(200);
+
+    const limited = await ready();
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toEqual({ errorCode: 'common.error.rate-limited', params: {} });
+    // The liveness probe of the same client stays exempt.
+    expect(
+      (await t.app.inject({ method: 'GET', url: '/v1/health', ...via('203.0.113.7') })).statusCode,
+    ).toBe(200);
   });
 
   it('counts in Redis (shared across instances): default fails open, strict fails closed', async () => {

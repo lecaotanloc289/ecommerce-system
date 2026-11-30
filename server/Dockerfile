@@ -1,36 +1,50 @@
 # syntax=docker/dockerfile:1.7
+# Build context = repo root: `docker build -f server/Dockerfile .` (the root `.dockerignore` applies).
 
 # ---------- base ----------
-FROM node:24-slim AS base
+# Pinned by digest (multi-arch index of node:24-slim): a rebuild never pulls a different image.
+# Dependabot (docker, `/server`) proposes digest bumps.
+FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS base
+# Prisma's query engine needs OpenSSL.
+RUN apt-get update -y \
+    && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 WORKDIR /repo
 
-# ---------- deps ----------
-# Install workspace deps with the lockfile so layer caches on lockfile only.
-FROM base AS deps
-COPY pnpm-lock.yaml pnpm-workspace.yaml package.json turbo.json ./
-COPY server/package.json server/
-COPY packages packages/
-RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
-    pnpm install --filter @server/api... --frozen-lockfile
-
 # ---------- build ----------
+# The API and the workspace packages it depends on; root devDeps (tsup, turbo) come with the root
+# project.
 FROM base AS build
-COPY --from=deps /repo /repo
-COPY tsconfig.base.json ./
-COPY server server
-RUN pnpm --filter @server/api build
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json turbo.json tsconfig.base.json ./
+COPY packages packages/
+COPY server server/
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --filter "@server/api..." --filter "ecommerce-system"
+RUN pnpm --filter @repo/db generate \
+    && pnpm --filter "@server/api..." run build
+
+# ---------- prod ----------
+# Same tree, reinstalled with production dependencies only (no jest, testcontainers, ts-node,
+# nest CLI, typescript, …): pnpm cannot prune a workspace in place, so node_modules is recreated.
+# The Prisma client is generated again into the new node_modules. pnpm runs the root `prepare`
+# script (`husky`, a root devDependency) on every install, so a --prod install fails with
+# `husky: not found` unless that script is dropped from the image's root package.json first.
+FROM build AS prod
+RUN rm -rf node_modules packages/*/node_modules server/node_modules \
+    && npm pkg delete scripts.prepare
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --prod --prefer-offline --filter "@server/api..." \
+    && pnpm --filter @repo/db generate
 
 # ---------- runtime ----------
-FROM node:24-slim AS runtime
+# Keeps the pnpm layout (workspace symlinks into packages/*/dist and the generated Prisma client).
+# Files stay root-owned and read-only for the app user: a compromised process cannot rewrite them.
+FROM base AS runtime
 ENV NODE_ENV=production
 ENV PORT=3001
-WORKDIR /app
-# Copy compiled JS + minimal package metadata
-COPY --from=build /repo/server/dist ./dist
-COPY --from=build /repo/server/package.json ./
-COPY --from=build /repo/node_modules ./node_modules
-# Drop dev deps (rough but effective; the build image is discarded anyway)
-RUN node -e "const p=require('./package.json');delete p.devDependencies;require('fs').writeFileSync('package.json',JSON.stringify(p,null,2))"
+COPY --from=prod /repo /repo
+WORKDIR /repo/server
+USER node
 EXPOSE 3001
 CMD ["node", "dist/main.js"]

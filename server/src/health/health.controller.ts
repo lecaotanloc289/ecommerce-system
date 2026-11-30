@@ -24,8 +24,9 @@ export class HealthController {
 
   @ApiOperation({ summary: 'Readiness probe (checks the database)' })
   @ZodResponse({ status: 200, description: 'Database reachable', type: HealthReadyResponseDto })
+  // Rate limited (default bucket): it queries the DB and no platform probe uses it (Fly checks
+  // /v1/health), so an unthrottled flood could tie up the Prisma pool.
   @Get('ready')
-  @SkipRateLimit()
   async ready() {
     await this.prisma.client.$queryRaw`SELECT 1`;
     return { status: 'ok' as const, db: 'up' as const };

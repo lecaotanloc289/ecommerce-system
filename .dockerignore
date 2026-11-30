@@ -1,0 +1,29 @@
+# Build context of server/Dockerfile and workers/jobs/Dockerfile = the repo root, so this file is
+# what keeps local secrets (.env*), node_modules / dist built for the host, git data and agent
+# worktrees out of the images. BuildKit uses workers/jobs/Dockerfile.dockerignore for the worker
+# instead; a builder that only reads the context root (flyctl) uses this file for both images, so
+# never exclude `server` or `workers` here.
+**/.git
+**/.github
+**/.claude
+**/node_modules
+**/dist
+**/dist-e2e
+**/.next
+**/.open-next
+**/.wrangler
+**/coverage
+**/.turbo
+**/.env
+**/.env.*
+!**/.env.example
+**/.dev.vars*
+**/.DS_Store
+**/*.log
+**/.vscode
+**/.idea
+**/test-results
+**/playwright-report
+apps
+e2e
+docs
