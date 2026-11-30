@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
+import { AccountService } from './account.service';
 import { AddressesService } from './addresses.service';
 import { MeController } from './me.controller';
 import { MeService } from './me.service';
@@ -7,6 +8,6 @@ import { MeService } from './me.service';
 @Module({
   imports: [AuthModule],
   controllers: [MeController],
-  providers: [MeService, AddressesService],
+  providers: [MeService, AddressesService, AccountService],
 })
 export class MeModule {}

@@ -21,6 +21,7 @@ import {
   VendorApplicationSchema,
   type VendorApprove,
   type VendorReject,
+  SELLER_AGREEMENT_VERSION,
 } from '@repo/core';
 import { ApplicationStatus, VendorStatus, type Prisma } from '@repo/db';
 import { ulid } from 'ulid';
@@ -67,6 +68,7 @@ function toApplication(row: Prisma.VendorApplicationGetPayload<object>): VendorA
     reviewedAt: row.reviewedAt?.toISOString() ?? null,
     rejectReason: row.rejectReason,
     createdAt: row.createdAt.toISOString(),
+    sellerAgreementVersion: row.sellerAgreementVersion,
   });
 }
 
@@ -109,6 +111,10 @@ export class VendorApplicationsService {
     const nationalIdKey = this.storage.assertOwnedKey(input.nationalIdKey, owner);
 
     if (businessLicenseKey === nationalIdKey) throw new DomainError('upload.error.invalid-key');
+    // Decision G7: the applicant must have accepted the seller agreement shown to them.
+    if (input.sellerAgreementVersion !== SELLER_AGREEMENT_VERSION) {
+      throw new DomainError('terms.error.version-mismatch', { current: SELLER_AGREEMENT_VERSION });
+    }
 
     return this.prisma.client.$transaction(async (tx) => {
       // Serialises the caller's applications so two concurrent submits cannot both be PENDING.
@@ -144,6 +150,8 @@ export class VendorApplicationsService {
           bankName: input.bankName,
           bankAccountNumber: input.bankAccountNumber,
           accountHolder: input.accountHolder,
+          sellerAgreementVersion: input.sellerAgreementVersion,
+          sellerAgreementAcceptedAt: new Date(),
         },
       });
       return VendorApplicationListItemSchema.parse(

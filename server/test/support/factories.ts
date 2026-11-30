@@ -4,6 +4,7 @@ import {
   type ProductStatus,
   Role,
   type Locale,
+  TERMS_VERSION,
   VendorStatus,
 } from '@repo/core';
 import { toDbAmount } from '@repo/db';
@@ -33,6 +34,8 @@ export interface MakeUserOptions {
   email?: string | null;
   name?: string;
   primaryLocale?: Locale;
+  /** Accepted terms version; default the current `TERMS_VERSION` (null = never accepted). */
+  termsVersion?: string | null;
 }
 
 export async function makeUser(db: Db, options: MakeUserOptions = {}) {
@@ -47,6 +50,8 @@ export async function makeUser(db: Db, options: MakeUserOptions = {}) {
       email: options.email === undefined ? `user-${id.toLowerCase()}@example.com` : options.email,
       name: options.name ?? 'Test User',
       primaryLocale: options.primaryLocale ?? 'VI',
+      termsVersion: options.termsVersion === undefined ? TERMS_VERSION : options.termsVersion,
+      termsAcceptedAt: options.termsVersion === null ? null : new Date(),
       roles: {
         create: roles.map((role) => ({
           id: ulid(),

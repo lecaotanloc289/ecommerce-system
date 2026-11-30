@@ -13,6 +13,8 @@ import {
   PlatformRoleSchema,
   PlatformSettingsSchema,
   PlatformSettingsUpdateSchema,
+  PlatformUserBanSchema,
+  PlatformUserDetailSchema,
   PlatformUserListQuerySchema,
   PlatformUserPageSchema,
   PlatformUserSchema,
@@ -54,3 +56,5 @@ export class PlatformUserParamsDto extends createZodDto(z.object({ id: UserIdSch
 export class PlatformUserRoleParamsDto extends createZodDto(
   z.object({ id: UserIdSchema, role: PlatformRoleSchema }),
 ) {}
+export class PlatformUserDetailDto extends createZodDto(PlatformUserDetailSchema) {}
+export class PlatformUserBanDto extends createZodDto(PlatformUserBanSchema) {}

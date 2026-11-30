@@ -314,4 +314,29 @@ describe('TokenService', () => {
       expect(store.families.size).toBe(1);
     });
   });
+
+  describe('account status (G7)', () => {
+    it.each([
+      ['BANNED', 'auth.error.account-banned'],
+      ['DELETED', 'auth.error.refresh-revoked'],
+    ])('refresh of a %s user is refused and the family revoked', async (status, code) => {
+      const refresh = await service.startSession(USER_ID, 'web');
+      findUnique.mockResolvedValue({
+        id: USER_ID,
+        status,
+        roles: [{ role: 'CUSTOMER', vendorId: null, vendor: null }],
+      });
+      await expectDomainError(service.rotate(refresh), code);
+      expect(store.families.size).toBe(0);
+    });
+
+    it('issues no access token to a banned user', async () => {
+      findUnique.mockResolvedValue({
+        id: USER_ID,
+        status: 'BANNED',
+        roles: [{ role: 'CUSTOMER', vendorId: null, vendor: null }],
+      });
+      await expect(service.issueAccessToken(USER_ID, 'admin')).resolves.toBeNull();
+    });
+  });
 });

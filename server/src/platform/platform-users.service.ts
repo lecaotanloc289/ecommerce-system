@@ -3,6 +3,8 @@ import {
   DomainError,
   type PlatformRole,
   type PlatformUser,
+  type PlatformUserDetail,
+  PlatformUserDetailSchema,
   type PlatformUserListQuery,
   type PlatformUserPage,
   PlatformUserPageSchema,
@@ -11,6 +13,7 @@ import {
 import type { Prisma } from '@repo/db';
 import { ulid } from 'ulid';
 import { cursorPageArgs, toPage } from '../common/pagination';
+import { UserAccessStore } from '../auth/user-access.store';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertPlatformAdmin } from './platform-admin-guard';
 
@@ -26,6 +29,36 @@ function toPlatformUser(row: UserRow): PlatformUser {
     name: row.name,
     roles: [...new Set(row.roles.map((r) => r.role))],
     createdAt: row.createdAt.toISOString(),
+    status: row.status,
+  });
+}
+
+const DETAIL = {
+  include: {
+    roles: { select: { role: true } },
+    bannedBy: { select: { name: true } },
+    ownedVendors: {
+      select: { id: true, displayName: true, status: true },
+      orderBy: { createdAt: 'asc' },
+    },
+    _count: { select: { orders: true } },
+  },
+} satisfies Prisma.UserDefaultArgs;
+type UserDetailRow = Prisma.UserGetPayload<typeof DETAIL>;
+
+function toPlatformUserDetail(row: UserDetailRow): PlatformUserDetail {
+  return PlatformUserDetailSchema.parse({
+    ...toPlatformUser(row),
+    avatarUrl: row.avatarUrl,
+    bannedAt: row.bannedAt?.toISOString() ?? null,
+    bannedReason: row.bannedReason,
+    bannedById: row.bannedById,
+    bannedByName: row.bannedBy?.name ?? null,
+    deletedAt: row.deletedAt?.toISOString() ?? null,
+    termsVersion: row.termsVersion,
+    termsAcceptedAt: row.termsAcceptedAt?.toISOString() ?? null,
+    orderCount: row._count.orders,
+    ownedVendors: row.ownedVendors,
   });
 }
 
@@ -40,7 +73,90 @@ const ADMIN_ROLES_LOCK = 'platform-admin-roles';
 export class PlatformUsersService {
   private readonly logger = new Logger(PlatformUsersService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: UserAccessStore,
+  ) {}
+
+  async detail(userId: string): Promise<PlatformUserDetail> {
+    const row = await this.prisma.client.user.findUnique({ where: { id: userId }, ...DETAIL });
+    if (!row) throw new DomainError('common.error.not-found', { id: userId });
+    return toPlatformUserDetail(row);
+  }
+
+  /**
+   * Bans a user (decision G7): `status = BANNED` + reason / actor / time, then the Redis flag that
+   * makes `JwtAuthGuard` refuse their live access tokens (refresh and OAuth login re-read the
+   * status). An admin cannot ban themselves (403 `self-ban`) nor a PLATFORM_ADMIN (403
+   * `target-is-admin` — revoke the role first); a DELETED account → 409 `account-deleted`. Banning
+   * a BANNED user keeps the first ban (no-op) but re-sets the flag. The flag is written last inside
+   * the transaction, under the advisory lock unban takes too: a Redis error rolls the ban back, and
+   * a concurrent ban / unban cannot leave the DB and the flag disagreeing. The user's shops are not
+   * suspended — that stays a vendor action.
+   */
+  async ban(actorId: string, userId: string, reason: string): Promise<PlatformUserDetail> {
+    if (actorId === userId) throw new DomainError('common.error.forbidden', { reason: 'self-ban' });
+    await this.prisma.client.$transaction(async (tx) => {
+      // Same advisory lock as role changes: a concurrent grant of PLATFORM_ADMIN cannot slip in
+      // between the admin check and the ban.
+      await this.lock(tx);
+      await assertPlatformAdmin(tx, actorId);
+      const target = await tx.user.findUnique({
+        where: { id: userId },
+        select: {
+          status: true,
+          roles: { where: { role: 'PLATFORM_ADMIN' }, select: { id: true } },
+        },
+      });
+      if (!target) throw new DomainError('common.error.not-found', { id: userId });
+      if (target.status === 'DELETED') {
+        throw new DomainError('common.error.conflict', { reason: 'account-deleted' });
+      }
+      if (target.roles.length > 0) {
+        throw new DomainError('common.error.forbidden', { reason: 'target-is-admin' });
+      }
+      if (target.status === 'ACTIVE') {
+        await tx.user.update({
+          where: { id: userId },
+          data: {
+            status: 'BANNED',
+            bannedAt: new Date(),
+            bannedReason: reason,
+            bannedById: actorId,
+          },
+        });
+      }
+      await this.access.block(userId, 'BANNED');
+    });
+    this.logger.log({ actorId, userId }, 'user banned');
+    return this.detail(userId);
+  }
+
+  /**
+   * Lifts a ban: BANNED → ACTIVE (ban fields cleared) and the Redis flag removed. ACTIVE is a
+   * no-op; DELETED → 409 `account-deleted`. Same lock and flag-last order as `ban`. Sessions
+   * revoked by the ban stay revoked: the user signs in again.
+   */
+  async unban(actorId: string, userId: string): Promise<PlatformUserDetail> {
+    await this.prisma.client.$transaction(async (tx) => {
+      await this.lock(tx);
+      await assertPlatformAdmin(tx, actorId);
+      const target = await tx.user.findUnique({ where: { id: userId }, select: { status: true } });
+      if (!target) throw new DomainError('common.error.not-found', { id: userId });
+      if (target.status === 'DELETED') {
+        throw new DomainError('common.error.conflict', { reason: 'account-deleted' });
+      }
+      if (target.status === 'BANNED') {
+        await tx.user.updateMany({
+          where: { id: userId, status: 'BANNED' },
+          data: { status: 'ACTIVE', bannedAt: null, bannedReason: null, bannedById: null },
+        });
+      }
+      await this.access.unblock(userId);
+    });
+    this.logger.log({ actorId, userId }, 'user unbanned');
+    return this.detail(userId);
+  }
 
   async list(query: PlatformUserListQuery): Promise<PlatformUserPage> {
     const args = cursorPageArgs(query);

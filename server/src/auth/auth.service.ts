@@ -20,7 +20,22 @@ export class AuthService {
   /** OAuth callback: resolve (or create/link) the user and start a session on `app` → refresh token. */
   async loginWithOAuth(profile: OAuthProfile, app: AuthApp): Promise<string> {
     const userId = await this.resolveOAuthUser(profile);
+    await this.assertCanSignIn(userId);
     return this.tokens.startSession(userId, app);
+  }
+
+  /**
+   * Decision G7: a BANNED user is refused (`auth.error.account-banned`, which the callback filter
+   * passes to the app); a DELETED account has no OAuth identity left, so it is never resolved —
+   * reaching it anyway is treated as a failed login.
+   */
+  private async assertCanSignIn(userId: string): Promise<void> {
+    const user = await this.prisma.client.user.findUnique({
+      where: { id: userId },
+      select: { status: true },
+    });
+    if (user?.status === 'BANNED') throw new DomainError('auth.error.account-banned');
+    if (!user || user.status === 'DELETED') throw new DomainError('auth.error.oauth-failed');
   }
 
   /**
@@ -51,6 +66,7 @@ export class AuthService {
         name: true,
         avatarUrl: true,
         primaryLocale: true,
+        termsVersion: true,
         roles: {
           select: { role: true, vendorId: true, vendor: { select: { status: true } } },
           orderBy: { createdAt: 'asc' },
@@ -67,6 +83,7 @@ export class AuthService {
       primaryLocale: user.primaryLocale,
       roles: claims.roles,
       vendorId: claims.vendorId ?? null,
+      termsAcceptedVersion: user.termsVersion,
     });
   }
 

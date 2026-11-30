@@ -151,8 +151,19 @@ describe('AuthService', () => {
 
   it('loginWithOAuth starts a session for the resolved user', async () => {
     tx.oAuthIdentity.findUnique.mockResolvedValue({ userId: EXISTING_USER });
+    userFindUnique.mockResolvedValue({ status: 'ACTIVE' });
     await expect(service.loginWithOAuth(profile(), 'web')).resolves.toBe('refresh-token');
     expect(startSession).toHaveBeenCalledWith(EXISTING_USER, 'web');
+  });
+
+  it.each([
+    ['BANNED', 'auth.error.account-banned'],
+    ['DELETED', 'auth.error.oauth-failed'],
+  ])('loginWithOAuth refuses a %s user without starting a session', async (status, code) => {
+    tx.oAuthIdentity.findUnique.mockResolvedValue({ userId: EXISTING_USER });
+    userFindUnique.mockResolvedValue({ status });
+    await expect(service.loginWithOAuth(profile(), 'web')).rejects.toMatchObject({ code });
+    expect(startSession).not.toHaveBeenCalled();
   });
 
   describe('getMe', () => {
@@ -163,6 +174,7 @@ describe('AuthService', () => {
         name: 'Alice',
         avatarUrl: null,
         primaryLocale: 'VI',
+        termsVersion: '2026-11-30',
         roles: [
           { role: 'CUSTOMER', vendorId: null, vendor: null },
           { role: 'VENDOR_OWNER', vendorId: VENDOR_ID, vendor: { status: 'ACTIVE' } },
@@ -176,6 +188,7 @@ describe('AuthService', () => {
         primaryLocale: 'VI',
         roles: ['CUSTOMER', 'VENDOR_OWNER'],
         vendorId: VENDOR_ID,
+        termsAcceptedVersion: '2026-11-30',
       });
     });
 
