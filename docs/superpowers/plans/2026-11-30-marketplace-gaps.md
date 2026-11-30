@@ -143,7 +143,15 @@
 
 **T13.1 COD** chạy sau khi T12.2 (GHN / GHTK) đã gộp. **T13.2–T13.6** tách nhánh từ `w11/integration`, song song với pha B đợt 12.
 
-- **T13.1 COD (G1):** phương thức COD qua hãng tích hợp, xác nhận khi giao thành công, đối soát tiền hãng chuyển về. (Viết chi tiết sau.)
+### T13.1 — COD qua hãng của sàn (G1) · `w13/cod` (từ `w12/integration` = `w11/integration` + đợt 12A) · migration `20261201190000_add_cod`
+
+- **Điều kiện:** `PaymentProvider.COD`; checkout chỉ cho COD khi giỏ VND, mọi đơn con giao bằng hãng tích hợp (phương thức kiểu `CARRIER`), tổng ≤ `codMaxAmount` (`PlatformSettings`, mặc định 5 000 000 ₫), khách chưa vượt `codRefusalLimit` lần từ chối nhận hàng. Server kiểm tra lại, không tin client.
+- **Luồng tiền (G1):** đặt COD **không** ghi sổ cái. Đơn con được xử lý như đã xác nhận (shop nhận đơn, tạo vận đơn với số tiền thu hộ = số phải trả của đơn con) nhưng tiền chưa có. Webhook hãng "giao thành công + đã thu" → bản ghi thu hộ theo đơn con + **escrow IN cho đơn con đó** (zero-sum) → các bước sau như đơn trả trước. Đơn nhiều shop thu theo từng vận đơn.
+- **Giao thất bại / từ chối nhận:** hoàn về → đơn con huỷ, trả kho khi shop xác nhận nhận lại, không hoàn tiền (chưa thu), tăng bộ đếm từ chối của khách; phí ship chiều về ghi nhận để xử lý sau (không trừ ví shop tự động).
+- **Huỷ trước khi gửi** (khách / shop / hạn chót SLA của T11.2): huỷ + trả kho, không tạo refund.
+- **Đối soát:** sàn ghi nhận đợt hãng chuyển tiền (API đối soát của hãng nếu có, nếu không thì nhập CSV) khớp với các khoản thu hộ; lệch → báo cáo. `codPayoutAfterRemittance` (mặc định bật): payout đơn COD chỉ sau khi khoản thu đã được đối soát.
+- **UI:** lựa chọn COD ở checkout (nêu rõ điều kiện), số tiền thu hộ trên vận đơn của shop, trang `/platform/cod` (khoản chờ đối soát, nhập đợt chuyển tiền, chênh lệch).
+- **Xong khi:** test (không có bút toán trước khi thu, đơn 2 shop giao lệch ngày, từ chối nhận → huỷ + trả kho + không payout, số tiền thu lệch bị gắn cờ, payout chờ đối soát, điều kiện checkout từ chối đúng), docs (`CLAUDE.md` gốc mục luồng tiền, `server`, `workers/jobs`, `packages/shipping`).
 
 ### T13.2 — Kiểm duyệt sản phẩm + báo cáo vi phạm · `w13/moderation` · migration `20261201120000_add_product_moderation_and_reports`
 
