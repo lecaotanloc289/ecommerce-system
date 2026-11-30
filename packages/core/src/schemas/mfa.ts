@@ -36,6 +36,14 @@ export function isRecoveryCode(input: string): boolean {
   return RECOVERY_CODE_REGEX.test(normalizeRecoveryCode(input));
 }
 
+/**
+ * The `mfa` claim of an admin-session access token: `enroll` (a factor is required but none is set
+ * up), `pending` (factor enabled, this session has not passed it), `verified`. Absent = nothing
+ * required. The admin app reads it (without verifying the token — UX only) to show the 2FA screen.
+ */
+export const MfaSessionStateSchema = z.enum(['enroll', 'pending', 'verified']);
+export type MfaSessionState = z.infer<typeof MfaSessionStateSchema>;
+
 /** A 6-digit code from the authenticator app. */
 export const TotpCodeSchema = z.string().trim().regex(TOTP_REGEX, { message: 'Expected 6 digits' });
 export type TotpCode = z.infer<typeof TotpCodeSchema>;

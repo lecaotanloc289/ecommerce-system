@@ -316,6 +316,8 @@ describe('TokenService', () => {
 
     it('mfaClaim: none without a factor, pending until the session verifies', () => {
       expect(mfaClaim(false, true)).toBeUndefined();
+      expect(mfaClaim(false, false, true)).toBe('enroll');
+      expect(mfaClaim(true, true, true)).toBe('verified');
       expect(mfaClaim(true, false)).toBe('pending');
       expect(mfaClaim(true, true)).toBe('verified');
     });

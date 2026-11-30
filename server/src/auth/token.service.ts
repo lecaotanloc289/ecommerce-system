@@ -71,13 +71,21 @@ export function scopeClaimsToApp(
 }
 
 /**
- * The `mfa` claim (G9): only users with an enabled TOTP factor carry one — `verified` once their
- * session passed it, `pending` until then. Storefront tokens drop it (`scopeClaimsToApp`).
+ * The `mfa` claim (G9): users with an enabled TOTP factor carry `verified` once their session
+ * passed it, `pending` until then; a user without a factor carries `enroll` when the policy
+ * requires one (`ADMIN_MFA_REQUIRED` + a platform role), else nothing. Storefront tokens drop it
+ * (`scopeClaimsToApp`).
  */
-export function mfaClaim(factorEnabled: boolean, sessionVerified: boolean): MfaClaim | undefined {
-  if (!factorEnabled) return undefined;
+export function mfaClaim(
+  factorEnabled: boolean,
+  sessionVerified: boolean,
+  enrolmentRequired = false,
+): MfaClaim | undefined {
+  if (!factorEnabled) return enrolmentRequired ? 'enroll' : undefined;
   return sessionVerified ? 'verified' : 'pending';
 }
+
+const PLATFORM_ROLES: ReadonlySet<Role> = new Set([Role.PLATFORM_STAFF, Role.PLATFORM_ADMIN]);
 
 interface CurrentClaims {
   claims: AccessTokenClaimsInput;
@@ -148,7 +156,9 @@ export class TokenService {
     sid: string | undefined,
     sessionVerified: boolean,
   ): AccessTokenClaimsInput {
-    const mfa = mfaClaim(current.mfaEnabled, sessionVerified);
+    const enrolmentRequired =
+      this.env.ADMIN_MFA_REQUIRED && current.claims.roles.some((role) => PLATFORM_ROLES.has(role));
+    const mfa = mfaClaim(current.mfaEnabled, sessionVerified, enrolmentRequired);
     return scopeClaimsToApp(
       {
         ...current.claims,

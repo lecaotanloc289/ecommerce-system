@@ -26,7 +26,8 @@ const PLATFORM_ROLES: ReadonlySet<Role> = new Set(['PLATFORM_STAFF', 'PLATFORM_A
  *   `auth.error.mfa-required {reason: 'verification-required'}` — opt-in factors (shop owners) are
  *   enforced too.
  * - `adminMfaRequired` and the route is reached through a platform role without `mfa: verified` →
- *   403 `auth.error.mfa-required {reason: 'enrollment-required' | 'verification-required'}`.
+ *   403 `auth.error.mfa-required {reason: 'enrollment-required'}` (no factor: claim absent or
+ *   `enroll`).
  */
 export function assertMfaPolicy(
   required: readonly Role[],

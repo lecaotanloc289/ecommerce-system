@@ -2,6 +2,7 @@
 // (TokenResponse, MeResponse) live in @repo/core/schemas/me so @repo/sdk and the frontends share them.
 import { z } from 'zod';
 import {
+  MfaSessionStateSchema,
   OAuthProviderSchema,
   RoleSchema,
   UlidSchema,
@@ -11,10 +12,13 @@ import {
 
 /**
  * Admin second factor state carried by an `admin`-session access token (decision G9):
+ * `enroll` = no factor yet but `ADMIN_MFA_REQUIRED` and a platform role — the session must enrol,
  * `pending` = the user has an enabled TOTP factor but this session did not pass it yet,
- * `verified` = it did. Absent = no factor (and every storefront token).
+ * `verified` = it did. Absent = nothing required (and every storefront token). The admin app reads
+ * it (unverified, UX only) to decide whether to show the 2FA screen; the API enforces the policy
+ * in RolesGuard from the claim + its own env.
  */
-export const MfaClaimSchema = z.enum(['pending', 'verified']);
+export const MfaClaimSchema = MfaSessionStateSchema;
 export type MfaClaim = z.infer<typeof MfaClaimSchema>;
 
 /**

@@ -322,6 +322,8 @@ describe('Admin 2FA with ADMIN_MFA_REQUIRED=true', () => {
   it('platform routes refuse an unenrolled admin until enrolment, then the session passes', async () => {
     const admin = await makeUser(t.db, { roles: ['PLATFORM_ADMIN'] });
     const session = await adminLogin(t, admin);
+    // the token tells the admin app to show the enrolment screen
+    expect(await claimsOf(t, session.header)).toMatchObject({ mfa: 'enroll' });
     const refused = await users(session.header);
     expect(refused.statusCode).toBe(403);
     expect(refused.json()).toMatchObject({
@@ -360,6 +362,7 @@ describe('Admin 2FA with ADMIN_MFA_REQUIRED=true', () => {
   it('vendor routes are not forced by the platform flag; customers are unaffected', async () => {
     const { owner } = await makeVendor(t.db);
     const session = await adminLogin(t, owner);
+    expect((await claimsOf(t, session.header)).mfa).toBeUndefined();
     expect(
       (await t.app.inject({ method: 'GET', url: '/v1/vendor/staff', headers: session.header }))
         .statusCode,
