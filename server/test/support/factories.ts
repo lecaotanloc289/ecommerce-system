@@ -137,6 +137,8 @@ export interface MakeProductOptions {
   variants?: readonly MakeVariantOptions[];
   categoryIds?: readonly string[];
   name?: string;
+  /** Per-customer purchase limit (all variants together); default null = no limit. */
+  maxPerCustomer?: number | null;
 }
 
 /** Product + vi/en translations + variants (with stock) + one image + optional categories. */
@@ -154,6 +156,7 @@ export async function makeProduct(db: Db, options: MakeProductOptions) {
       basePriceAmount: dbAmount(price, currency),
       basePriceCurrency: currency,
       primaryImageUrl: 'https://cdn.example.com/test.jpg',
+      maxPerCustomer: options.maxPerCustomer ?? null,
       translations: {
         create: [
           { id: ulid(), locale: 'VI', name: `${name} (vi)`, slug, description: null },

@@ -126,6 +126,7 @@ export class ProductsService {
         description: product.vendor.description,
       },
       rating,
+      maxPerCustomer: product.maxPerCustomer,
     });
   }
 

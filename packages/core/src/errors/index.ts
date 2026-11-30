@@ -42,6 +42,7 @@ export const ERROR_CODES = [
   // cart
   'cart.error.quantity-exceeds-stock',
   'cart.error.too-many-lines',
+  'cart.error.purchase-limit-exceeded',
   // checkout
   'checkout.error.empty-cart',
   'checkout.error.out-of-stock',
@@ -51,6 +52,8 @@ export const ERROR_CODES = [
   'checkout.error.shipping-method-missing',
   'checkout.error.currency-mismatch',
   'checkout.error.too-many-unpaid-orders',
+  'checkout.error.too-many-recent-unpaid-orders',
+  'checkout.error.purchase-limit-exceeded',
   // coupon
   'coupon.error.not-found',
   'coupon.error.not-started',
@@ -151,6 +154,7 @@ export const ERROR_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   'product.error.variant-not-found': 404,
   'cart.error.quantity-exceeds-stock': 409,
   'cart.error.too-many-lines': 422,
+  'cart.error.purchase-limit-exceeded': 409,
   'checkout.error.empty-cart': 422,
   'checkout.error.out-of-stock': 409,
   'checkout.error.price-changed': 409,
@@ -159,6 +163,10 @@ export const ERROR_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   'checkout.error.shipping-method-missing': 422,
   'checkout.error.currency-mismatch': 422,
   'checkout.error.too-many-unpaid-orders': 409,
+  // 409 like the open-order cap, not 429: clients treat 429 as transient and retry it
+  // automatically, while this quota only frees at `retryAt` (hours away) or once an order is paid.
+  'checkout.error.too-many-recent-unpaid-orders': 409,
+  'checkout.error.purchase-limit-exceeded': 409,
   'coupon.error.not-found': 404,
   'coupon.error.not-started': 422,
   'coupon.error.expired': 422,

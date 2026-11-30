@@ -69,6 +69,7 @@ function toVendorProduct(p: ProductRow): VendorProduct {
     primaryImageUrl: p.primaryImageUrl,
     images: p.images.map((i) => ({ id: i.id, url: i.url, alt: i.alt, sortOrder: i.sortOrder })),
     categoryIds: p.categories.map((c) => c.categoryId),
+    maxPerCustomer: p.maxPerCustomer,
     variants: p.variants.map(toVariant),
     createdAt: p.createdAt.toISOString(),
     updatedAt: p.updatedAt.toISOString(),
@@ -408,7 +409,8 @@ export class VendorProductsService {
     });
 
     // Product row. `basePrice` mirrors MIN(variant price): the public catalog filters/sorts on it
-    // while cart/checkout charge the variant price.
+    // while cart/checkout charge the variant price. `maxPerCustomer` is replaced like the rest
+    // (null = no limit); lowering it never touches existing orders or carts — checkout enforces it.
     const basePrice = Math.min(...body.variants.map((v) => v.price.amount));
     await tx.product.update({
       where: { id: productId },
@@ -416,6 +418,7 @@ export class VendorProductsService {
         basePriceAmount: toDbAmount({ amount: basePrice, currency }),
         basePriceCurrency: currency,
         primaryImageUrl: ordered[0]?.url ?? null,
+        maxPerCustomer: body.maxPerCustomer,
       },
     });
     if (currentStatus === 'ACTIVE') await this.assertPublishable(tx, productId);

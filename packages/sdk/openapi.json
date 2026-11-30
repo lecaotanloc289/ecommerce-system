@@ -291,6 +291,18 @@
                         ],
                         "type": "object"
                       },
+                      "maxPerCustomer": {
+                        "anyOf": [
+                          {
+                            "maximum": 999,
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "productId": {
                         "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
                         "type": "string"
@@ -360,6 +372,7 @@
                       "quantity",
                       "lineTotal",
                       "stockAvailable",
+                      "maxPerCustomer",
                       "unavailable"
                     ],
                     "type": "object"
@@ -580,6 +593,18 @@
                             ],
                             "type": "object"
                           },
+                          "maxPerCustomer": {
+                            "anyOf": [
+                              {
+                                "maximum": 999,
+                                "minimum": 1,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "productId": {
                             "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
                             "type": "string"
@@ -649,6 +674,7 @@
                           "quantity",
                           "lineTotal",
                           "stockAvailable",
+                          "maxPerCustomer",
                           "unavailable"
                         ],
                         "type": "object"
@@ -5594,6 +5620,18 @@
             },
             "type": "array"
           },
+          "maxPerCustomer": {
+            "anyOf": [
+              {
+                "maximum": 999,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "minLength": 1,
             "type": "string"
@@ -5811,7 +5849,8 @@
           "categoryIds",
           "variants",
           "vendor",
-          "rating"
+          "rating",
+          "maxPerCustomer"
         ],
         "type": "object"
       },
@@ -6021,6 +6060,19 @@
             },
             "maxItems": 20,
             "type": "array"
+          },
+          "maxPerCustomer": {
+            "anyOf": [
+              {
+                "maximum": 999,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "status": {
             "default": "DRAFT",
@@ -9307,6 +9359,18 @@
             },
             "type": "array"
           },
+          "maxPerCustomer": {
+            "anyOf": [
+              {
+                "maximum": 999,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "primaryImageUrl": {
             "anyOf": [
               {
@@ -9456,6 +9520,7 @@
           "primaryImageUrl",
           "images",
           "categoryIds",
+          "maxPerCustomer",
           "variants",
           "createdAt",
           "updatedAt"

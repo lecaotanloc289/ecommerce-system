@@ -25,6 +25,7 @@ const line = {
   quantity: 2,
   lineTotal: vnd(398_000),
   stockAvailable: 12,
+  maxPerCustomer: null,
   unavailable: false,
 };
 

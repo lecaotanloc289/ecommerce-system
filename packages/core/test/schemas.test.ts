@@ -11,13 +11,17 @@ import {
   CouponCodeSchema,
   HttpUrlSchema,
   MAX_CART_LINE_QUANTITY,
+  MAX_OPEN_UNPAID_ORDERS,
+  MAX_UNPAID_ORDERS_PER_DAY,
   MoneySchema,
   NonNegativeMoneySchema,
   ProductImageSchema,
   ProductSchema,
   ProductVariantSchema,
   SlugSchema,
+  UNPAID_ORDERS_WINDOW_MS,
 } from '../src/schemas';
+import { ERROR_HTTP_STATUS } from '../src/errors';
 import { ulid } from './fixtures';
 
 const vnd = (amount: number) => ({ amount, currency: 'VND' });
@@ -207,10 +211,14 @@ describe('Cart', () => {
       quantity: 2,
       lineTotal: vnd(398_000),
       stockAvailable: 12,
+      maxPerCustomer: 3,
       unavailable: false,
     };
     expect(CartLineSchema.parse(line)).toEqual(line);
+    expect(CartLineSchema.parse({ ...line, maxPerCustomer: null }).maxPerCustomer).toBeNull();
     expect(CartLineSchema.safeParse({ ...line, unitPrice: vnd(-1) }).success).toBe(false);
+    expect(CartLineSchema.safeParse({ ...line, maxPerCustomer: 0 }).success).toBe(false);
+    expect(CartLineSchema.safeParse({ ...line, maxPerCustomer: undefined }).success).toBe(false);
   });
 });
 
@@ -264,5 +272,20 @@ describe('Checkout', () => {
   it('CouponCodeSchema', () => {
     expect(CouponCodeSchema.safeParse('WELCOME-2026').success).toBe(true);
     expect(CouponCodeSchema.safeParse('   ').success).toBe(false);
+  });
+
+  it('bounds unpaid orders at once and per rolling 24 h (decision H12)', () => {
+    // The rolling cap must leave room for the open-order cap plus some cancel / expiry churn.
+    expect(MAX_UNPAID_ORDERS_PER_DAY).toBe(5);
+    expect(MAX_UNPAID_ORDERS_PER_DAY).toBeGreaterThan(MAX_OPEN_UNPAID_ORDERS);
+    expect(UNPAID_ORDERS_WINDOW_MS).toBe(24 * 60 * 60 * 1000);
+    for (const code of [
+      'checkout.error.too-many-unpaid-orders',
+      'checkout.error.too-many-recent-unpaid-orders',
+      'checkout.error.purchase-limit-exceeded',
+      'cart.error.purchase-limit-exceeded',
+    ] as const) {
+      expect(ERROR_HTTP_STATUS[code]).toBe(409);
+    }
   });
 });

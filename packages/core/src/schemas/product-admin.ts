@@ -10,7 +10,7 @@ import {
 import { HttpUrlSchema, PageQuerySchema, PageSchema, SlugSchema } from './common';
 import { IsoDateTimeSchema } from './datetime';
 import { NonNegativeMoneySchema } from './money';
-import { VariantAttributesSchema } from './product';
+import { MaxPerCustomerSchema, VariantAttributesSchema } from './product';
 import { UploadKeySchema } from './upload';
 
 const MAX_VARIANTS = 100;
@@ -58,6 +58,9 @@ export type ProductImageInput = z.infer<typeof ProductImageInputSchema>;
 /**
  * Body of `POST /v1/vendor/products` and `PUT /v1/vendor/products/:id`. Both locales are required
  * (i18n from day one). `vendorId` comes from `req.user`; all prices share one currency (D6).
+ * `maxPerCustomer` (1..999, `null` / absent = no limit): the per-customer purchase limit of the
+ * product, all variants together (see `MaxPerCustomerSchema`); like the rest of a PUT it replaces
+ * the stored value, so leaving it out clears the limit.
  */
 export const ProductUpsertSchema = z
   .object({
@@ -67,6 +70,7 @@ export const ProductUpsertSchema = z
     variants: z.array(ProductVariantInputSchema).min(1).max(MAX_VARIANTS),
     images: z.array(ProductImageInputSchema).max(MAX_IMAGES).default([]),
     categoryIds: z.array(CategoryIdSchema).min(1).max(MAX_CATEGORIES),
+    maxPerCustomer: MaxPerCustomerSchema.nullable().default(null),
   })
   .refine((p) => isUnique(p.translations.map((t) => t.locale)), {
     message: 'Provide exactly one translation per locale (VI and EN)',
@@ -120,7 +124,10 @@ export const VendorProductImageSchema = z.object({
 });
 export type VendorProductImage = z.infer<typeof VendorProductImageSchema>;
 
-/** Vendor-side product read: raw translations (vi + en), `status` (incl. BLOCKED) and `blockedReason`. */
+/**
+ * Vendor-side product read: raw translations (vi + en), `status` (incl. BLOCKED), `blockedReason`
+ * and `maxPerCustomer` (null = no limit).
+ */
 export const VendorProductSchema = z.object({
   id: ProductIdSchema,
   vendorId: VendorIdSchema,
@@ -131,6 +138,7 @@ export const VendorProductSchema = z.object({
   primaryImageUrl: HttpUrlSchema.nullable(),
   images: z.array(VendorProductImageSchema),
   categoryIds: z.array(CategoryIdSchema),
+  maxPerCustomer: MaxPerCustomerSchema.nullable(),
   variants: z.array(VendorProductVariantSchema),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,

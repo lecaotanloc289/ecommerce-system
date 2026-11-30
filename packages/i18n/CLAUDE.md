@@ -26,7 +26,12 @@ Root export only (`@repo/i18n`), built by tsup to `dist/`.
 - **Adding text:** add the key to `en.ts`, then `vi.ts` (the compiler forces it). Interpolate with
   `{name}` placeholders; `test/catalog.test.ts` fails if vi and en use different placeholders.
 - **Error codes:** a new code in core's `ERROR_CODES` must get a message in both `errorsEn` and
-  `errorsVi` (compile error + test). Error messages carry no `{params}` until the server guarantees them.
+  `errorsVi` (compile error + test). Error messages carry no `{params}` until the server guarantees them:
+  only the codes listed in `GUARANTEED_PARAMS` (`test/catalog.test.ts`) may interpolate, and only those
+  params (today the decision-H12 refusals: `cart.error.purchase-limit-exceeded {limit}`,
+  `checkout.error.purchase-limit-exceeded {limit, alreadyOrdered}`,
+  `checkout.error.too-many-recent-unpaid-orders {limit, retryAt}` — `retryAt` is an ISO instant the
+  storefront formats with `formatDateTime` before interpolating). vi and en use the same placeholders.
 - **Missing keys:** `t()` returns the key itself, so a gap is visible rather than blank.
 - **Money:** `formatMoney` takes core `Money` (integer minor units), throws on non-integers, and divides
   USD cents by 100 only at the `Intl` boundary. Do money math with `@repo/core/money`, not here.

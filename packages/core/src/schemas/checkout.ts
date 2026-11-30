@@ -12,13 +12,27 @@ const MAX_COUPON_CODES = 20;
  * Abuse bound, not a business tunable: how many unpaid orders (AWAITING_PAYMENT, payment deadline
  * not passed) one customer may hold at once. Every unpaid order reserves stock and counts coupon
  * uses until it is paid, cancelled or expires; the cap bounds how many orders (so coupon uses and
- * repeated reservations) one account holds. It does NOT bound the quantity of one order: a single
- * unpaid order can still reserve a variant's whole stock (up to `MAX_CART_LINE_QUANTITY` per line)
- * and be renewed by cancel + checkout — only a per-product / per-customer quantity limit closes
- * that (not built). Checkout refuses past it with 409 `checkout.error.too-many-unpaid-orders
- * {limit}` (checked under the buyer's row lock).
+ * repeated reservations) one account holds. It does NOT bound the quantity of one order, nor the
+ * cancel + checkout renewal of a hold: `MAX_UNPAID_ORDERS_PER_DAY` bounds the renewals and the
+ * vendor's per-product `maxPerCustomer` the quantity (decision H12). Checkout refuses past it with
+ * 409 `checkout.error.too-many-unpaid-orders {limit}` (checked under the buyer's row lock).
  */
 export const MAX_OPEN_UNPAID_ORDERS = 3;
+
+/**
+ * Abuse bound, not a business tunable (decision H12): how many unpaid orders one customer may
+ * create per rolling `UNPAID_ORDERS_WINDOW_MS`. Unpaid = still AWAITING_PAYMENT, or CANCELLED
+ * without a CONFIRMED / REFUNDED payment (cancelled by the customer or expired). Without it one
+ * account could hold a variant's whole stock forever by cancelling (or letting expire) and checking
+ * out again before anyone else. Checkout refuses past it with 409
+ * `checkout.error.too-many-recent-unpaid-orders {limit, retryAt}` (`retryAt` = ISO instant the
+ * oldest counted order leaves the window; checked under the buyer's row lock). Payment retries
+ * create no order and do not count.
+ */
+export const MAX_UNPAID_ORDERS_PER_DAY = 5;
+
+/** The rolling window of `MAX_UNPAID_ORDERS_PER_DAY`: 24 hours. */
+export const UNPAID_ORDERS_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 const isUnique = (values: readonly string[]): boolean => new Set(values).size === values.length;
 
