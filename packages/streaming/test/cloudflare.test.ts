@@ -62,7 +62,8 @@ describe('CloudflareStreamProvider.createLiveInput', () => {
     expect(headers.get('authorization')).toBe(`Bearer ${API_TOKEN}`);
     expect(headers.get('content-type')).toBe('application/json');
     expect(headers.get('idempotency-key')).toBe(SESSION_ID);
-    expect(JSON.parse(String(init.body))).toEqual({
+    expect(typeof init.body).toBe('string');
+    expect(JSON.parse(typeof init.body === 'string' ? init.body : '')).toEqual({
       meta: { name: SESSION_ID },
       recording: { mode: 'automatic' },
     });
@@ -202,7 +203,10 @@ describe('CloudflareStreamProvider error mapping', () => {
       timeoutMs: 5,
       fetch: (_url, init) =>
         new Promise((_resolve, reject) => {
-          init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+          init.signal?.addEventListener('abort', () => {
+            const reason: unknown = init.signal?.reason;
+            reject(reason instanceof Error ? reason : new Error('aborted'));
+          });
         }),
     });
     const error = await rejection(provider.getIngestCredentials(LIVE_INPUT_ID));

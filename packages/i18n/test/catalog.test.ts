@@ -6,7 +6,8 @@ import { errorMessages, messages } from '../src/translator';
 /** Flatten a message tree to `{ 'a.b.c': 'text' }`. */
 function flatten(tree: object, prefix = ''): Map<string, unknown> {
   const out = new Map<string, unknown>();
-  for (const [key, value] of Object.entries(tree)) {
+  const entries: [string, unknown][] = Object.entries(tree);
+  for (const [key, value] of entries) {
     const path = prefix ? `${prefix}.${key}` : key;
     if (typeof value === 'object' && value !== null) {
       for (const [k, v] of flatten(value, path)) out.set(k, v);

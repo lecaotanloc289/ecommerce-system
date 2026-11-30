@@ -178,6 +178,10 @@ export function parseStreamVideoWebhook(json: unknown): StreamVideoWebhook | nul
   if (!parsed.success) return null;
   const { uid, readyToStream, liveInput } = parsed.data;
   const liveInputId =
-    liveInput != null && StreamResourceIdSchema.safeParse(liveInput).success ? liveInput : null;
+    liveInput !== null &&
+    liveInput !== undefined &&
+    StreamResourceIdSchema.safeParse(liveInput).success
+      ? liveInput
+      : null;
   return { videoId: uid, liveInputId, readyToStream: readyToStream === true };
 }

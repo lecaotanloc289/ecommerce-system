@@ -131,3 +131,4 @@ Checked at checkout and payment retry (`payment.error.provider-currency-unsuppor
 - `pnpm --filter @repo/core typecheck` — `tsc` for `src/` and `test/` (tests have their own `test/tsconfig.json` with Node types)
 - `pnpm --filter @repo/core test` — Vitest, no services needed
 - `pnpm --filter @repo/core build` — tsup → `dist/` (ESM + CJS + d.ts)
+- `pnpm --filter @repo/core lint` — ESLint (shared type-checked `@repo/config/eslint`), 0 warnings; `tsconfig.json` extends `../config/...` by relative path so the project service can resolve `test/tsconfig.json` (typescript-eslint does not realpath the `@repo/config` symlink)

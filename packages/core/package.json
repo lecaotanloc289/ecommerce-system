@@ -60,13 +60,14 @@
   },
   "scripts": {
     "build": "tsup",
-    "lint": "echo 'TODO: eslint'",
+    "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit && tsc --noEmit -p test",
     "test": "vitest run"
   },
   "devDependencies": {
     "@repo/config": "workspace:*",
     "@types/node": "^22.19.19",
+    "eslint": "^10.15.0",
     "typescript": "^5.7.0",
     "vitest": "^4.1.8"
   },

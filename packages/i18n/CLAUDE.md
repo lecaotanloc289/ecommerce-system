@@ -51,3 +51,4 @@ Root export only (`@repo/i18n`), built by tsup to `dist/`.
 - `pnpm --filter @repo/i18n typecheck` — `tsc` for `src/` and `test/`
 - `pnpm --filter @repo/i18n test` — Vitest (needs `@repo/core` built)
 - `pnpm --filter @repo/i18n build` — tsup → `dist/` (ESM + CJS + d.ts)
+- `pnpm --filter @repo/i18n lint` — ESLint (shared type-checked `@repo/config/eslint`), 0 warnings; needs `@repo/core` built
