@@ -245,6 +245,27 @@ export class VendorApplicationsService {
         await tx.userRole.create({
           data: { id: ulid(), userId: row.applicantId, role: Role.VENDOR_OWNER, vendorId },
         });
+        // Payout bank account (T11.1, G3) from the application, unverified unless the reviewer
+        // marked the application's bank verified: a PLATFORM_ADMIN verifies it before withdrawals.
+        const bank = await tx.vendorApplication.findUniqueOrThrow({
+          where: { id: applicationId },
+          select: {
+            bankName: true,
+            bankAccountNumber: true,
+            accountHolder: true,
+            bankVerified: true,
+          },
+        });
+        await tx.vendorBankAccount.create({
+          data: {
+            vendorId,
+            bankName: bank.bankName,
+            accountNumber: bank.bankAccountNumber,
+            accountHolder: bank.accountHolder,
+            verifiedAt: bank.bankVerified ? new Date() : null,
+            verifiedById: bank.bankVerified ? reviewerId : null,
+          },
+        });
         const updated = await tx.vendorApplication.update({
           where: { id: applicationId },
           data: {

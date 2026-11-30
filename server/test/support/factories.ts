@@ -232,6 +232,10 @@ export interface MakePlatformSettingsOptions {
   refundWindowDays?: number;
   maxCouponStack?: number;
   liveChatCooldownSeconds?: number;
+  vatWithholdBps?: number;
+  pitWithholdBps?: number;
+  minWithdrawalAmount?: bigint;
+  minWithdrawalCurrency?: Currency;
 }
 
 export interface MakeCouponOptions {
