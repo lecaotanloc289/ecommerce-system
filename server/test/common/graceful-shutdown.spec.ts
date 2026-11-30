@@ -22,6 +22,8 @@ const events: string[] = [];
 /** Resolvers of `GET /slow` requests still waiting. */
 const waiting: (() => void)[] = [];
 let shouldHangOnShutdown = false;
+/** When set, `onModuleDestroy` waits for it (holds the window before Fastify stops listening). */
+let destroyGate: Promise<void> | null = null;
 
 @Controller()
 class TestController {
@@ -41,8 +43,9 @@ class TestController {
 
 @Injectable()
 class LifecycleProbe implements OnModuleDestroy, OnApplicationShutdown {
-  onModuleDestroy(): void {
+  async onModuleDestroy(): Promise<void> {
     events.push('module destroy');
+    await destroyGate;
   }
 
   async onApplicationShutdown(): Promise<void> {
@@ -112,6 +115,7 @@ describe('prepareGracefulShutdown', () => {
   beforeEach(() => {
     events.length = 0;
     shouldHangOnShutdown = false;
+    destroyGate = null;
   });
 
   afterEach(() => releaseSlow());
@@ -143,6 +147,25 @@ describe('prepareGracefulShutdown', () => {
     await done;
     expect(events).toEqual(['module destroy', 'request done', 'app shutdown']);
     expect(exit).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledWith(0);
+  });
+
+  it('refuses a connection opened while the destroy hooks still run (listener not closed yet)', async () => {
+    let openGate: () => void = () => undefined;
+    destroyGate = new Promise<void>((resolve) => (openGate = resolve));
+    const { exit, shutdown, port } = await startApp({ drainMs: 5_000 });
+
+    const done = shutdown('SIGTERM');
+    try {
+      await until(() => events.includes('module destroy'));
+      const startedAt = Date.now();
+      const late = rawClient(port); // accepted by the still-listening server, never sends a request
+      await late.closed;
+      expect(Date.now() - startedAt).toBeLessThan(1_000); // not left for the 5 s drain deadline
+    } finally {
+      openGate();
+      await done;
+    }
     expect(exit).toHaveBeenCalledWith(0);
   });
 

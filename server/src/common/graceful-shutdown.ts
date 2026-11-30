@@ -35,6 +35,11 @@ class ConnectionTracker {
 
   constructor(server: Server) {
     server.on('connection', (socket: Socket) => {
+      // Fastify stops the listener only after the destroy hooks; refuse what arrives meanwhile.
+      if (this.isDraining) {
+        socket.destroy();
+        return;
+      }
       this.owed.set(socket, new Set());
       socket.once('close', () => this.owed.delete(socket));
     });
@@ -46,7 +51,10 @@ class ConnectionTracker {
       if (this.isDraining) closeAfter(response);
       response.once('close', () => {
         responses.delete(response);
-        if (this.isDraining && responses.size === 0) socket.destroy();
+        // `end()`, not `destroy()`: what the socket still buffers (a streamed body, the end of an
+        // SSE stream) is flushed before the FIN. A client that never closes its side is destroyed
+        // at the drain deadline.
+        if (this.isDraining && responses.size === 0) socket.end();
       });
     });
   }
@@ -56,7 +64,11 @@ class ConnectionTracker {
     return this.owed.size;
   }
 
-  /** Closes idle sockets now and the others once their last response is sent. */
+  /**
+   * Closes idle sockets now and the others once their last response is sent. Idle ones are
+   * destroyed like `closeIdleConnections()` does: a request racing in on one is never read, so
+   * it cannot run without its response being delivered.
+   */
   drain(): void {
     this.isDraining = true;
     for (const [socket, responses] of this.owed) {
@@ -81,7 +93,8 @@ function closeAfter(response: ServerResponse): void {
  * `listen()`, so every connection is tracked. The returned `shutdown()`:
  *
  * 1. drains: idle sockets are closed at once, in-flight requests finish and their sockets close
- *    right after the response (`Connection: close`); after `drainMs` the rest are destroyed;
+ *    right after the response (`Connection: close`), new connections are refused; after `drainMs`
+ *    the rest are destroyed;
  * 2. runs `app.close()`: `onModuleDestroy` (ends the live SSE streams, flushes reaction bursts),
  *    then Fastify stops accepting and waits for the drain, then `onApplicationShutdown` closes
  *    Redis and Prisma — after the last request, which may still need them;
@@ -109,12 +122,12 @@ export function prepareGracefulShutdown(
         logger.warn({ openConnections: tracker.size }, 'drain timed out: destroying connections');
         tracker.destroyAll();
       }, drainMs);
+      // Both timers keep the event loop alive on purpose: a hook stuck on a promise with no handle
+      // behind it must still end in exit(1), not in a silent exit 0 once the loop runs dry.
       const hardExit = setTimeout(() => {
         logger.error({ hardExitMs }, 'shutdown hooks did not finish in time: exiting');
         exit(1);
       }, hardExitMs);
-      forceClose.unref();
-      hardExit.unref();
       try {
         await app.close();
       } catch (error) {
