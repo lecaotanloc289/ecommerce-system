@@ -1,8 +1,12 @@
-# Workflow actions are pinned to full commit SHAs (supply-chain hardening); Dependabot proposes
-# the bumps, keeping the `# vX.Y.Z` comment in step with the SHA.
+# Workflow actions are pinned to full commit SHAs and the API base image to a digest (supply-chain
+# hardening); Dependabot proposes the bumps, keeping the `# vX.Y.Z` comment / the tag in step.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /server
     schedule:
       interval: weekly

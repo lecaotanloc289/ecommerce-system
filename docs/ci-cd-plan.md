@@ -52,8 +52,8 @@ Steps:
 
 | Path                              | Purpose                                                                                       |
 | --------------------------------- | --------------------------------------------------------------------------------------------- |
-| `server/Dockerfile`               | Multi-stage Node 24 build → small runtime image                                               |
-| `server/.dockerignore`            | Exclude `node_modules`, `.next`, `dist`, tests, env files                                     |
+| `server/Dockerfile`               | Node 24 (pinned digest) build → production-deps-only runtime, runs as `node`                  |
+| `.dockerignore` (repo root)       | Build context of both Fly images: drops `.env*`, `node_modules`, `dist`, `.git`, `.claude`    |
 | `server/fly.toml`                 | Fly app config (region `sin`, internal port `3001`, health check `/v1/health`)                |
 | `workers/jobs/Dockerfile`         | Node 24 worker image (build context = repo root; `Dockerfile.dockerignore` beside it)         |
 | `workers/jobs/fly.toml`           | Worker Fly app config (region `sin`, no `[http_service]`, `kill_timeout` 90s)                 |
@@ -235,32 +235,34 @@ primary_region = "sin"
   timeout = "5s"
 ```
 
-`server/Dockerfile` outline:
+`server/Dockerfile` outline (build context = repo root, so the root `.dockerignore` applies):
 
 ```dockerfile
-FROM node:24-slim AS base
-RUN corepack enable
-WORKDIR /app
+# Pinned by digest; Dependabot (docker, /server) bumps it.
+FROM node:24-slim@sha256:<digest> AS base
+RUN apt-get install openssl ca-certificates && corepack prepare pnpm@9.15.0 --activate
+WORKDIR /repo
 
-FROM base AS deps
-COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
-COPY server/package.json server/
-COPY packages packages/
-RUN pnpm install --filter @server/api --frozen-lockfile
-
+# The API + its workspace packages (+ root devDeps: tsup).
 FROM base AS build
-COPY --from=deps /app /app
-COPY server server
-COPY tsconfig.base.json .
-RUN pnpm --filter @server/api build
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json turbo.json tsconfig.base.json ./
+COPY packages packages/
+COPY server server/
+RUN pnpm install --frozen-lockfile --filter "@server/api..." --filter "ecommerce-system"
+RUN pnpm --filter @repo/db generate && pnpm --filter "@server/api..." run build
 
+# Same tree, production dependencies only.
+FROM build AS prod
+RUN rm -rf node_modules packages/*/node_modules server/node_modules
+RUN pnpm install --frozen-lockfile --prod --filter "@server/api..." && pnpm --filter @repo/db generate
+
+# Root-owned, read-only files; the process runs as `node`.
 FROM base AS runtime
 ENV NODE_ENV=production PORT=3001
-COPY --from=build /app/server/dist server/dist
-COPY --from=build /app/server/package.json server/
-COPY --from=build /app/node_modules node_modules
-EXPOSE 3001
-CMD ["node", "server/dist/main.js"]
+COPY --from=prod /repo /repo
+WORKDIR /repo/server
+USER node
+CMD ["node", "dist/main.js"]
 ```
 
 ---
@@ -372,7 +374,7 @@ env:
    - Create CF API token + Fly deploy token + add all GitHub repo secrets listed above.
 
 3. Code changes (PR on `dev`)
-   - Add `server/Dockerfile`, `server/.dockerignore`, `server/fly.toml`.
+   - Add `server/Dockerfile`, `.dockerignore` (repo root — the build context), `server/fly.toml`.
    - Add 3 deploy workflows.
    - Update `ci.yml` triggers to `dev` + `prod`.
    - Add `@opennextjs/cloudflare` + `wrangler` to `apps/client` (+ `wrangler.jsonc`, `open-next.config.ts`); add `wrangler` to `apps/admin` devDeps.
