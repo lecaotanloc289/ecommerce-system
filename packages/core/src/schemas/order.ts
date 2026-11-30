@@ -3,8 +3,10 @@ import {
   OrderStatusSchema,
   PaymentProviderSchema,
   PaymentStatusSchema,
+  SubOrderRefundReasonSchema,
   SubOrderStatusSchema,
 } from '../enums';
+import { SUB_ORDER_SLA_KINDS } from '../orders/sla';
 import {
   OrderIdSchema,
   OrderItemIdSchema,
@@ -63,14 +65,34 @@ export const SubOrderSchema = z.object({
   deliveredAt: IsoDateTimeSchema.nullable(),
   completedAt: IsoDateTimeSchema.nullable(),
   cancelledAt: IsoDateTimeSchema.nullable(),
+  /** Why it was refunded before fulfilment (shop reject, buyer cancel, SLA); null otherwise. */
+  refundReason: SubOrderRefundReasonSchema.nullable(),
+  /** Free-text note given with `refundReason` (shop / buyer); null when none. */
+  refundNote: z.string().nullable(),
   createdAt: IsoDateTimeSchema,
 });
 export type SubOrder = z.infer<typeof SubOrderSchema>;
 
-/** Sub-order as the owning vendor sees it: adds the commission snapshot and net payout. */
+export const SubOrderSlaKindSchema = z.enum(SUB_ORDER_SLA_KINDS);
+
+/**
+ * Deadline of the sub-order's current phase (G5): ACCEPT (PAID, refunded by the system after it),
+ * SHIP (PROCESSING, refunded after it) or AUTO_DELIVER (SHIPPED, marked DELIVERED after it).
+ */
+export const SubOrderSlaDeadlineSchema = z.object({
+  kind: SubOrderSlaKindSchema,
+  dueAt: IsoDateTimeSchema,
+});
+export type SubOrderSlaDeadlineView = z.infer<typeof SubOrderSlaDeadlineSchema>;
+
+/**
+ * Sub-order as the owning vendor sees it: adds the commission snapshot, net payout and the
+ * deadline of the current phase (`slaDeadline`, null when the phase has none).
+ */
 export const VendorSubOrderSchema = SubOrderSchema.extend({
   commission: NonNegativeMoneySchema,
   net: NonNegativeMoneySchema,
+  slaDeadline: SubOrderSlaDeadlineSchema.nullable(),
 });
 export type VendorSubOrder = z.infer<typeof VendorSubOrderSchema>;
 
@@ -149,3 +171,49 @@ export const SubOrderShipSchema = z.object({
   trackingNumber: z.string().trim().min(1).max(80),
 });
 export type SubOrderShip = z.infer<typeof SubOrderShipSchema>;
+
+/** Reasons a shop may give when rejecting a paid sub-order (`POST /v1/vendor/sub-orders/:id/reject`). */
+export const VendorRejectReasonSchema = SubOrderRefundReasonSchema.extract([
+  'VENDOR_OUT_OF_STOCK',
+  'VENDOR_CANNOT_SHIP',
+  'VENDOR_PRICING_ERROR',
+  'VENDOR_OTHER',
+]);
+export type VendorRejectReason = z.infer<typeof VendorRejectReasonSchema>;
+
+/** Reasons a buyer may give when cancelling a paid sub-order not yet accepted by the shop. */
+export const CustomerCancelReasonSchema = SubOrderRefundReasonSchema.extract([
+  'CUSTOMER_CHANGED_MIND',
+  'CUSTOMER_ORDERED_BY_MISTAKE',
+  'CUSTOMER_FOUND_BETTER_PRICE',
+  'CUSTOMER_OTHER',
+]);
+export type CustomerCancelReason = z.infer<typeof CustomerCancelReasonSchema>;
+
+export const SUB_ORDER_REFUND_NOTE_MAX_LENGTH = 500;
+
+/** Optional note; blank = absent. Required when the reason is `*_OTHER`. */
+const refundNote = z
+  .string()
+  .trim()
+  .max(SUB_ORDER_REFUND_NOTE_MAX_LENGTH)
+  .optional()
+  .transform((v) => (v === undefined || v === '' ? undefined : v));
+
+function noteRequiredForOther(value: { reason: string; note?: string | undefined }): boolean {
+  return !value.reason.endsWith('_OTHER') || value.note !== undefined;
+}
+
+const NOTE_REQUIRED = { message: 'A note is required for this reason', path: ['note'] };
+
+/** Body of `POST /v1/vendor/sub-orders/:id/reject` (PAID / PROCESSING → REFUNDED, whole sub-order). */
+export const SubOrderRejectSchema = z
+  .object({ reason: VendorRejectReasonSchema, note: refundNote })
+  .refine(noteRequiredForOther, NOTE_REQUIRED);
+export type SubOrderReject = z.infer<typeof SubOrderRejectSchema>;
+
+/** Body of `POST /v1/orders/:orderId/sub-orders/:id/cancel` (PAID → REFUNDED, whole sub-order). */
+export const SubOrderCancelSchema = z
+  .object({ reason: CustomerCancelReasonSchema, note: refundNote })
+  .refine(noteRequiredForOther, NOTE_REQUIRED);
+export type SubOrderCancel = z.infer<typeof SubOrderCancelSchema>;

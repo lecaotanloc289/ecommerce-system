@@ -562,6 +562,16 @@ model SubOrder {
   payoutReleasedAt       DateTime?      @map("payout_released_at")
   createdAt              DateTime       @default(now()) @map("created_at")
   updatedAt              DateTime       @updatedAt @map("updated_at")
+  /// Plan 2026-11-30 G5 — when the sub-order became PAID (start of the accept window). Null before
+  /// payment and on sub-orders that had left PAID before the column existed.
+  paidAt                 DateTime?      @map("paid_at")
+  /// When the shop accepted it (PAID → PROCESSING; start of the ship window).
+  acceptedAt             DateTime?      @map("accepted_at")
+  /// The one "accept soon" reminder went out (SLA job); never sent twice.
+  acceptReminderSentAt   DateTime?      @map("accept_reminder_sent_at")
+  /// Why it was refunded before fulfilment (shop reject, buyer cancel, SLA); null for admin refunds.
+  refundReason           SubOrderRefundReason? @map("refund_reason")
+  refundNote             String?        @map("refund_note")
 
   order             Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
   vendor            Vendor             @relation(fields: [vendorId], references: [id])
@@ -763,6 +773,11 @@ model PlatformSettings {
   liveChatCooldownSeconds           Int        @default(2) @map("live_chat_cooldown_seconds")
   createdAt                         DateTime   @default(now()) @map("created_at")
   updatedAt                         DateTime   @updatedAt @map("updated_at")
+  /// G5 SLA windows: accept a PAID sub-order (hours from paidAt), ship an accepted one (hours from
+  /// acceptedAt), auto-confirm delivery (days from shippedAt).
+  vendorAcceptHours                 Int        @default(48) @map("vendor_accept_hours")
+  vendorShipHours                   Int        @default(72) @map("vendor_ship_hours")
+  autoDeliverDays                   Int        @default(14) @map("auto_deliver_days")
 
   @@map("platform_settings")
 }
@@ -1010,6 +1025,12 @@ model Notification {
   linkPath  String?   @map("link_path")
   readAt    DateTime? @map("read_at")
   createdAt DateTime  @default(now()) @map("created_at")
+  /// G6: what it is about (no default: every writer chooses; CRM rows were backfilled).
+  type      NotificationType
+  /// Storefront (CUSTOMER) or vendor portal (VENDOR).
+  audience  NotificationAudience @default(CUSTOMER)
+  /// Structured payload of non-CRM notifications (@repo/core `NotificationData`, ids only).
+  data      Json?
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   vendor      Vendor?      @relation(fields: [vendorId], references: [id], onDelete: SetNull)
@@ -1018,6 +1039,7 @@ model Notification {
   @@index([userId, createdAt])
   @@index([userId, readAt])
   @@index([vendorId])
+  @@index([userId, audience, createdAt])
   @@map("notifications")
 }
 
@@ -1170,4 +1192,32 @@ model LiveSessionProduct {
   @@id([liveSessionId, productId])
   @@index([productId])
   @@map("live_session_products")
+}
+
+/// Why a sub-order was refunded before fulfilment (plan 2026-11-30 G5); mirrors @repo/core.
+enum SubOrderRefundReason {
+  VENDOR_OUT_OF_STOCK
+  VENDOR_CANNOT_SHIP
+  VENDOR_PRICING_ERROR
+  VENDOR_OTHER
+  CUSTOMER_CHANGED_MIND
+  CUSTOMER_ORDERED_BY_MISTAKE
+  CUSTOMER_FOUND_BETTER_PRICE
+  CUSTOMER_OTHER
+  SLA_ACCEPT_EXPIRED
+  SLA_SHIP_EXPIRED
+}
+
+/// What an in-app notification is about (G6).
+enum NotificationType {
+  CRM
+  ORDER
+  PAYOUT
+  SYSTEM
+}
+
+/// Which surface a notification belongs to (storefront buyer / vendor portal).
+enum NotificationAudience {
+  CUSTOMER
+  VENDOR
 }

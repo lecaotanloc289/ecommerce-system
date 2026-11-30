@@ -152,6 +152,43 @@ export const CrmCampaignScheduledEventSchema = z.object({
 });
 export type CrmCampaignScheduledEvent = z.infer<typeof CrmCampaignScheduledEventSchema>;
 
+/**
+ * `sub-order.accepted` — the shop accepted a paid sub-order (PAID → PROCESSING, plan 2026-11-30
+ * G6: buyer notification). Order aggregate.
+ */
+export const SubOrderAcceptedEventSchema = z.object({
+  orderId: OrderIdSchema,
+  subOrderId: SubOrderIdSchema,
+  customerId: UserIdSchema,
+});
+export type SubOrderAcceptedEvent = z.infer<typeof SubOrderAcceptedEventSchema>;
+
+/**
+ * `sub-order.refunded` — a whole sub-order became REFUNDED (shop reject, buyer cancel, SLA job or
+ * admin refund; D12). The worker notifies the buyer and the shop and emails the buyer; the reason
+ * is re-read from `SubOrder.refundReason`. Written next to `refund.requested` (which only exists
+ * when money must move). Order aggregate.
+ */
+export const SubOrderRefundedEventSchema = z.object({
+  orderId: OrderIdSchema,
+  subOrderId: SubOrderIdSchema,
+  customerId: UserIdSchema,
+  vendorId: VendorIdSchema,
+});
+export type SubOrderRefundedEvent = z.infer<typeof SubOrderRefundedEventSchema>;
+
+/**
+ * `refund.succeeded` — the provider confirmed a refund (Refund PENDING → SUCCEEDED; written by
+ * whichever settles it: the worker's refund handler, `reconcile-pending-refunds` or the API's
+ * Stripe refund webhook). Buyer email. `subOrderId` null = order-level refund. Order aggregate.
+ */
+export const RefundSucceededEventSchema = z.object({
+  refundId: RefundIdSchema,
+  orderId: OrderIdSchema,
+  subOrderId: SubOrderIdSchema.nullable(),
+});
+export type RefundSucceededEvent = z.infer<typeof RefundSucceededEventSchema>;
+
 /** Event type → payload schema, for the dispatcher's handler table. */
 export const OUTBOX_EVENT_SCHEMAS = {
   'order.created': OrderCreatedEventSchema,
@@ -167,5 +204,8 @@ export const OUTBOX_EVENT_SCHEMAS = {
   'vendor.application.rejected': VendorApplicationRejectedEventSchema,
   'vendor.invitation.created': VendorInvitationCreatedEventSchema,
   'crm.campaign.scheduled': CrmCampaignScheduledEventSchema,
+  'sub-order.accepted': SubOrderAcceptedEventSchema,
+  'sub-order.refunded': SubOrderRefundedEventSchema,
+  'refund.succeeded': RefundSucceededEventSchema,
 } as const;
 export type OutboxEventType = keyof typeof OUTBOX_EVENT_SCHEMAS;

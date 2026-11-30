@@ -173,3 +173,37 @@ export const LiveSessionStatus = LiveSessionStatusSchema.enum;
 export const LiveEndReasonSchema = z.enum(['VENDOR', 'DISCONNECT_TIMEOUT', 'TERMINATED']);
 export type LiveEndReason = z.infer<typeof LiveEndReasonSchema>;
 export const LiveEndReason = LiveEndReasonSchema.enum;
+
+/**
+ * Why a sub-order was refunded before fulfilment (plan 2026-11-30 G5): a fixed code, optionally
+ * with a free-text note (`SubOrder.refundNote`). The prefix names who decided — the shop
+ * (`VENDOR_*`, reject), the buyer (`CUSTOMER_*`, cancel) or the SLA job (`SLA_*`). An admin refund
+ * (D12) carries none (its reason is free text on the Refund).
+ */
+export const SubOrderRefundReasonSchema = z.enum([
+  'VENDOR_OUT_OF_STOCK',
+  'VENDOR_CANNOT_SHIP',
+  'VENDOR_PRICING_ERROR',
+  'VENDOR_OTHER',
+  'CUSTOMER_CHANGED_MIND',
+  'CUSTOMER_ORDERED_BY_MISTAKE',
+  'CUSTOMER_FOUND_BETTER_PRICE',
+  'CUSTOMER_OTHER',
+  'SLA_ACCEPT_EXPIRED',
+  'SLA_SHIP_EXPIRED',
+]);
+export type SubOrderRefundReason = z.infer<typeof SubOrderRefundReasonSchema>;
+export const SubOrderRefundReason = SubOrderRefundReasonSchema.enum;
+
+/** What an in-app notification is about (G6). Transactional types need no CRM consent. */
+export const NotificationTypeSchema = z.enum(['CRM', 'ORDER', 'PAYOUT', 'SYSTEM']);
+export type NotificationType = z.infer<typeof NotificationTypeSchema>;
+export const NotificationType = NotificationTypeSchema.enum;
+
+/**
+ * Which surface a notification is for: the storefront (`CUSTOMER` — the user as a buyer) or the
+ * vendor portal (`VENDOR` — the user as shop owner / staff). One user can be both.
+ */
+export const NotificationAudienceSchema = z.enum(['CUSTOMER', 'VENDOR']);
+export type NotificationAudience = z.infer<typeof NotificationAudienceSchema>;
+export const NotificationAudience = NotificationAudienceSchema.enum;

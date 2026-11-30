@@ -222,7 +222,10 @@ describe('crm schemas', () => {
   it('NotificationSchema', () => {
     const ok = {
       id: ULID,
+      type: 'CRM',
+      audience: 'CUSTOMER',
       vendorId: null,
+      data: null,
       title: 't',
       body: 'b',
       linkPath: null,
@@ -362,7 +365,10 @@ describe('review fixes', () => {
   it('notification linkPath / lengths', () => {
     const ok = {
       id: ULID,
+      type: 'CRM',
+      audience: 'CUSTOMER',
       vendorId: null,
+      data: null,
       title: 't',
       body: 'b',
       linkPath: '/shop/a',

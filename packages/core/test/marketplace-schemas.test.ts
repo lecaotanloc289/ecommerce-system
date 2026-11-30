@@ -247,6 +247,8 @@ describe('order', () => {
     deliveredAt: null,
     completedAt: null,
     cancelledAt: null,
+    refundReason: null,
+    refundNote: null,
     createdAt: at,
   };
   const order = {
@@ -466,6 +468,9 @@ describe('platform settings', () => {
       crmVipMinOrders: 3,
       crmMaxCampaignsPerWeek: 2,
       crmMaxMarketingPerCustomerPerWeek: 2,
+      vendorAcceptHours: 48,
+      vendorShipHours: 72,
+      autoDeliverDays: 14,
       updatedAt: at,
     };
     expect(PlatformSettingsSchema.safeParse(full).success).toBe(true);
