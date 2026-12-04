@@ -460,10 +460,12 @@ configured`. The worker does not read `.env`: use Doppler or export.
 
 ## Deploy
 
-Separate Fly app `elma-worker-{dev,prod}` (`fly.toml`: no `[http_service]`, `kill_timeout 90s`),
+dev: separate Fly app `elma-worker-dev` (`fly.toml`: no `[http_service]`, `kill_timeout 90s`); prod: the
+`worker` service of the VPS compose stack (`deploy/vps/compose.yml`, `stop_grace_period 90s`, deployed by
+`.github/workflows/deploy-vps.yml` — see `docs/ci-cd-plan.md` "VPS — prod API + worker"). Both use the
 image from `Dockerfile` (Node 24, build context = repo root, `Dockerfile.dockerignore` beside it;
 keeps the pnpm layout so workspace symlinks + the generated Prisma client resolve).
-`.github/workflows/deploy-worker.yml` deploys on push to `dev` / `prod`. One machine is enough;
+`.github/workflows/deploy-worker.yml` deploys on push to `dev`. One machine is enough;
 more are safe (claims skip locked rows). Migrations are not run by the worker. Redis must be
 durable (see "Live shopping → Known limits"). If a process of the former standalone live outbox
 worker is still running anywhere, stop it once its BullMQ `outbox` queue is empty and before this

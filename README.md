@@ -171,18 +171,19 @@ The docker compose services (Postgres, Redis, RustFS, Mailhog) are published on 
 
 CI/CD is driven by GitHub Actions. Two branches → two environments:
 
-| Branch | Trigger                  | Environment    | Web (Worker)                          | Admin                      | API                     |
-| ------ | ------------------------ | -------------- | ------------------------------------- | -------------------------- | ----------------------- |
-| `dev`  | push (incl. merged PRs)  | **dev**        | `elma-web-dev.<account>.workers.dev`  | `dev.elma-admin.pages.dev` | `elma-api-dev.fly.dev`  |
-| `prod` | push (merged from `dev`) | **production** | `elma-web-prod.<account>.workers.dev` | `elma-admin.pages.dev`     | `elma-api-prod.fly.dev` |
+| Branch | Trigger                  | Environment    | Web (Worker)                          | Admin                      | API                              |
+| ------ | ------------------------ | -------------- | ------------------------------------- | -------------------------- | -------------------------------- |
+| `dev`  | push (incl. merged PRs)  | **dev**        | `elma-web-dev.<account>.workers.dev`  | `dev.elma-admin.pages.dev` | `elma-api-dev.fly.dev`           |
+| `prod` | push (merged from `dev`) | **production** | `elma-web-prod.<account>.workers.dev` | `elma-admin.pages.dev`     | `elma-api.lecaotanloc.dev` (VPS) |
 
 Workflows live in `.github/workflows/`:
 
 - `ci.yml` — lint + typecheck + test + build (runs on PRs + every push to `dev` / `prod`)
 - `deploy-web.yml` — `opennextjs-cloudflare build` → `opennextjs-cloudflare deploy --env <branch>` (Next.js SSR on a Cloudflare Worker, `apps/client/wrangler.jsonc`)
 - `deploy-admin.yml` — `vite build` → `wrangler pages deploy dist` from `apps/admin` (SPA + the `/v1` proxy Pages Function, `apps/admin/wrangler.jsonc`)
-- `deploy-server.yml` — `flyctl deploy --remote-only --app elma-api-${{ github.ref_name }}` → smoke check `/v1/health`
-- `deploy-worker.yml` — `flyctl deploy` of `workers/jobs` (Fly app `elma-worker-{dev,prod}`) on changes under `workers/jobs/**`. `workers/zalo` has no deploy workflow yet.
+- `deploy-server.yml` — dev only: `flyctl deploy --remote-only --app elma-api-dev` → smoke check `/v1/health`
+- `deploy-worker.yml` — dev only: `flyctl deploy` of `workers/jobs` (Fly app `elma-worker-dev`) on changes under `workers/jobs/**`. `workers/zalo` has no deploy workflow yet.
+- `deploy-vps.yml` — prod API + worker: builds both images, pushes them to GHCR, then over SSH runs `prisma migrate deploy` and restarts the docker compose stack (`deploy/vps/compose.yml`, own Postgres + Redis) on the VPS behind Caddy (`elma-api.lecaotanloc.dev`)
 - `e2e.yml` — Playwright flows (`pnpm e2e`) on PRs into `prod` and on manual dispatch
 
 Each deploy workflow only fires when files in the relevant workspace change (path filters).

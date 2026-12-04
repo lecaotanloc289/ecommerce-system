@@ -19,6 +19,6 @@
   "vars": { "API_URL": "http://localhost:3001" },
   "env": {
     "dev": { "vars": { "API_URL": "https://elma-api-dev.fly.dev" } },
-    "prod": { "vars": { "API_URL": "https://elma-api-prod.fly.dev" } },
+    "prod": { "vars": { "API_URL": "https://elma-api.lecaotanloc.dev" } },
   },
 }

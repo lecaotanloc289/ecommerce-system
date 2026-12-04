@@ -1,0 +1,173 @@
+name: Deploy prod API + worker → VPS
+
+# prod only: the API and the outbox worker run on the VPS (docker compose, deploy/vps/compose.yml)
+# next to their own Postgres + Redis. Images are built here, pushed to GHCR and pulled by the VPS;
+# the VPS never builds. Setup + secrets: docs/ci-cd-plan.md "VPS — prod API + worker".
+on:
+  push:
+    branches: [prod]
+    paths:
+      - 'server/**'
+      - 'workers/jobs/**'
+      - 'packages/core/**'
+      - 'packages/db/**'
+      - 'packages/payments/**'
+      - 'packages/streaming/**'
+      - 'packages/i18n/**'
+      - 'packages/config/**'
+      - 'deploy/vps/**'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - 'tsconfig.base.json'
+      - 'turbo.json'
+      - '.github/workflows/deploy-vps.yml'
+  # Manual redeploy; refused on any branch but prod (the jobs check the ref).
+  workflow_dispatch:
+
+# Least privilege for GITHUB_TOKEN while third-party code (actions, install scripts) runs.
+permissions:
+  contents: read
+
+# Never cancel a deploy half-way (migrations may be running); queue the next one instead.
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build + push images
+    # A dispatch from another branch must never ship its code (or migrations) to production.
+    if: github.ref == 'refs/heads/prod'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - image: elma-api
+            dockerfile: server/Dockerfile
+          - image: elma-worker
+            dockerfile: workers/jobs/Dockerfile
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Build context = repo root (the Dockerfiles copy pnpm workspace files). The droplet is amd64.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/lecaotanloc289/${{ matrix.image }}:${{ github.sha }}
+            ghcr.io/lecaotanloc289/${{ matrix.image }}:prod
+          # Links the GHCR package to this repo, so the deploy job's GITHUB_TOKEN may pull it.
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  deploy:
+    name: migrate + restart on the VPS
+    needs: build
+    if: github.ref == 'refs/heads/prod'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Host key pinned (ED25519 of the droplet) instead of trusting whatever answers on first use.
+      # Rebuilt droplet → update the key here (`ssh-keyscan -t ed25519 <ip>`).
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s ssh-ed25519 %s\n' "$SSH_HOST" \
+            'AAAAC3NzaC1lZDI1NTE5AAAAIJbb4dpzITZQ+g1oDZYnBMNedZX2lFyrm7HaHijlf6Lt' > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host vps
+            HostName $SSH_HOST
+            User $SSH_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          EOF
+
+      - name: Upload compose file
+        run: |
+          ssh vps 'install -m 750 -d /srv/apps/elma'
+          scp deploy/vps/compose.yml vps:/srv/apps/elma/compose.yml
+
+      # The job's GITHUB_TOKEN (packages: read) lets the VPS pull the images; it expires with the
+      # job and is logged out again below, so no registry credential stays on the server.
+      - name: Log the VPS in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | ssh vps "docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
+
+      - name: Migrate + restart
+        run: |
+          ssh vps "IMAGE_TAG='${{ github.sha }}' bash -s" <<'EOF'
+          set -euo pipefail
+          cd /srv/apps/elma
+          if [ ! -f .env ]; then
+            echo "::error::/srv/apps/elma/.env is missing on the VPS (docs/ci-cd-plan.md)"
+            exit 1
+          fi
+          export IMAGE_TAG
+          fail() { docker compose ps; docker compose logs --tail 80 api worker; exit 1; }
+          # postgres / redis are digest-pinned in compose.yml: only the app images are pulled.
+          docker compose --profile tools pull --quiet api worker migrate
+          docker compose up -d --wait postgres redis
+          # -T + /dev/null: this script arrives on stdin, which `run` would otherwise consume.
+          docker compose run --rm -T migrate </dev/null
+          docker compose up -d --wait --wait-timeout 180 --remove-orphans api worker || fail
+          # The worker has no healthcheck: make sure it did not crash-loop after starting.
+          sleep 30
+          worker=$(docker compose ps -q worker)
+          state=$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$worker")
+          echo "worker running/restarts: $state"
+          [ "$state" = "true 0" ] || fail
+          docker compose ps
+          printf 'IMAGE_TAG=%s\n' "$IMAGE_TAG" > .deployed
+          # Images unused for 7 days (older releases stay on GHCR for rollbacks).
+          docker image prune -af --filter 'until=168h' >/dev/null
+          EOF
+
+      - name: Log the VPS out of GHCR
+        if: always()
+        run: ssh vps 'docker logout ghcr.io' || true
+
+      # Public check through Caddy; skipped until the repo variable VPS_API_URL is set
+      # (e.g. https://api.example.com).
+      - name: Smoke check
+        if: vars.VPS_API_URL != ''
+        run: |
+          for i in 1 2 3 4 5; do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" "${{ vars.VPS_API_URL }}/v1/health" || true)
+            echo "attempt $i → HTTP $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 6
+          done
+          echo "Health check never returned 200"
+          exit 1

@@ -13,15 +13,15 @@ Goal: every push to `dev` triggers a build + deploy of all 3 to the **dev enviro
 
 Chosen stack (per user answers):
 
-| Concern                    | Platform                                                                                      |
-| -------------------------- | --------------------------------------------------------------------------------------------- |
-| `apps/client` (storefront) | **Cloudflare Workers** — Next.js SSR via `@opennextjs/cloudflare` (subdomain `*.workers.dev`) |
-| `apps/admin`               | **Cloudflare Pages** (subdomain `*.pages.dev`)                                                |
-| `server`                   | **Fly.io** Docker (subdomain `*.fly.dev`)                                                     |
-| `workers/jobs`             | **Fly.io** Docker, separate app `elma-worker-{dev,prod}`, no HTTP service                     |
-| Postgres                   | **Neon** — DB branches per env                                                                |
-| Redis                      | **Upstash** — 2 separate databases                                                            |
-| Secrets                    | GitHub Actions repo secrets, mirrored to Fly via `fly secrets set`                            |
+| Concern                    | Platform                                                                                       |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `apps/client` (storefront) | **Cloudflare Workers** — Next.js SSR via `@opennextjs/cloudflare` (subdomain `*.workers.dev`)  |
+| `apps/admin`               | **Cloudflare Pages** (subdomain `*.pages.dev`)                                                 |
+| `server`                   | dev: **Fly.io** Docker (`elma-api-dev.fly.dev`); prod: **VPS** (see "VPS — prod API + worker") |
+| `workers/jobs`             | dev: **Fly.io** Docker app `elma-worker-dev`, no HTTP service; prod: **VPS**                   |
+| Postgres                   | dev: **Neon**; prod: Postgres 16 container on the VPS                                          |
+| Redis                      | dev: **Upstash**; prod: Redis 7 container on the VPS                                           |
+| Secrets                    | GitHub Actions repo secrets, mirrored to Fly via `fly secrets set`                             |
 
 ---
 
@@ -176,7 +176,59 @@ The old `https://elma-api-<env>.fly.dev/v1/auth/<provider>/callback` entries can
 
 ---
 
-## Fly.io — apps to create
+## VPS — prod API + worker
+
+Decided 2026-12-04: production `server` + `workers/jobs` run on a DigitalOcean droplet (`178.128.214.11`,
+Ubuntu 26.04, 1 vCPU / 1 GB RAM + 2 GB swap, Docker + Compose) instead of Fly; Postgres and Redis run
+there too. The storefront and admin stay on Cloudflare. Fly (`deploy-server.yml`, `deploy-worker.yml`) now
+deploys `dev` only.
+
+- **Layout on the VPS:** `/srv/apps/caddy` — the VPS-wide Caddy reverse proxy (ports 80/443, automatic
+  HTTPS), joined to the external docker network `web`; `/srv/apps/elma` — `compose.yml` (copied from
+  `deploy/vps/compose.yml` on every deploy), `.env` (runtime secrets, mode 600, **only on the VPS**),
+  `.deployed` (last deployed `IMAGE_TAG`). Services: `postgres`, `redis` (`noeviction`, AOF), `api`
+  (container `elma-api`, on `web` so Caddy reaches `elma-api:3001`), `worker`, and the one-off `migrate`
+  (profile `tools`). Postgres / Redis publish no ports and are pinned by digest (bump them on purpose).
+  `TRUSTED_PROXY_HOPS=1` (Caddy). Prisma pools: api `connection_limit=5`, worker 7
+  (`3 × OUTBOX_CONCURRENCY + 1`). Memory limits and Node heaps are in the compose header comment.
+- **Workflow `deploy-vps.yml`** (push to `prod` touching the API / worker / their packages / root build
+  files, or manual dispatch — both jobs refuse any ref but `prod`): builds `ghcr.io/lecaotanloc289/elma-api`
+  and `…/elma-worker` (tags `<sha>` + `prod`, GHA layer cache, `org.opencontainers.image.source` label so
+  the packages are linked to the repo) → SSH with the pinned ED25519 host key → copies `compose.yml` → logs
+  the VPS in to GHCR with the job's short-lived `GITHUB_TOKEN` (logged out at the end) → pulls the app
+  images → `up --wait postgres redis` → `run --rm -T migrate` (`prisma migrate deploy`) →
+  `up --wait api worker` (api must turn healthy on `/v1/health`) → 30 s later the worker must still be
+  running with 0 restarts (it has no healthcheck) — on any failure the step prints `ps` + the last 80 log
+  lines and fails → removes images unused for 7 days. Never cancelled mid-run. Then a public smoke check
+  of `$VPS_API_URL/v1/health` (repo variable, skipped when unset).
+- **GitHub secrets:** `SSH_HOST`, `SSH_USER`, `SSH_KEY` (private key whose public half is the
+  `gh-actions-deploy` entry in the VPS `authorized_keys`). Rebuilt droplet → update the pinned host key in
+  the workflow (`ssh-keyscan -t ed25519 <ip>`).
+- **`.env` on the VPS:** `POSTGRES_PASSWORD`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`,
+  `CRM_UNSUBSCRIBE_SECRET`, `API_PROXY_SECRET`, `SSR_CLIENT_KEY` were generated on the server (copy the last
+  two to the storefront Worker / admin Pages project). Everything the API and worker require in production
+  must be filled in before they boot: the public origins (`API_PUBLIC_URL`, `WEB_ORIGIN`, `ADMIN_ORIGIN`,
+  `OAUTH_CALLBACK_ORIGIN_WEB|ADMIN`, `AUTH_REDIRECT_URL_WEB|ADMIN`), Google + Facebook OAuth, S3 / R2
+  (`S3_*`, `MEDIA_PUBLIC_BASE_URL`), Cloudflare Stream (`LIVE_STREAM_PROVIDER=cloudflare` + `CLOUDFLARE_*`),
+  SMTP; VNPay / Stripe keys are optional. `DATABASE_URL`, `REDIS_URL`, `NODE_ENV`, `PORT` and
+  `TRUSTED_PROXY_HOPS` come from `compose.yml`. `POSTGRES_PASSWORD` is put into a URL unencoded: keep it
+  hex / base64url. After editing: `cd /srv/apps/elma && docker compose up -d`.
+- **Domain:** `elma-api.lecaotanloc.dev` (zone `lecaotanloc.dev` on Cloudflare DNS). A record → the
+  droplet IP, **DNS only** (grey cloud): Caddy gets the Let's Encrypt certificate itself, and a Cloudflare
+  proxy hop would break `TRUSTED_PROXY_HOPS=1`. Caddy site block in `/srv/apps/caddy/Caddyfile`
+  (`elma-api.lecaotanloc.dev { reverse_proxy elma-api:3001 }`; after an edit:
+  `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`). The same origin is the prod
+  `API_URL` in `apps/client/wrangler.jsonc` + `deploy-web.yml`, `API_ORIGIN` (production) in
+  `apps/admin/wrangler.jsonc`, `API_PUBLIC_URL` in the VPS `.env` and the repo variable `VPS_API_URL`.
+  Changing it means updating all of them.
+- **Rollback:** `cd /srv/apps/elma && IMAGE_TAG=<older sha> docker compose up -d api worker` (images used in
+  the last 7 days stay on the VPS; an older sha is pulled from GHCR — `docker login ghcr.io` with a token
+  that can read the package first). Migrations are forward-only, so roll back code only
+  across releases that did not migrate.
+- **Backups:** not automated yet — `docker compose exec postgres pg_dump -U elma elma | gzip > …` until a
+  scheduled dump / droplet backups are set up.
+
+## Fly.io — apps to create (dev)
 
 ```bash
 fly launch --no-deploy --name elma-api-dev  --region sin --copy-config server/fly.toml
@@ -340,7 +392,7 @@ The frontends no longer get a public API URL at build time (`NEXT_PUBLIC_API_URL
 ```yaml
 # deploy-web.yml — for `next build` only; the Worker reads API_URL from apps/client/wrangler.jsonc vars
 env:
-  API_URL: https://elma-api-${{ github.ref_name }}.fly.dev
+  API_URL: ${{ github.ref_name == 'prod' && 'https://elma-api.lecaotanloc.dev' || 'https://elma-api-dev.fly.dev' }}
 ```
 
 `apps/admin/wrangler.jsonc` holds `API_ORIGIN` for the Pages `preview` / `production` environments. `API_PROXY_SECRET` and the `OAUTH_CALLBACK_ORIGIN_*` values are set directly on Fly / the Worker / the Pages project (see "Same-origin `/v1` proxies"), not through GitHub secrets.
@@ -441,7 +493,7 @@ After merging `dev → prod`:
 
 ```bash
 gh run watch
-curl -sS https://elma-api-prod.fly.dev/v1/health
+curl -sS https://elma-api.lecaotanloc.dev/v1/health
 curl -sS -o /dev/null -w "%{http_code}\n" https://elma-web-prod.<account>.workers.dev/vi
 curl -sS -o /dev/null -w "%{http_code}\n" https://elma-admin.pages.dev/
 ```
@@ -482,4 +534,4 @@ Rollback drill: revert the last commit on `prod` and push — workflow redeploys
 | ---------- | -------------------------------------------- | --------------------------------------------- |
 | Storefront | `https://elma-web-dev.<account>.workers.dev` | `https://elma-web-prod.<account>.workers.dev` |
 | Admin      | `https://dev.elma-admin.pages.dev`           | `https://elma-admin.pages.dev`                |
-| API        | `https://elma-api-dev.fly.dev`               | `https://elma-api-prod.fly.dev`               |
+| API        | `https://elma-api-dev.fly.dev`               | `https://elma-api.lecaotanloc.dev` (VPS)      |

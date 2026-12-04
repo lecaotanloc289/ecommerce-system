@@ -1,8 +1,9 @@
-name: Deploy server → Fly.io
+name: Deploy dev server → Fly.io
 
 on:
   push:
-    branches: [dev, prod]
+    # prod runs on the VPS (deploy-vps.yml).
+    branches: [dev]
     paths:
       - 'server/**'
       - 'packages/core/**'

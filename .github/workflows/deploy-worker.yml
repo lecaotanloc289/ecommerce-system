@@ -1,8 +1,9 @@
-name: Deploy worker → Fly.io
+name: Deploy dev worker → Fly.io
 
 on:
   push:
-    branches: [dev, prod]
+    # prod runs on the VPS (deploy-vps.yml).
+    branches: [dev]
     paths:
       - 'workers/jobs/**'
       - 'packages/core/**'

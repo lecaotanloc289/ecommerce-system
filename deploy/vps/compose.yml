@@ -1,0 +1,137 @@
+# Production stack on the VPS (docs/ci-cd-plan.md "VPS — prod API + worker").
+# Lives at /srv/apps/elma/compose.yml on the server; `.github/workflows/deploy-vps.yml` copies it on
+# every deploy and runs it with IMAGE_TAG = the commit sha. Secrets come from /srv/apps/elma/.env
+# (created by hand on the VPS, never committed): compose reads it for ${…} interpolation and passes
+# it to the API and the worker as their environment. `environment:` below wins over `.env`.
+# POSTGRES_PASSWORD goes into a URL unencoded: keep it hex / base64url.
+#
+# Memory (1 GB droplet + 2 GB swap; mem_limit also allows as much swap again): postgres 256 MB,
+# redis 96 MB, api 320 MB, worker 256 MB, one-off migrate 256 MB. Node heaps stay well below the
+# limits — Prisma's query engine, Fastify and Node itself live outside the V8 heap.
+# The reverse proxy is the VPS-wide Caddy (/srv/apps/caddy): it joins the external `web` network and
+# proxies elma-api.lecaotanloc.dev to `elma-api:3001`.
+name: elma
+
+x-app-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://elma:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/elma?schema=public
+  REDIS_URL: redis://redis:6379
+
+services:
+  postgres:
+    # Pinned by digest (multi-arch index of postgres:16-alpine): a deploy never upgrades it silently.
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: elma
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: elma
+    # Sized for a 1 GB host; api (5) + worker (7) + migrate pools stay far below max_connections.
+    command: postgres -c shared_buffers=64MB -c max_connections=40 -c effective_cache_size=192MB
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U elma -d elma']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 256m
+    networks: [internal]
+
+  redis:
+    # Pinned by digest (multi-arch index of redis:7-alpine).
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    restart: unless-stopped
+    # BullMQ needs noeviction; AOF keeps refresh-token sessions and queues across restarts.
+    # maxmemory leaves headroom under mem_limit for the AOF rewrite fork.
+    command: redis-server --appendonly yes --maxmemory 48mb --maxmemory-policy noeviction
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 96m
+    networks: [internal]
+
+  # One-off: `docker compose run --rm -T migrate` (the deploy workflow runs it before `up`).
+  migrate:
+    image: ghcr.io/lecaotanloc289/elma-api:${IMAGE_TAG:-prod}
+    profiles: [tools]
+    working_dir: /repo/packages/db
+    command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
+    environment:
+      <<: *app-env
+      # schema.prisma reads it; `migrate deploy` never uses a shadow database.
+      SHADOW_DATABASE_URL: postgresql://elma:${POSTGRES_PASSWORD}@postgres:5432/elma?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 256m
+    networks: [internal]
+
+  api:
+    image: ghcr.io/lecaotanloc289/elma-api:${IMAGE_TAG:-prod}
+    container_name: elma-api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgresql://elma:${POSTGRES_PASSWORD}@postgres:5432/elma?schema=public&connection_limit=5
+      PORT: '3001'
+      # One proxy (Caddy) appends X-Forwarded-For; see server/CLAUDE.md "Client IP".
+      TRUSTED_PROXY_HOPS: '1'
+      NODE_OPTIONS: --max-old-space-size=192
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    # Graceful drain (src/common/graceful-shutdown.ts) needs up to 25 s after SIGTERM.
+    stop_grace_period: 30s
+    mem_limit: 320m
+    networks: [internal, web]
+
+  worker:
+    image: ghcr.io/lecaotanloc289/elma-worker:${IMAGE_TAG:-prod}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      <<: *app-env
+      # 3 × OUTBOX_CONCURRENCY + 1 (workers/jobs/CLAUDE.md, live shopping).
+      DATABASE_URL: postgresql://elma:${POSTGRES_PASSWORD}@postgres:5432/elma?schema=public&connection_limit=7
+      OUTBOX_CONCURRENCY: '2'
+      NODE_OPTIONS: --max-old-space-size=144
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # No healthcheck (no HTTP): the deploy workflow checks it is still running, not restarting,
+    # 30 s after start.
+    # Lets the in-flight batch finish (SIGTERM → stop claiming → exit).
+    stop_grace_period: 90s
+    mem_limit: 256m
+    networks: [internal]
+
+volumes:
+  pgdata:
+  redisdata:
+
+networks:
+  internal:
+  web:
+    external: true

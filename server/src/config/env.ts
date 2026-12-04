@@ -85,7 +85,7 @@ export const EnvSchema = z
     RATE_LIMIT_UNSUBSCRIBE_MAX: z.coerce.number().int().positive().default(60),
     RATE_LIMIT_WINDOW: DurationSchema.default(60),
     /**
-     * Reverse proxies in front of the API that append to X-Forwarded-For (Fly.io edge = 1).
+     * Reverse proxies in front of the API that append to X-Forwarded-For (Fly.io edge = 1, Caddy on the VPS = 1).
      * Decides which entry is the client IP for rate limiting; 0 = use the socket peer.
      */
     TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).default(0),

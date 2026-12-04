@@ -205,11 +205,11 @@ are gated in the page (the API enforces them too).
 
 ## Env
 
-| Var                | Where                                            | Notes                                                                                                                                                                        |
-| ------------------ | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_API_URL`     | build time (bundle, **public**)                  | API **origin** (no `/v1`; a trailing `/v1` is stripped). Unset: the dev server uses `http://localhost:3001`, a production build uses `''` = `/v1` on the admin's own origin  |
-| `API_ORIGIN`       | Pages Function (`wrangler.jsonc` `vars` per env) | Where the `/v1` proxy forwards to: `preview` → `https://elma-api-dev.fly.dev`, `production` → `https://elma-api-prod.fly.dev`; top-level `http://localhost:3001` (pages dev) |
-| `API_PROXY_SECRET` | Pages Function (secret, per env)                 | Same value as the API's `API_PROXY_SECRET`; lets the API rate-limit by the user's IP instead of Cloudflare's egress IP. `wrangler pages secret put`, or `.dev.vars` locally  |
+| Var                | Where                                            | Notes                                                                                                                                                                                 |
+| ------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_URL`     | build time (bundle, **public**)                  | API **origin** (no `/v1`; a trailing `/v1` is stripped). Unset: the dev server uses `http://localhost:3001`, a production build uses `''` = `/v1` on the admin's own origin           |
+| `API_ORIGIN`       | Pages Function (`wrangler.jsonc` `vars` per env) | Where the `/v1` proxy forwards to: `preview` → `https://elma-api-dev.fly.dev`, `production` → `https://elma-api.lecaotanloc.dev` (VPS); top-level `http://localhost:3001` (pages dev) |
+| `API_PROXY_SECRET` | Pages Function (secret, per env)                 | Same value as the API's `API_PROXY_SECRET`; lets the API rate-limit by the user's IP instead of Cloudflare's egress IP. `wrangler pages secret put`, or `.dev.vars` locally           |
 
 Vite reads `.env*` from the repo root (`envDir` in `vite.config.ts`). Anything `VITE_*` is public — never
 put a secret there.
