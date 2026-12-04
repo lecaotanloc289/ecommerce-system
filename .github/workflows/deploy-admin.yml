@@ -48,7 +48,7 @@ jobs:
       # Run from apps/admin: wrangler picks up `functions/` (the /v1 proxy) and `wrangler.jsonc`
       # (API_ORIGIN per environment) from the working directory, not from the deployed folder.
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
