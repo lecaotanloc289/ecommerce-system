@@ -113,10 +113,18 @@ jobs:
             ServerAliveInterval 30
           EOF
 
-      - name: Upload compose file
+      # .env first: if Doppler is unreachable nothing on the VPS changes (not even compose.yml).
+      - name: Render .env from Doppler
         run: |
           ssh vps 'install -m 750 -d /srv/apps/elma'
-          scp deploy/vps/compose.yml vps:/srv/apps/elma/compose.yml
+          scp deploy/vps/sync-env.sh vps:/srv/apps/elma/sync-env.sh
+          if ! ssh vps 'chmod 750 /srv/apps/elma/sync-env.sh && /srv/apps/elma/sync-env.sh'; then
+            echo "::error::could not render .env from Doppler (docs/ci-cd-plan.md \"VPS — prod API + worker\")"
+            exit 1
+          fi
+
+      - name: Upload compose file
+        run: scp deploy/vps/compose.yml vps:/srv/apps/elma/compose.yml
 
       # The job's GITHUB_TOKEN (packages: read) lets the VPS pull the images; it expires with the
       # job and is logged out again below, so no registry credential stays on the server.
@@ -130,10 +138,6 @@ jobs:
           ssh vps "IMAGE_TAG='${{ github.sha }}' bash -s" <<'EOF'
           set -euo pipefail
           cd /srv/apps/elma
-          if [ ! -f .env ]; then
-            echo "::error::/srv/apps/elma/.env is missing on the VPS (docs/ci-cd-plan.md)"
-            exit 1
-          fi
           export IMAGE_TAG
           fail() { docker compose ps; docker compose logs --tail 80 api worker; exit 1; }
           # postgres / redis are digest-pinned in compose.yml: only the app images are pulled.

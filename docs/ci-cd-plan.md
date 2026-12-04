@@ -185,8 +185,10 @@ deploys `dev` only.
 
 - **Layout on the VPS:** `/srv/apps/caddy` — the VPS-wide Caddy reverse proxy (ports 80/443, automatic
   HTTPS), joined to the external docker network `web`; `/srv/apps/elma` — `compose.yml` (copied from
-  `deploy/vps/compose.yml` on every deploy), `.env` (runtime secrets, mode 600, **only on the VPS**),
-  `.deployed` (last deployed `IMAGE_TAG`). Services: `postgres`, `redis` (`noeviction`, AOF), `api`
+  `deploy/vps/compose.yml` on every deploy), `sync-env.sh` (same, from `deploy/vps/`), `.doppler-token`
+  (read-only Doppler service token for `elma-ecommerce` / `prd`, mode 600, **only on the VPS**), `.env`
+  (rendered from Doppler by `sync-env.sh`, mode 600; the previous one is kept as `.env.prev`), `.deployed`
+  (last deployed `IMAGE_TAG`). Services: `postgres`, `redis` (`noeviction`, AOF), `api`
   (container `elma-api`, on `web` so Caddy reaches `elma-api:3001`), `worker`, and the one-off `migrate`
   (profile `tools`). Postgres / Redis publish no ports and are pinned by digest (bump them on purpose).
   `TRUSTED_PROXY_HOPS=1` (Caddy). Prisma pools: api `connection_limit=5`, worker 7
@@ -194,8 +196,8 @@ deploys `dev` only.
 - **Workflow `deploy-vps.yml`** (push to `prod` touching the API / worker / their packages / root build
   files, or manual dispatch — both jobs refuse any ref but `prod`): builds `ghcr.io/lecaotanloc289/elma-api`
   and `…/elma-worker` (tags `<sha>` + `prod`, GHA layer cache, `org.opencontainers.image.source` label so
-  the packages are linked to the repo) → SSH with the pinned ED25519 host key → copies `compose.yml` → logs
-  the VPS in to GHCR with the job's short-lived `GITHUB_TOKEN` (logged out at the end) → pulls the app
+  the packages are linked to the repo) → SSH with the pinned ED25519 host key → copies `sync-env.sh` and
+  renders `.env` from Doppler (on failure nothing on the VPS changes) → copies `compose.yml` → logs the VPS in to GHCR with the job's short-lived `GITHUB_TOKEN` (logged out at the end) → pulls the app
   images → `up --wait postgres redis` → `run --rm -T migrate` (`prisma migrate deploy`) →
   `up --wait api worker` (api must turn healthy on `/v1/health`) → 30 s later the worker must still be
   running with 0 restarts (it has no healthcheck) — on any failure the step prints `ps` + the last 80 log
@@ -204,15 +206,31 @@ deploys `dev` only.
 - **GitHub secrets:** `SSH_HOST`, `SSH_USER`, `SSH_KEY` (private key whose public half is the
   `gh-actions-deploy` entry in the VPS `authorized_keys`). Rebuilt droplet → update the pinned host key in
   the workflow (`ssh-keyscan -t ed25519 <ip>`).
-- **`.env` on the VPS:** `POSTGRES_PASSWORD`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`,
-  `CRM_UNSUBSCRIBE_SECRET`, `API_PROXY_SECRET`, `SSR_CLIENT_KEY` were generated on the server (copy the last
-  two to the storefront Worker / admin Pages project). Everything the API and worker require in production
-  must be filled in before they boot: the public origins (`API_PUBLIC_URL`, `WEB_ORIGIN`, `ADMIN_ORIGIN`,
+- **Runtime env = Doppler `elma-ecommerce` / `prd`** (workplace "chillchill"; `doppler.yaml` links the
+  repo to the same project). Edit secrets there, never `.env` on the VPS (the next deploy overwrites it);
+  to apply without a deploy: `/srv/apps/elma/sync-env.sh && cd /srv/apps/elma && docker compose up -d`.
+  `sync-env.sh` downloads the config through the Doppler API with `.doppler-token`, writes every key
+  single-quoted (compose then reads `$` / `#` literally) and drops `DOPPLER_*` and the keys in its
+  `SKIP_KEYS` (`PG_CA_CERT`, unused here). It **fails and keeps the old `.env`** when Doppler is unreachable,
+  `POSTGRES_PASSWORD` is missing, or a value holds a newline or a single quote (the error names the key);
+  the previous file is kept as `.env.prev` (mode 600). The service token was created once with
+  `doppler configs tokens create vps-elma-api --project elma-ecommerce --config prd --plain` and written
+  to `/srv/apps/elma/.doppler-token` (mode 600); a new droplet needs the same.
+  Older keys of that config are reused through Doppler references instead of copies:
+  `GOOGLE_OAUTH_CLIENT_ID|SECRET` = `${GOOGLE_CLIENT_ID|SECRET}`, `S3_ENDPOINT` / `S3_ACCESS_KEY_ID` /
+  `S3_SECRET_ACCESS_KEY` / `MEDIA_PUBLIC_BASE_URL` / `S3_BUCKET_MEDIA` = `${R2_ENDPOINT}` / … /
+  `${R2_PUBLIC_BASE_URL}` / `${R2_BUCKET}`, `CLOUDFLARE_STREAM_ACCOUNT_ID` = `${CLOUDFLARE_ACCOUNT_ID}`.
+  `S3_BUCKET_KYC` = `elma-ecommerce-kyc` (private R2 bucket, APAC, created 2026-12-04; the media bucket is
+  `${R2_BUCKET}`). `POSTGRES_PASSWORD`,
+  `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CRM_UNSUBSCRIBE_SECRET`, `API_PROXY_SECRET`, `SSR_CLIENT_KEY`
+  were generated on the server and moved into Doppler (copy the last two to the storefront Worker / admin
+  Pages project; changing `POSTGRES_PASSWORD` in Doppler does not change the existing database role).
+  Everything the API and worker require in production must be set before they boot: the public origins (`API_PUBLIC_URL`, `WEB_ORIGIN`, `ADMIN_ORIGIN`,
   `OAUTH_CALLBACK_ORIGIN_WEB|ADMIN`, `AUTH_REDIRECT_URL_WEB|ADMIN`), Google + Facebook OAuth, S3 / R2
   (`S3_*`, `MEDIA_PUBLIC_BASE_URL`), Cloudflare Stream (`LIVE_STREAM_PROVIDER=cloudflare` + `CLOUDFLARE_*`),
   SMTP; VNPay / Stripe keys are optional. `DATABASE_URL`, `REDIS_URL`, `NODE_ENV`, `PORT` and
-  `TRUSTED_PROXY_HOPS` come from `compose.yml`. `POSTGRES_PASSWORD` is put into a URL unencoded: keep it
-  hex / base64url. After editing: `cd /srv/apps/elma && docker compose up -d`.
+  `TRUSTED_PROXY_HOPS` come from `compose.yml` and win over the same keys in Doppler (its `DATABASE_URL`
+  is ignored on the VPS). `POSTGRES_PASSWORD` is put into a URL unencoded: keep it hex / base64url.
 - **Domain:** `elma-api.lecaotanloc.dev` (zone `lecaotanloc.dev` on Cloudflare DNS). A record → the
   droplet IP, **DNS only** (grey cloud): Caddy gets the Let's Encrypt certificate itself, and a Cloudflare
   proxy hop would break `TRUSTED_PROXY_HOPS=1`. Caddy site block in `/srv/apps/caddy/Caddyfile`

@@ -3,7 +3,7 @@
 # via `doppler run`, so there is no local .env to maintain.
 #
 # Local link (one-time, picks the `dev` config):
-#   doppler setup --no-interactive --project ecommerce --config dev
+#   doppler setup --no-interactive --project elma-ecommerce --config dev
 # or non-interactively with a service token:
 #   export DOPPLER_TOKEN=dp.st.dev.xxxxx
 #
@@ -11,5 +11,5 @@
 #   dev  branch → config `dev`
 #   prod branch → config `prd`
 setup:
-  project: ecommerce
+  project: elma-ecommerce
   config: dev

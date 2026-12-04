@@ -1,8 +1,9 @@
 # Production stack on the VPS (docs/ci-cd-plan.md "VPS — prod API + worker").
 # Lives at /srv/apps/elma/compose.yml on the server; `.github/workflows/deploy-vps.yml` copies it on
-# every deploy and runs it with IMAGE_TAG = the commit sha. Secrets come from /srv/apps/elma/.env
-# (created by hand on the VPS, never committed): compose reads it for ${…} interpolation and passes
-# it to the API and the worker as their environment. `environment:` below wins over `.env`.
+# every deploy and runs it with IMAGE_TAG = the commit sha. Secrets come from /srv/apps/elma/.env,
+# rendered from Doppler (elma-ecommerce / prd) by sync-env.sh: compose reads it for ${…}
+# interpolation and passes it to the API and the worker as their environment. `environment:` below
+# wins over `.env`.
 # POSTGRES_PASSWORD goes into a URL unencoded: keep it hex / base64url.
 #
 # Memory (1 GB droplet + 2 GB swap; mem_limit also allows as much swap again): postgres 256 MB,
