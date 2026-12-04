@@ -4,7 +4,7 @@
 # ---------- base ----------
 # Pinned by digest (multi-arch index of node:24-slim): a rebuild never pulls a different image.
 # Dependabot (docker, `/server`) proposes digest bumps.
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS base
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS base
 # Prisma's query engine needs OpenSSL.
 RUN apt-get update -y \
     && apt-get install -y --no-install-recommends openssl ca-certificates \
