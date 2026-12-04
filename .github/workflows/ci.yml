@@ -47,7 +47,7 @@ jobs:
           unpinned=$(grep -rnE '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*[^.[:space:]]' .github/workflows | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)
           if [ -n "$unpinned" ]; then echo "Pin these actions to a full commit SHA:"; echo "$unpinned"; exit 1; fi
 
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
