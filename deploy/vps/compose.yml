@@ -63,8 +63,9 @@ services:
     command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
     environment:
       <<: *app-env
-      # schema.prisma reads it; `migrate deploy` never uses a shadow database.
-      SHADOW_DATABASE_URL: postgresql://elma:${POSTGRES_PASSWORD}@postgres:5432/elma?schema=public
+      # schema.prisma reads it; `migrate deploy` never connects to it, but Prisma refuses a shadow
+      # URL equal to DATABASE_URL — hence a database name that does not exist.
+      SHADOW_DATABASE_URL: postgresql://elma:${POSTGRES_PASSWORD}@postgres:5432/elma_shadow_unused?schema=public
     depends_on:
       postgres:
         condition: service_healthy
