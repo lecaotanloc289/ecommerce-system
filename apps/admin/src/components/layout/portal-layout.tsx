@@ -14,6 +14,7 @@ import { useCurrentUser } from '@/auth/session';
 import { LocaleSwitcher } from '@/components/locale-switcher';
 import { useT } from '@/i18n/use-locale';
 import type { PortalConfig } from '@/router/portals';
+import { NotificationBell } from './notification-bell';
 import { SidebarNav } from './sidebar-nav';
 import { UserMenu } from './user-menu';
 
@@ -93,6 +94,7 @@ export function PortalLayout({ config }: { config: PortalConfig }) {
                 <span className="hidden lg:inline">{t('admin.portal.switch')}</span>
               </Link>
             ) : null}
+            {config.portal === 'vendor' ? <NotificationBell /> : null}
             <LocaleSwitcher />
             <UserMenu />
           </div>

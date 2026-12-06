@@ -21,6 +21,7 @@ import {
   VendorApplicationSchema,
   type VendorApprove,
   type VendorReject,
+  SELLER_AGREEMENT_VERSION,
 } from '@repo/core';
 import { ApplicationStatus, VendorStatus, type Prisma } from '@repo/db';
 import { ulid } from 'ulid';
@@ -56,10 +57,11 @@ function toApplication(row: Prisma.VendorApplicationGetPayload<object>): VendorA
     status: row.status,
     displayName: row.displayName,
     slug: row.slug,
-    businessLicenseKey: row.businessLicenseUrl,
+    // '' = erased with the applicant's account (decision G7).
+    businessLicenseKey: row.businessLicenseUrl || null,
     taxId: row.taxId,
     nationalIdNumber: row.nationalIdNumber,
-    nationalIdKey: row.nationalIdUrl,
+    nationalIdKey: row.nationalIdUrl || null,
     bankName: row.bankName,
     bankAccountNumber: row.bankAccountNumber,
     accountHolder: row.accountHolder,
@@ -67,6 +69,7 @@ function toApplication(row: Prisma.VendorApplicationGetPayload<object>): VendorA
     reviewedAt: row.reviewedAt?.toISOString() ?? null,
     rejectReason: row.rejectReason,
     createdAt: row.createdAt.toISOString(),
+    sellerAgreementVersion: row.sellerAgreementVersion,
   });
 }
 
@@ -109,6 +112,10 @@ export class VendorApplicationsService {
     const nationalIdKey = this.storage.assertOwnedKey(input.nationalIdKey, owner);
 
     if (businessLicenseKey === nationalIdKey) throw new DomainError('upload.error.invalid-key');
+    // Decision G7: the applicant must have accepted the seller agreement shown to them.
+    if (input.sellerAgreementVersion !== SELLER_AGREEMENT_VERSION) {
+      throw new DomainError('terms.error.version-mismatch', { current: SELLER_AGREEMENT_VERSION });
+    }
 
     return this.prisma.client.$transaction(async (tx) => {
       // Serialises the caller's applications so two concurrent submits cannot both be PENDING.
@@ -144,6 +151,8 @@ export class VendorApplicationsService {
           bankName: input.bankName,
           bankAccountNumber: input.bankAccountNumber,
           accountHolder: input.accountHolder,
+          sellerAgreementVersion: input.sellerAgreementVersion,
+          sellerAgreementAcceptedAt: new Date(),
         },
       });
       return VendorApplicationListItemSchema.parse(
@@ -184,9 +193,11 @@ export class VendorApplicationsService {
     if (!row) throw new DomainError('common.error.not-found');
     // Audit trail for reads of full KYC data (ids only, never values).
     this.logger.log({ reviewerId, applicationId: id }, 'vendor application KYC viewed');
+    // An empty key = the document was erased with the applicant's account (decision G7).
+    const presign = (key: string) => (key === '' ? null : this.storage.presignGet(key));
     const [businessLicenseUrl, nationalIdUrl] = await Promise.all([
-      this.storage.presignGet(row.businessLicenseUrl),
-      this.storage.presignGet(row.nationalIdUrl),
+      presign(row.businessLicenseUrl),
+      presign(row.nationalIdUrl),
     ]);
     return VendorApplicationDetailSchema.parse({
       ...toApplication(row),
@@ -244,6 +255,27 @@ export class VendorApplicationsService {
         });
         await tx.userRole.create({
           data: { id: ulid(), userId: row.applicantId, role: Role.VENDOR_OWNER, vendorId },
+        });
+        // Payout bank account (T11.1, G3) from the application, unverified unless the reviewer
+        // marked the application's bank verified: a PLATFORM_ADMIN verifies it before withdrawals.
+        const bank = await tx.vendorApplication.findUniqueOrThrow({
+          where: { id: applicationId },
+          select: {
+            bankName: true,
+            bankAccountNumber: true,
+            accountHolder: true,
+            bankVerified: true,
+          },
+        });
+        await tx.vendorBankAccount.create({
+          data: {
+            vendorId,
+            bankName: bank.bankName,
+            accountNumber: bank.bankAccountNumber,
+            accountHolder: bank.accountHolder,
+            verifiedAt: bank.bankVerified ? new Date() : null,
+            verifiedById: bank.bankVerified ? reviewerId : null,
+          },
         });
         const updated = await tx.vendorApplication.update({
           where: { id: applicationId },

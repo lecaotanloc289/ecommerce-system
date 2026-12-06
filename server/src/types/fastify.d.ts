@@ -1,3 +1,4 @@
+import type { AuditEntry } from '../audit/audit.service';
 import type { AuthApp, AuthUser, OAuthProfile } from '../auth/auth.schemas';
 import type { RateLimitTier } from '../common/rate-limit';
 
@@ -11,6 +12,8 @@ declare module 'fastify' {
     oauthApp?: AuthApp;
     /** Exact body bytes, only on routes with `rawBody: true` config (`@SignedWebhookRoute()`). */
     rawBody?: Buffer;
+    /** Set by AuditInterceptor for `@AuditAction(…, { inTransaction: true })` handlers. */
+    auditEntry?: AuditEntry;
   }
 
   interface FastifyContextConfig {

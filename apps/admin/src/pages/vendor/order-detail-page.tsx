@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { VendorSubOrderSchema, type Money } from '@repo/core';
-import { formatDateTime, formatMoney } from '@repo/i18n';
+import { formatDateTime, formatMoney, REFUND_REASON_KEYS } from '@repo/i18n';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@repo/ui';
 import { api } from '@/auth/session';
 import { ErrorAlert } from '@/components/error-alert';
@@ -12,6 +12,7 @@ import { useLocale } from '@/i18n/use-locale';
 import { unwrap } from '@/lib/api-error';
 import { formatAttributes } from './product-form-model';
 import { OrderActions } from './order-actions';
+import { SlaDeadline } from './sla-deadline';
 import { OrderStatusBadge } from './vendor-status';
 
 /** `/vendor/orders/:id` — items, shipping address snapshot, money incl. commission / net payout. */
@@ -68,7 +69,10 @@ export function OrderDetailPage() {
         description={formatDateTime(order.createdAt, locale)}
         actions={
           <div className="flex items-start gap-3">
-            <OrderStatusBadge status={order.status} />
+            <div className="flex flex-col items-end gap-1">
+              <OrderStatusBadge status={order.status} />
+              <SlaDeadline deadline={order.slaDeadline} />
+            </div>
             <OrderActions orderId={order.id} status={order.status} />
           </div>
         }
@@ -141,6 +145,16 @@ export function OrderDetailPage() {
             <Row label={t('admin.vendor.orders.shippedAt')} value={date(order.shippedAt)} />
             <Row label={t('admin.vendor.orders.deliveredAt')} value={date(order.deliveredAt)} />
             <Row label={t('admin.vendor.orders.completedAt')} value={date(order.completedAt)} />
+            {order.refundReason ? (
+              <Row
+                label={t('admin.orderLifecycle.refundReason')}
+                value={
+                  order.refundNote
+                    ? `${t(REFUND_REASON_KEYS[order.refundReason])} — ${order.refundNote}`
+                    : t(REFUND_REASON_KEYS[order.refundReason])
+                }
+              />
+            ) : null}
           </Panel>
         </div>
       </div>

@@ -88,6 +88,12 @@ enum LedgerAccount {
   PLATFORM_ESCROW
   VENDOR_WALLET
   PLATFORM_REVENUE
+  /// Tax withheld from vendor payouts, owed to the tax authority (G2).
+  TAX_PAYABLE
+  /// Withdrawals requested by vendors, held until the bank transfer is done (G3).
+  PAYOUT_CLEARING
+  /// External counterparty: money transferred to vendors' bank accounts (G3).
+  VENDOR_BANK
 }
 
 enum LedgerEntryType {
@@ -96,6 +102,10 @@ enum LedgerEntryType {
   COMMISSION
   REFUND
   ADJUSTMENT
+  TAX_WITHHOLDING
+  WITHDRAWAL
+  WITHDRAWAL_REVERSAL
+  WITHDRAWAL_PAID
 }
 
 enum RefundStatus {
@@ -151,6 +161,7 @@ enum ConsentSource {
   STOREFRONT
   CHECKOUT
   UNSUBSCRIBE_LINK
+  ACCOUNT_DELETION
 }
 
 enum DiscountType {
@@ -186,6 +197,15 @@ enum ZaloMessageStatus {
   FAILED
 }
 
+/// Account state (decision G7). BANNED: login, refresh and live access tokens are refused (a
+/// platform admin can unban). DELETED: the customer erased the account — personal data is
+/// anonymised in place, the row stays for the orders / reviews / ledger that reference it. Final.
+enum UserStatus {
+  ACTIVE
+  BANNED
+  DELETED
+}
+
 model User {
   id            String   @id
   email         String?  @unique
@@ -194,6 +214,15 @@ model User {
   primaryLocale Locale   @default(VI) @map("primary_locale")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
+
+  status          UserStatus @default(ACTIVE)
+  bannedAt        DateTime?  @map("banned_at")
+  bannedReason    String?    @map("banned_reason")
+  bannedById      String?    @map("banned_by_id")
+  deletedAt       DateTime?  @map("deleted_at")
+  /// Terms of service version (`@repo/core` TERMS_VERSION) the user last accepted, and when.
+  termsVersion    String?    @map("terms_version")
+  termsAcceptedAt DateTime?  @map("terms_accepted_at")
 
   oauthIdentities     OAuthIdentity[]
   roles               UserRole[]
@@ -217,7 +246,17 @@ model User {
   crmMessages         CrmMessage[]
   notifications       Notification[]
   createdLiveSessions LiveSession[]              @relation("LiveSessionCreator")
+  bankVerifications   VendorBankAccount[]        @relation("BankAccountVerifier")
+  withdrawRequests    VendorWithdrawal[]         @relation("WithdrawalRequester")
+  withdrawApprovals   VendorWithdrawal[]         @relation("WithdrawalApprover")
+  withdrawRejections  VendorWithdrawal[]         @relation("WithdrawalRejecter")
+  withdrawPayments    VendorWithdrawal[]         @relation("WithdrawalPayer")
+  bannedBy            User?                      @relation("UserBannedBy", fields: [bannedById], references: [id], onDelete: SetNull)
+  bannedUsers         User[]                     @relation("UserBannedBy")
+  mfaFactor           MfaFactor?
+  mfaRecoveryCodes    MfaRecoveryCode[]
 
+  @@index([bannedById])
   @@map("users")
 }
 
@@ -275,17 +314,30 @@ model Address {
 }
 
 model Vendor {
-  id                    String       @id
-  ownerId               String       @map("owner_id")
-  slug                  String       @unique
-  displayName           String       @map("display_name")
-  status                VendorStatus @default(PENDING)
-  logoUrl               String?      @map("logo_url")
+  id                    String        @id
+  ownerId               String        @map("owner_id")
+  slug                  String        @unique
+  displayName           String        @map("display_name")
+  status                VendorStatus  @default(PENDING)
+  logoUrl               String?       @map("logo_url")
   description           String?
-  commissionBpsOverride Int?         @map("commission_bps_override")
-  suspendedReason       String?      @map("suspended_reason")
-  createdAt             DateTime     @default(now()) @map("created_at")
-  updatedAt             DateTime     @updatedAt @map("updated_at")
+  commissionBpsOverride Int?          @map("commission_bps_override")
+  suspendedReason       String?       @map("suspended_reason")
+  createdAt             DateTime      @default(now()) @map("created_at")
+  updatedAt             DateTime      @updatedAt @map("updated_at")
+  /// Who files the shop's taxes (G2): the platform withholds VAT + PIT at payout for HOUSEHOLD /
+  /// INDIVIDUAL, never for COMPANY. NULL = not confirmed (vendors that predate T11.1): the payout
+  /// job holds their payouts until a PLATFORM_ADMIN sets it. New vendors default to HOUSEHOLD.
+  taxpayerType          TaxpayerType? @default(HOUSEHOLD) @map("taxpayer_type")
+  /// Shop profile (T11.3), edited by the owner via `PUT /v1/vendor/profile`: banner = public media
+  /// URL (upload purpose `vendor-banner`); return / shipping policies are plain text per locale
+  /// (NULL = none); support hours are free text ("8:00–17:00, Mon–Sat").
+  bannerUrl             String?       @map("banner_url")
+  returnPolicyVi        String?       @map("return_policy_vi")
+  returnPolicyEn        String?       @map("return_policy_en")
+  shippingPolicyVi      String?       @map("shipping_policy_vi")
+  shippingPolicyEn      String?       @map("shipping_policy_en")
+  supportHours          String?       @map("support_hours")
 
   owner            User                  @relation("VendorOwner", fields: [ownerId], references: [id])
   staffRoles       UserRole[]
@@ -309,6 +361,9 @@ model Vendor {
   crmMessages         CrmMessage[]
   notifications       Notification[]
   liveSessions        LiveSession[]
+  bankAccount         VendorBankAccount?
+  withdrawals         VendorWithdrawal[]
+  taxWithholdings     VendorTaxWithholding[]
 
   @@index([ownerId])
   @@map("vendors")
@@ -336,6 +391,11 @@ model VendorApplication {
   createdAt          DateTime          @default(now()) @map("created_at")
   updatedAt          DateTime          @updatedAt @map("updated_at")
 
+  /// Seller agreement version (`@repo/core` SELLER_AGREEMENT_VERSION) the applicant accepted when
+  /// submitting, and when; NULL on applications older than these columns.
+  sellerAgreementVersion    String?   @map("seller_agreement_version")
+  sellerAgreementAcceptedAt DateTime? @map("seller_agreement_accepted_at")
+
   applicant  User  @relation("Applicant", fields: [applicantId], references: [id])
   reviewedBy User? @relation("Reviewer", fields: [reviewedById], references: [id])
 
@@ -359,12 +419,15 @@ model Wallet {
 }
 
 model Category {
-  id                    String   @id
-  parentId              String?  @map("parent_id")
-  commissionBpsOverride Int?     @map("commission_bps_override")
-  sortOrder             Int      @default(0) @map("sort_order")
-  createdAt             DateTime @default(now()) @map("created_at")
-  updatedAt             DateTime @updatedAt @map("updated_at")
+  id                    String    @id
+  parentId              String?   @map("parent_id")
+  commissionBpsOverride Int?      @map("commission_bps_override")
+  sortOrder             Int       @default(0) @map("sort_order")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  /// Set when a platform admin archives the category (T11.3): hidden from the public catalog and
+  /// not selectable for new product links; products already in it keep the link (and its commission).
+  archivedAt            DateTime? @map("archived_at")
 
   parent       Category?             @relation("CategoryTree", fields: [parentId], references: [id])
   children     Category[]            @relation("CategoryTree")
@@ -542,38 +605,50 @@ model Order {
 
   @@index([customerId])
   @@index([status])
+  /// Analytics range scans (new customers, plan 2026-11-30 T11.6).
+  @@index([createdAt])
   @@map("orders")
 }
 
 model SubOrder {
-  id                     String         @id
-  orderId                String         @map("order_id")
-  vendorId               String         @map("vendor_id")
-  status                 SubOrderStatus @default(AWAITING_PAYMENT)
-  subtotalAmount         BigInt         @map("subtotal_amount")
-  shippingAmount         BigInt         @map("shipping_amount")
+  id                     String                @id
+  orderId                String                @map("order_id")
+  vendorId               String                @map("vendor_id")
+  status                 SubOrderStatus        @default(AWAITING_PAYMENT)
+  subtotalAmount         BigInt                @map("subtotal_amount")
+  shippingAmount         BigInt                @map("shipping_amount")
   /// Vendor-funded discount (VENDOR coupons). Reduces the commission base (roadmap D5).
-  discountAmount         BigInt         @default(0) @map("discount_amount")
+  discountAmount         BigInt                @default(0) @map("discount_amount")
   /// This sub-order's share of PLATFORM coupons (roadmap D8, split with Money.allocate). Platform-funded:
   /// lowers what the customer pays, not the vendor net or the commission base (roadmap D7).
-  platformDiscountAmount BigInt         @default(0) @map("platform_discount_amount")
-  commissionAmount       BigInt         @default(0) @map("commission_amount")
+  platformDiscountAmount BigInt                @default(0) @map("platform_discount_amount")
+  commissionAmount       BigInt                @default(0) @map("commission_amount")
   currency               Currency
-  shippingMethodId       String?        @map("shipping_method_id")
-  shippingAddress        Json           @map("shipping_address")
+  shippingMethodId       String?               @map("shipping_method_id")
+  shippingAddress        Json                  @map("shipping_address")
   carrier                String?
-  trackingNumber         String?        @map("tracking_number")
-  shippedAt              DateTime?      @map("shipped_at")
-  deliveredAt            DateTime?      @map("delivered_at")
-  cancelledAt            DateTime?      @map("cancelled_at")
-  completedAt            DateTime?      @map("completed_at")
-  payoutReleasedAt       DateTime?      @map("payout_released_at")
-  createdAt              DateTime       @default(now()) @map("created_at")
-  updatedAt              DateTime       @updatedAt @map("updated_at")
+  trackingNumber         String?               @map("tracking_number")
+  shippedAt              DateTime?             @map("shipped_at")
+  deliveredAt            DateTime?             @map("delivered_at")
+  cancelledAt            DateTime?             @map("cancelled_at")
+  completedAt            DateTime?             @map("completed_at")
+  payoutReleasedAt       DateTime?             @map("payout_released_at")
+  createdAt              DateTime              @default(now()) @map("created_at")
+  updatedAt              DateTime              @updatedAt @map("updated_at")
+  /// Plan 2026-11-30 G5 — when the sub-order became PAID (start of the accept window). Null before
+  /// payment and on sub-orders that had left PAID before the column existed.
+  paidAt                 DateTime?             @map("paid_at")
+  /// When the shop accepted it (PAID → PROCESSING; start of the ship window).
+  acceptedAt             DateTime?             @map("accepted_at")
+  /// The one "accept soon" reminder went out (SLA job); never sent twice.
+  acceptReminderSentAt   DateTime?             @map("accept_reminder_sent_at")
+  /// Why it was refunded before fulfilment (shop reject, buyer cancel, SLA); null for admin refunds.
+  refundReason           SubOrderRefundReason? @map("refund_reason")
+  refundNote             String?               @map("refund_note")
 
-  order             Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  vendor            Vendor             @relation(fields: [vendorId], references: [id])
-  shippingMethod    ShippingMethod?    @relation(fields: [shippingMethodId], references: [id])
+  order             Order                 @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  vendor            Vendor                @relation(fields: [vendorId], references: [id])
+  shippingMethod    ShippingMethod?       @relation(fields: [shippingMethodId], references: [id])
   items             OrderItem[]
   ledgerEntries     LedgerEntry[]
   couponRedemptions CouponRedemption[]
@@ -581,12 +656,16 @@ model SubOrder {
   refunds           Refund[]
   crmMessages       CrmMessage[]
   zaloMessages      ZaloMessage[]
+  taxWithholding    VendorTaxWithholding?
 
   @@index([orderId])
   @@index([vendorId])
   @@index([vendorId, status])
   @@index([status])
   @@index([shippingMethodId])
+  /// Analytics range scans: platform reports (createdAt) and shop reports (vendorId, createdAt).
+  @@index([createdAt])
+  @@index([vendorId, createdAt])
   @@map("sub_orders")
 }
 
@@ -660,26 +739,32 @@ model Payment {
 }
 
 model LedgerEntry {
-  id         String          @id
-  txnGroupId String          @map("txn_group_id")
-  account    LedgerAccount
-  entryType  LedgerEntryType @map("entry_type")
-  amount     BigInt
-  currency   Currency
-  orderId    String?         @map("order_id")
-  subOrderId String?         @map("sub_order_id")
-  vendorId   String?         @map("vendor_id")
-  createdAt  DateTime        @default(now()) @map("created_at")
+  id           String          @id
+  txnGroupId   String          @map("txn_group_id")
+  account      LedgerAccount
+  entryType    LedgerEntryType @map("entry_type")
+  amount       BigInt
+  currency     Currency
+  orderId      String?         @map("order_id")
+  subOrderId   String?         @map("sub_order_id")
+  vendorId     String?         @map("vendor_id")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  /// Set on the WITHDRAWAL / WITHDRAWAL_REVERSAL / WITHDRAWAL_PAID groups of one withdrawal (G3).
+  withdrawalId String?         @map("withdrawal_id")
 
-  order    Order?    @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  subOrder SubOrder? @relation(fields: [subOrderId], references: [id], onDelete: Restrict)
-  vendor   Vendor?   @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  order      Order?            @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  subOrder   SubOrder?         @relation(fields: [subOrderId], references: [id], onDelete: Restrict)
+  vendor     Vendor?           @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  withdrawal VendorWithdrawal? @relation(fields: [withdrawalId], references: [id], onDelete: Restrict)
 
   @@index([txnGroupId])
   @@index([account, vendorId])
   @@index([orderId])
   @@index([subOrderId])
   @@index([vendorId])
+  @@index([withdrawalId])
+  /// Analytics: Σ of one account over a date range (platform revenue).
+  @@index([account, createdAt])
   @@map("ledger_entries")
 }
 
@@ -771,6 +856,18 @@ model PlatformSettings {
   liveChatCooldownSeconds           Int        @default(2) @map("live_chat_cooldown_seconds")
   createdAt                         DateTime   @default(now()) @map("created_at")
   updatedAt                         DateTime   @updatedAt @map("updated_at")
+  /// Tax withheld at payout from HOUSEHOLD / INDIVIDUAL vendors (G2), in bps of the goods value
+  /// (subtotal − vendor discount). Defaults 1% VAT + 0.5% PIT — to be confirmed by the accountant.
+  vatWithholdBps                    Int        @default(100) @map("vat_withhold_bps")
+  pitWithholdBps                    Int        @default(50) @map("pit_withhold_bps")
+  /// Smallest withdrawal a vendor may request (G3); applies to wallets in this currency only.
+  minWithdrawalAmount               BigInt     @default(100000) @map("min_withdrawal_amount")
+  minWithdrawalCurrency             Currency   @default(VND) @map("min_withdrawal_currency")
+  /// G5 SLA windows: accept a PAID sub-order (hours from paidAt), ship an accepted one (hours from
+  /// acceptedAt), auto-confirm delivery (days from shippedAt).
+  vendorAcceptHours                 Int        @default(48) @map("vendor_accept_hours")
+  vendorShipHours                   Int        @default(72) @map("vendor_ship_hours")
+  autoDeliverDays                   Int        @default(14) @map("auto_deliver_days")
 
   @@map("platform_settings")
 }
@@ -840,6 +937,8 @@ model Refund {
   @@index([paymentId])
   @@index([requestedById])
   @@index([status])
+  /// Analytics: refunds written in a date range.
+  @@index([createdAt])
   @@map("refunds")
 }
 
@@ -1010,14 +1109,20 @@ model CrmMessage {
 }
 
 model Notification {
-  id        String    @id
-  userId    String    @map("user_id")
-  vendorId  String?   @map("vendor_id")
+  id        String               @id
+  userId    String               @map("user_id")
+  vendorId  String?              @map("vendor_id")
   title     String
   body      String
-  linkPath  String?   @map("link_path")
-  readAt    DateTime? @map("read_at")
-  createdAt DateTime  @default(now()) @map("created_at")
+  linkPath  String?              @map("link_path")
+  readAt    DateTime?            @map("read_at")
+  createdAt DateTime             @default(now()) @map("created_at")
+  /// G6: what it is about (no default: every writer chooses; CRM rows were backfilled).
+  type      NotificationType
+  /// Storefront (CUSTOMER) or vendor portal (VENDOR).
+  audience  NotificationAudience @default(CUSTOMER)
+  /// Structured payload of non-CRM notifications (@repo/core `NotificationData`, ids only).
+  data      Json?
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   vendor      Vendor?      @relation(fields: [vendorId], references: [id], onDelete: SetNull)
@@ -1026,6 +1131,7 @@ model Notification {
   @@index([userId, createdAt])
   @@index([userId, readAt])
   @@index([vendorId])
+  @@index([userId, audience, createdAt])
   @@map("notifications")
 }
 
@@ -1178,4 +1284,196 @@ model LiveSessionProduct {
   @@id([liveSessionId, productId])
   @@index([productId])
   @@map("live_session_products")
+}
+
+/// Who files a vendor's taxes (G2). HOUSEHOLD (hộ kinh doanh) and INDIVIDUAL have VAT + PIT
+/// withheld by the platform at payout (NĐ 117/2025); a COMPANY declares its own.
+enum TaxpayerType {
+  HOUSEHOLD
+  INDIVIDUAL
+  COMPANY
+}
+
+/// Manual withdrawal (G3): REQUESTED → APPROVED → PAID, or REJECTED (from REQUESTED / APPROVED)
+/// / CANCELLED (by the owner, from REQUESTED). The amount leaves the wallet on request and comes
+/// back on REJECTED / CANCELLED.
+enum WithdrawalStatus {
+  REQUESTED
+  APPROVED
+  PAID
+  REJECTED
+  CANCELLED
+}
+
+/// The bank account a vendor's withdrawals are paid to (G3), one per vendor (keyed by it). Copied
+/// unverified from the approved application (backfilled for older vendors); any change by the
+/// owner clears the verification. Only a verified account can receive withdrawals. The number is
+/// sensitive: masked in API responses except the platform verification read and the transfer CSV.
+model VendorBankAccount {
+  vendorId      String    @id @map("vendor_id")
+  bankName      String    @map("bank_name")
+  accountNumber String    @map("account_number")
+  accountHolder String    @map("account_holder")
+  verifiedAt    DateTime? @map("verified_at")
+  verifiedById  String?   @map("verified_by_id")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  vendor     Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  verifiedBy User?  @relation("BankAccountVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([verifiedById])
+  @@map("vendor_bank_accounts")
+}
+
+/// One withdrawal request (G3). The bank details are a snapshot of the verified account at request
+/// time. At most one open (REQUESTED / APPROVED) request per vendor — partial unique index
+/// `vendor_withdrawals_one_open_per_vendor_key` (hand-written); `amount > 0` — CHECK
+/// `vendor_withdrawals_amount_positive_check`. Ledger groups reference it via `withdrawalId`.
+model VendorWithdrawal {
+  id                String           @id
+  vendorId          String           @map("vendor_id")
+  status            WithdrawalStatus @default(REQUESTED)
+  amount            BigInt
+  currency          Currency
+  bankName          String           @map("bank_name")
+  bankAccountNumber String           @map("bank_account_number")
+  bankAccountHolder String           @map("bank_account_holder")
+  requestedById     String           @map("requested_by_id")
+  approvedById      String?          @map("approved_by_id")
+  approvedAt        DateTime?        @map("approved_at")
+  rejectedById      String?          @map("rejected_by_id")
+  rejectedAt        DateTime?        @map("rejected_at")
+  rejectReason      String?          @map("reject_reason")
+  paidById          String?          @map("paid_by_id")
+  paidAt            DateTime?        @map("paid_at")
+  /// Reference of the bank transfer made outside the platform (mark-paid).
+  transferReference String?          @map("transfer_reference")
+  cancelledAt       DateTime?        @map("cancelled_at")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  vendor        Vendor        @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  requestedBy   User          @relation("WithdrawalRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  approvedBy    User?         @relation("WithdrawalApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy    User?         @relation("WithdrawalRejecter", fields: [rejectedById], references: [id], onDelete: Restrict)
+  paidBy        User?         @relation("WithdrawalPayer", fields: [paidById], references: [id], onDelete: Restrict)
+  ledgerEntries LedgerEntry[]
+
+  @@index([vendorId])
+  @@index([status])
+  @@map("vendor_withdrawals")
+}
+
+/// Tax withheld from one sub-order's payout (G2), written by `release-payouts` for every payout
+/// of a HOUSEHOLD / INDIVIDUAL vendor (also when the tax rounds to 0, so the period report lists
+/// the whole revenue). Base = subtotal − vendor discount (shipping excluded); rates and taxpayer
+/// type are snapshots. `txnGroupId` = the TAX_WITHHOLDING ledger group (null when nothing was
+/// withheld). `createdAt` = payout time (DB clock), the report's period key.
+model VendorTaxWithholding {
+  id           String       @id
+  vendorId     String       @map("vendor_id")
+  subOrderId   String       @unique @map("sub_order_id")
+  taxpayerType TaxpayerType @map("taxpayer_type")
+  currency     Currency
+  baseAmount   BigInt       @map("base_amount")
+  vatBps       Int          @map("vat_bps")
+  pitBps       Int          @map("pit_bps")
+  vatAmount    BigInt       @map("vat_amount")
+  pitAmount    BigInt       @map("pit_amount")
+  txnGroupId   String?      @map("txn_group_id")
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  vendor   Vendor   @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  subOrder SubOrder @relation(fields: [subOrderId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@index([vendorId, createdAt])
+  @@map("vendor_tax_withholdings")
+}
+
+/// Why a sub-order was refunded before fulfilment (plan 2026-11-30 G5); mirrors @repo/core.
+enum SubOrderRefundReason {
+  VENDOR_OUT_OF_STOCK
+  VENDOR_CANNOT_SHIP
+  VENDOR_PRICING_ERROR
+  VENDOR_OTHER
+  CUSTOMER_CHANGED_MIND
+  CUSTOMER_ORDERED_BY_MISTAKE
+  CUSTOMER_FOUND_BETTER_PRICE
+  CUSTOMER_OTHER
+  SLA_ACCEPT_EXPIRED
+  SLA_SHIP_EXPIRED
+}
+
+/// What an in-app notification is about (G6).
+enum NotificationType {
+  CRM
+  ORDER
+  PAYOUT
+  SYSTEM
+}
+
+/// Which surface a notification belongs to (storefront buyer / vendor portal).
+enum NotificationAudience {
+  CUSTOMER
+  VENDOR
+}
+
+/// Admin second factor (decision G9): one TOTP factor per user. `enabledAt` null = enrolment started
+/// but not confirmed yet (a new enrolment replaces the pending secret). `secretEncrypted` is
+/// AES-256-GCM ciphertext (`MFA_ENCRYPTION_KEY`, user id as AAD) — never return or log it.
+/// `lastUsedStep` = highest accepted TOTP time step: a code is accepted only for a later step
+/// (anti-replay, compare-and-set in the verifying UPDATE).
+model MfaFactor {
+  id              String    @id
+  userId          String    @unique @map("user_id")
+  secretEncrypted String    @map("secret_encrypted")
+  enabledAt       DateTime? @map("enabled_at")
+  lastUsedStep    Int?      @map("last_used_step")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("mfa_factors")
+}
+
+/// One-time recovery codes of a TOTP factor: only an HMAC of the normalised code is stored.
+/// `usedAt` set = consumed (compare-and-set). Regenerating deletes the old set.
+model MfaRecoveryCode {
+  id        String    @id
+  userId    String    @map("user_id")
+  codeHash  String    @map("code_hash")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
+  @@map("mfa_recovery_codes")
+}
+
+/// Append-only audit trail (decision G10): one row per successful mutation under `/v1/platform/*`
+/// and `/v1/vendor/*` (API interceptor) plus explicit security events (MFA, sessions). The API never
+/// updates or deletes rows. Ids are plain text without foreign keys on purpose: the trail must
+/// outlive (and never block deleting) the users, vendors and records it mentions.
+model AuditLog {
+  id         String   @id
+  actorId    String?  @map("actor_id")
+  actorRoles Role[]   @map("actor_roles")
+  vendorId   String?  @map("vendor_id")
+  action     String
+  targetType String?  @map("target_type")
+  targetId   String?  @map("target_id")
+  requestId  String?  @map("request_id")
+  ip         String?
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([actorId, id])
+  @@index([vendorId, id])
+  @@index([targetType, targetId])
+  @@index([action, id])
+  @@map("audit_logs")
 }

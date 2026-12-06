@@ -1,11 +1,13 @@
 'use client';
 
 import * as React from 'react';
-import { Alert, AlertDescription, Button } from '@repo/ui';
+import { Alert, AlertDescription, Button, Checkbox } from '@repo/ui';
+import { Link } from '@/i18n/navigation';
 import { submitVendorApplication } from '@/lib/api/account';
 import { describeError, errorCodeOfThrown } from '@/lib/api/error-message';
 import type { FieldErrors } from '@/lib/form-errors';
 import { newIdempotencyKey } from '@/lib/idempotency';
+import { LEGAL_PAGES } from '@/lib/legal';
 import {
   EMPTY_APPLICATION_FORM,
   validateApplication,
@@ -20,7 +22,8 @@ import { KycFileField } from './kyc-file-field';
 /**
  * Seller application (`POST /v1/vendor-applications`): the proposed shop name + URL slug (the slug
  * is suggested from the name until the applicant edits it), two KYC documents uploaded through
- * presigned URLs, tax / national ID numbers and bank details, validated with the core schema.
+ * presigned URLs, tax / national ID numbers and bank details, validated with the core schema, plus
+ * acceptance of the Seller Agreement (its current version is recorded with the application).
  * `onSubmitted` fires after the API stored it (also when one was already pending, so the
  * parent re-reads the real status).
  */
@@ -33,7 +36,10 @@ export function VendorApplicationForm({ onSubmitted }: { onSubmitted: () => void
   // One key per user action: retrying the same submit replays the first response.
   const keyRef = React.useRef<string | null>(null);
 
-  const set = (field: keyof ApplicationFormValues, value: string) => {
+  const set = (
+    field: Exclude<keyof ApplicationFormValues, 'sellerAgreementAccepted'>,
+    value: string,
+  ) => {
     setValues((prev) => ({ ...prev, [field]: value }));
     keyRef.current = null;
   };
@@ -130,6 +136,37 @@ export function VendorApplicationForm({ onSubmitted }: { onSubmitted: () => void
         {text('bankName', 'sell.bankName')}
         {text('bankAccountNumber', 'sell.bankAccountNumber', { inputMode: 'numeric' })}
         {text('accountHolder', 'sell.accountHolder', { autoComplete: 'name' })}
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor="sellerAgreement" className="flex cursor-pointer items-start gap-3">
+          <Checkbox
+            id="sellerAgreement"
+            className="mt-0.5"
+            checked={values.sellerAgreementAccepted}
+            aria-invalid={errors.sellerAgreement !== undefined}
+            aria-describedby="sellerAgreementHint"
+            onCheckedChange={(checked) => {
+              setValues((prev) => ({ ...prev, sellerAgreementAccepted: checked === true }));
+              keyRef.current = null;
+            }}
+          />
+          <span className="text-body-m text-text-primary">{t('sell.sellerAgreement')}</span>
+        </label>
+        <p id="sellerAgreementHint" className="pl-7 text-body-s">
+          <Link
+            href={LEGAL_PAGES.sellerAgreement}
+            target="_blank"
+            rel="noopener"
+            className="text-brand-text underline"
+          >
+            {t('sell.sellerAgreementLink')}
+          </Link>
+          {errors.sellerAgreement ? (
+            <span role="alert" className="block text-danger-fg">
+              {t('sell.sellerAgreementRequired')}
+            </span>
+          ) : null}
+        </p>
       </div>
       {serverError ? (
         <Alert variant="danger">

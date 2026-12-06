@@ -13,6 +13,7 @@ import { useLocale } from '@/i18n/use-locale';
 import { unwrap } from '@/lib/api-error';
 import { useCursorList } from '@/lib/use-cursor-list';
 import { OrderActions } from './order-actions';
+import { SlaDeadline } from './sla-deadline';
 import { OrderStatusBadge } from './vendor-status';
 
 /** `/vendor/orders?status=` — own paid sub-orders, newest first, with the next action per row. */
@@ -58,7 +59,12 @@ export function OrdersPage() {
     {
       key: 'status',
       header: t('admin.vendor.orders.status'),
-      cell: (row) => <OrderStatusBadge status={row.status} />,
+      cell: (row) => (
+        <div className="flex flex-col items-start gap-1">
+          <OrderStatusBadge status={row.status} />
+          <SlaDeadline deadline={row.slaDeadline} />
+        </div>
+      ),
     },
     {
       key: 'total',

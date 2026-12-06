@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { createWebTranslator } from '@repo/i18n';
 import { pageLocale } from '@/i18n/page-locale';
 import { AccountShell } from '@/components/account/account-shell';
+import { AccountData } from '@/components/account/account-data';
 import { ProfileForm } from '@/components/account/profile-form';
 
 type Props = { params: Promise<{ locale: string }> };
@@ -16,6 +17,7 @@ export default async function AccountPage({ params }: Props) {
   return (
     <AccountShell title="account.title">
       <ProfileForm />
+      <AccountData />
     </AccountShell>
   );
 }

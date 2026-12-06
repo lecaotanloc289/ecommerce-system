@@ -2,6 +2,9 @@ import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/co
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { DuplicatePaymentPage, Refund, RefundPage } from '@repo/core';
 import { ZodResponse } from 'nestjs-zod';
+import { AuditAction } from '../audit/audit-action';
+import type { AuditEntry } from '../audit/audit.service';
+import { PendingAudit } from '../audit/pending-audit.decorator';
 import type { AuthUser } from '../auth/auth.schemas';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -77,12 +80,14 @@ export class PlatformRefundsController {
   @Roles('PLATFORM_ADMIN')
   @Idempotent()
   @RateLimit('strict')
+  @AuditAction('refund.duplicate-payment', { targetType: 'payment', inTransaction: true })
   refundDuplicate(
     @CurrentUser() user: AuthUser,
     @Param() params: PaymentParamsDto,
     @Body() body: RefundCreateDto,
+    @PendingAudit() audit: AuditEntry,
   ): Promise<Refund> {
-    return this.duplicates.refundDuplicate(user.id, params.id, body);
+    return this.duplicates.refundDuplicate(user.id, params.id, body, audit);
   }
 
   @ApiOperation({
@@ -101,12 +106,14 @@ export class PlatformRefundsController {
   @Roles('PLATFORM_ADMIN')
   @Idempotent()
   @RateLimit('strict')
+  @AuditAction('refund.sub-order', { targetType: 'sub-order', inTransaction: true })
   refund(
     @CurrentUser() user: AuthUser,
     @Param() params: SubOrderParamsDto,
     @Body() body: RefundCreateDto,
+    @PendingAudit() audit: AuditEntry,
   ): Promise<Refund> {
-    return this.refunds.refundSubOrder(user.id, params.id, body);
+    return this.refunds.refundSubOrder(user.id, params.id, body, audit);
   }
 
   @ApiOperation({
@@ -128,8 +135,13 @@ export class PlatformRefundsController {
   @Roles('PLATFORM_ADMIN')
   @Idempotent()
   @RateLimit('strict')
-  retry(@CurrentUser() user: AuthUser, @Param() params: RefundParamsDto): Promise<Refund> {
-    return this.refunds.retryRefund(user.id, params.id);
+  @AuditAction('refund.retry', { targetType: 'refund', inTransaction: true })
+  retry(
+    @CurrentUser() user: AuthUser,
+    @Param() params: RefundParamsDto,
+    @PendingAudit() audit: AuditEntry,
+  ): Promise<Refund> {
+    return this.refunds.retryRefund(user.id, params.id, audit);
   }
 
   @ApiOperation({ summary: 'Refunds, newest first, optional `status` filter' })

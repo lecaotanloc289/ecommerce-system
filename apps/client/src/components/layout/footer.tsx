@@ -2,12 +2,13 @@
 
 import { Link } from '@/i18n/navigation';
 import { Facebook, Github, Instagram, Linkedin, Twitter } from 'lucide-react';
+import { LEGAL_PAGES } from '@/lib/legal';
 import { Container } from './container';
 import { useT } from '../../i18n/use-locale';
 import type { WebMessageKey } from '../../i18n/use-locale';
 
-/** Links without `href` have no page yet — rendered as plain text, not dead links. */
-const columns: { title: WebMessageKey; links: { label: WebMessageKey; href?: string }[] }[] = [
+/** Every link has a page; the legal / help pages are drafts (decision G8, `components/legal`). */
+const columns: { title: WebMessageKey; links: { label: WebMessageKey; href: string }[] }[] = [
   {
     title: 'footer.shop',
     links: [
@@ -20,24 +21,28 @@ const columns: { title: WebMessageKey; links: { label: WebMessageKey; href?: str
   {
     title: 'footer.company',
     links: [
-      { label: 'footer.about' },
-      { label: 'footer.careers' },
-      { label: 'footer.contact' },
-      { label: 'footer.blog' },
+      { label: 'footer.about', href: LEGAL_PAGES.about },
+      { label: 'footer.contact', href: LEGAL_PAGES.contact },
+      { label: 'account.sell', href: '/sell' },
     ],
   },
   {
     title: 'footer.support',
     links: [
-      { label: 'footer.shipping' },
-      { label: 'footer.returns' },
-      { label: 'footer.faq' },
-      { label: 'footer.paymentMethods' },
+      { label: 'footer.shipping', href: LEGAL_PAGES.shippingPolicy },
+      { label: 'footer.returns', href: LEGAL_PAGES.returnsPolicy },
+      { label: 'footer.faq', href: LEGAL_PAGES.faq },
+      { label: 'footer.paymentMethods', href: `${LEGAL_PAGES.faq}#payments` },
     ],
   },
   {
     title: 'footer.legal',
-    links: [{ label: 'footer.privacy' }, { label: 'footer.terms' }, { label: 'footer.cookies' }],
+    links: [
+      { label: 'footer.privacy', href: LEGAL_PAGES.privacy },
+      { label: 'footer.terms', href: LEGAL_PAGES.terms },
+      { label: 'footer.cookies', href: LEGAL_PAGES.cookies },
+      { label: 'legal.nav.sellerAgreement', href: LEGAL_PAGES.sellerAgreement },
+    ],
   },
 ];
 
@@ -70,16 +75,12 @@ export function Footer() {
               <ul className="flex flex-col gap-2">
                 {col.links.map((link) => (
                   <li key={link.label}>
-                    {link.href ? (
-                      <Link
-                        href={link.href}
-                        className="text-body-m text-text-muted transition-colors hover:text-brand-text"
-                      >
-                        {t(link.label)}
-                      </Link>
-                    ) : (
-                      <span className="text-body-m text-text-muted">{t(link.label)}</span>
-                    )}
+                    <Link
+                      href={link.href}
+                      className="text-body-m text-text-muted transition-colors hover:text-brand-text"
+                    >
+                      {t(link.label)}
+                    </Link>
                   </li>
                 ))}
               </ul>

@@ -72,6 +72,19 @@ export async function loadTunables(): Promise<PlatformTunables> {
 }
 
 /**
+ * Tax withholding rates (G2, `PlatformSettings.vatWithholdBps` / `pitWithholdBps`), read inside the
+ * payout transaction so the rates stored with the withholding are the ones applied.
+ */
+export async function loadWithholdingRates(tx: Tx): Promise<{ vatBps: number; pitBps: number }> {
+  const settings = await tx.platformSettings.findFirst({
+    orderBy: { createdAt: 'asc' },
+    select: { vatWithholdBps: true, pitWithholdBps: true },
+  });
+  if (!settings) throw new Error('platform settings row missing');
+  return { vatBps: settings.vatWithholdBps, pitBps: settings.pitWithholdBps };
+}
+
+/**
  * D4 "paid": `stock_on_hand -= qty, stock_reserved -= qty` per variant in variant-id order,
  * guarded so neither counter goes negative; if the guard fails (should not happen) both are
  * clamped at 0 and the variant is logged for a manual stock check — mirror of the API's

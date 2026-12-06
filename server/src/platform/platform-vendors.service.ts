@@ -10,14 +10,17 @@ import {
 import type { Prisma } from '@repo/db';
 import { cursorPageArgs, toPage } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
-import { assertNotVendorMember } from './platform-admin-guard';
+import { assertNotVendorMember, assertPlatformAdmin } from './platform-admin-guard';
 
-const WITH_OWNER = {
-  include: { owner: { select: { name: true, email: true } } },
+export const WITH_OWNER = {
+  include: {
+    owner: { select: { name: true, email: true } },
+    bankAccount: { select: { verifiedAt: true } },
+  },
 } satisfies Prisma.VendorDefaultArgs;
 type VendorRow = Prisma.VendorGetPayload<typeof WITH_OWNER>;
 
-function toPlatformVendor(row: VendorRow): PlatformVendor {
+export function toPlatformVendor(row: VendorRow): PlatformVendor {
   return PlatformVendorSchema.parse({
     id: row.id,
     slug: row.slug,
@@ -30,6 +33,12 @@ function toPlatformVendor(row: VendorRow): PlatformVendor {
     ownerEmail: row.owner.email,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    taxpayerType: row.taxpayerType,
+    bankAccountStatus: !row.bankAccount
+      ? 'NONE'
+      : row.bankAccount.verifiedAt
+        ? 'VERIFIED'
+        : 'UNVERIFIED',
   });
 }
 
@@ -87,6 +96,27 @@ export class PlatformVendorsService {
       suspendedReason: null,
     });
     this.logger.log({ actorId, vendorId: id }, 'vendor reactivated');
+    return toPlatformVendor(row);
+  }
+
+  /**
+   * Per-vendor commission override (T11.3): admin re-read in the DB, vendor row locked, no
+   * self-moderation. Existing orders keep their snapshot commission.
+   */
+  async setCommission(
+    actorId: string,
+    id: string,
+    commissionBpsOverride: number | null,
+  ): Promise<PlatformVendor> {
+    const row = await this.prisma.client.$transaction(async (tx) => {
+      await assertPlatformAdmin(tx, actorId);
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM vendors WHERE id = ${id} FOR UPDATE`;
+      if (rows.length === 0) throw new DomainError('vendor.error.not-found', { id });
+      await assertNotVendorMember(tx, actorId, id);
+      return tx.vendor.update({ where: { id }, data: { commissionBpsOverride }, ...WITH_OWNER });
+    });
+    this.logger.log({ actorId, vendorId: id, commissionBpsOverride }, 'vendor commission set');
     return toPlatformVendor(row);
   }
 

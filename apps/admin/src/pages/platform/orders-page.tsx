@@ -58,6 +58,9 @@ const LEDGER_ACCOUNT_KEYS: Record<LedgerAccount, MessageKey> = {
   PLATFORM_ESCROW: 'admin.platform.ledgerAccount.platformEscrow',
   VENDOR_WALLET: 'admin.platform.ledgerAccount.vendorWallet',
   PLATFORM_REVENUE: 'admin.platform.ledgerAccount.platformRevenue',
+  TAX_PAYABLE: 'admin.platform.ledgerAccount.taxPayable',
+  PAYOUT_CLEARING: 'admin.platform.ledgerAccount.payoutClearing',
+  VENDOR_BANK: 'admin.platform.ledgerAccount.vendorBank',
 };
 
 const LEDGER_TYPE_KEYS: Record<LedgerEntryType, MessageKey> = {
@@ -66,6 +69,10 @@ const LEDGER_TYPE_KEYS: Record<LedgerEntryType, MessageKey> = {
   COMMISSION: 'admin.platform.ledgerType.commission',
   REFUND: 'admin.platform.ledgerType.refund',
   ADJUSTMENT: 'admin.platform.ledgerType.adjustment',
+  TAX_WITHHOLDING: 'admin.platform.ledgerType.taxWithholding',
+  WITHDRAWAL: 'admin.platform.ledgerType.withdrawal',
+  WITHDRAWAL_REVERSAL: 'admin.platform.ledgerType.withdrawalReversal',
+  WITHDRAWAL_PAID: 'admin.platform.ledgerType.withdrawalPaid',
 };
 
 /** Sub-order statuses for which the "Refund" button is offered; the server has the final say. */

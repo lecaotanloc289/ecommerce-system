@@ -28,8 +28,8 @@ export class UploadsController {
   @ApiOperation({
     summary: 'Presign an upload (PUT to the returned URL with the returned headers)',
     description:
-      '`kyc` requires CUSTOMER; `product-image` / `vendor-logo` require VENDOR_OWNER or VENDOR_STAFF ' +
-      '(vendor taken from the access token). The PUT body must be exactly `size` bytes. ' +
+      '`kyc` requires CUSTOMER; `product-image` / `vendor-logo` / `vendor-banner` require VENDOR_OWNER ' +
+      'or VENDOR_STAFF (vendor taken from the access token). The PUT body must be exactly `size` bytes. ' +
       'Daily quota per user (kyc) / per vendor (media): 429 `upload.error.quota-exceeded`.',
   })
   @ApiBearerAuth(BEARER_AUTH)

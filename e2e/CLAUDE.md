@@ -47,6 +47,9 @@ First run: `pnpm --filter @repo/e2e exec playwright install chromium` (or set `E
    down (process groups, database, Redis DB 13).
 
 No `webServer` in `playwright.config.ts`: the DB must exist and be seeded before the API starts.
+`use.storageState` presets the storefront's `cookie_consent=essential` cookie so the cookie banner (fixed at the
+bottom of the viewport) never covers a button a flow clicks; the seeded demo users already accepted the current
+terms (`packages/db` seed), so no terms dialog opens either.
 
 ## Auth without OAuth (and without a login endpoint)
 
@@ -77,14 +80,14 @@ There is no fake clock. Flows move time by data: `support/db.ts` back-dates
 
 ## Flows (`tests/`, serial, in file order, one worker, shared database)
 
-| File                            | Flow                                                                                          |
-| ------------------------------- | --------------------------------------------------------------------------------------------- |
-| `00-stack.spec.ts`              | Stack up; static pages prerendered, `/live` rendered per request; minted cookie signs in      |
-| `01-guest-cart.spec.ts`         | (a) guest browses home → category → product, adds to cart, signs in, cart merged              |
-| `02-checkout-payment.spec.ts`   | (b) 2-vendor checkout → fake gateway → signed VNPay IPN → order PAID in "My orders"           |
-| `03-fulfilment.spec.ts`         | (c) both vendor owners accept → ship → deliver in the admin portal; customer confirms receipt |
-| `04-payout.spec.ts`             | (d) auto-complete + `release-payouts` → wallets grow by the exact net (209 100 / 105 100 VND) |
-| `05-vendor-application.spec.ts` | (e) admin approves the seeded PENDING application → ACTIVE vendor + wallet + owner role       |
+| File                            | Flow                                                                                                                 |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `00-stack.spec.ts`              | Stack up; static pages prerendered, `/live` rendered per request; minted cookie signs in                             |
+| `01-guest-cart.spec.ts`         | (a) guest browses home → category → product, adds to cart, signs in, cart merged                                     |
+| `02-checkout-payment.spec.ts`   | (b) 2-vendor checkout → fake gateway → signed VNPay IPN → order PAID in "My orders"                                  |
+| `03-fulfilment.spec.ts`         | (c) both vendor owners accept → ship → deliver in the admin portal; customer confirms receipt                        |
+| `04-payout.spec.ts`             | (d) auto-complete + `release-payouts` → wallets grow by the exact net minus the withheld tax (206 115 / 103 765 VND) |
+| `05-vendor-application.spec.ts` | (e) admin approves the seeded PENDING application → ACTIVE vendor + wallet + owner role                              |
 
 Flows depend on each other's data (`support/state.ts` keeps ids in a file next to the sessions).
 Selectors are accessibility-based (`getByRole` / `getByLabel`), tests use the **English** UI

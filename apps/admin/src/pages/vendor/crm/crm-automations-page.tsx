@@ -17,6 +17,7 @@ import { useLocale } from '@/i18n/use-locale';
 import { unwrap } from '@/lib/api-error';
 import { useApiMutation } from '@/lib/use-api-mutation';
 import { CRM_KEY, CrmNav, issuesByField, textOrNull, useIsVendorOwner } from './crm-common';
+import { VoucherSelect } from './voucher-select';
 
 /**
  * C8 delay ranges per kind — mirrors `CRM_AUTOMATION_DELAY` in `server/src/crm/crm-automations.service.ts`
@@ -217,14 +218,13 @@ function AutomationCard({ automation, canEdit }: { automation: CrmAutomation; ca
             <FormField
               id={`${id}-coupon`}
               label={t('admin.crm.template.couponId')}
-              hint={t('admin.crm.template.couponHint')}
+              hint={t('admin.content.voucher.hint')}
               error={errors['couponId']}
             >
-              <Input
+              <VoucherSelect
                 id={`${id}-coupon`}
-                className="font-mono"
                 value={form.couponId}
-                onChange={(e) => setForm({ ...form, couponId: e.target.value })}
+                onChange={(couponId) => setForm({ ...form, couponId })}
               />
             </FormField>
           ) : null}

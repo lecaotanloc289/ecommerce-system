@@ -1,4 +1,4 @@
-import { Role } from '@repo/core';
+import { Role, SELLER_AGREEMENT_VERSION } from '@repo/core';
 import { ulid } from 'ulid';
 import {
   type TestApp,
@@ -42,6 +42,7 @@ const application = (userId: string) => ({
   bankName: 'Vietcombank',
   bankAccountNumber: '0071001234567',
   accountHolder: 'NGUYEN VAN A',
+  sellerAgreementVersion: SELLER_AGREEMENT_VERSION,
 });
 
 interface Row {
@@ -75,6 +76,25 @@ describe('submit', () => {
     const body = me.json as { latest: Row; history: Row[] };
     expect(body.latest.id).toBe(created.id);
     expect(body.history).toHaveLength(1);
+    expect(body.latest).toMatchObject({ sellerAgreementVersion: SELLER_AGREEMENT_VERSION });
+    const row = await t.db.vendorApplication.findUniqueOrThrow({ where: { id: created.id } });
+    expect(row.sellerAgreementAcceptedAt).not.toBeNull();
+  });
+
+  it('requires the current seller agreement version (G7)', async () => {
+    const user = await makeUser(t.db);
+    const stale = await call(user, 'POST', '/vendor-applications', {
+      ...application(user.id),
+      sellerAgreementVersion: '2000-01-01',
+    });
+    expect(stale.status).toBe(409);
+    expect(stale.json).toEqual({
+      errorCode: 'terms.error.version-mismatch',
+      params: { current: SELLER_AGREEMENT_VERSION },
+    });
+    const { sellerAgreementVersion: _version, ...missing } = application(user.id);
+    expect((await call(user, 'POST', '/vendor-applications', missing)).status).toBe(422);
+    expect(await t.db.vendorApplication.count({ where: { applicantId: user.id } })).toBe(0);
   });
 
   it('stores the proposed shop name + slug and returns them to the applicant and to staff', async () => {

@@ -19,6 +19,7 @@ const ME = {
   primaryLocale: 'VI',
   roles: ['CUSTOMER'],
   vendorId: null,
+  termsAcceptedVersion: null,
 };
 
 type Handler = (request: Request) => Response | Promise<Response>;

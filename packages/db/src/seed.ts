@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { TERMS_VERSION } from '@repo/core';
 import { ulid } from 'ulid';
 import { prisma } from './client.js';
 import { SEED_IDS as IDS } from './seed-ids.js';
@@ -17,6 +18,7 @@ import {
   ConsentSource,
   ConsentAction,
   CrmAutomationKind,
+  TaxpayerType,
 } from '@prisma/client';
 
 // Demo catalog. Each product and variant has a fixed id and is upserted on its own, so adding a
@@ -133,6 +135,9 @@ async function main() {
         email: u.email,
         name: u.name,
         primaryLocale: Locale.VI,
+        // Demo accounts start with the current terms accepted (the e2e checkout relies on it).
+        termsVersion: TERMS_VERSION,
+        termsAcceptedAt: new Date(),
         roles: { create: { id: ulid(), role: u.role } },
       },
     });
@@ -163,6 +168,8 @@ async function main() {
         email: `${v.slug}@example.com`,
         name: `${v.name} Owner`,
         primaryLocale: Locale.VI,
+        termsVersion: TERMS_VERSION,
+        termsAcceptedAt: new Date(),
       },
     });
     await prisma.vendor.upsert({
@@ -174,6 +181,8 @@ async function main() {
         slug: v.slug,
         displayName: v.name,
         status: VendorStatus.ACTIVE,
+        // Explicit (G2): the e2e payout flow expects demo shops to have tax withheld.
+        taxpayerType: TaxpayerType.HOUSEHOLD,
       },
     });
     await prisma.userRole.upsert({

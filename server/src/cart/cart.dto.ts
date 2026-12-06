@@ -7,6 +7,8 @@ import {
   CartQuerySchema,
   CartSchema,
   CartShippingOptionsSchema,
+  PricePreviewRequestSchema,
+  PricePreviewSchema,
   ProductVariantIdSchema,
 } from '@repo/core';
 
@@ -20,3 +22,5 @@ export class CartShippingOptionsDto extends createZodDto(CartShippingOptionsSche
 export class CartVariantParamDto extends createZodDto(
   z.object({ variantId: ProductVariantIdSchema }),
 ) {}
+export class PricePreviewRequestDto extends createZodDto(PricePreviewRequestSchema) {}
+export class PricePreviewDto extends createZodDto(PricePreviewSchema) {}

@@ -9,13 +9,19 @@ import {
   Package,
   Radio,
   RotateCcw,
+  ScrollText,
   Settings,
   ShoppingBag,
   Store,
+  Tag,
   Truck,
+  FolderTree,
+  Ticket,
   UserCog,
   Users,
   Wallet,
+  Banknote,
+  Receipt,
   type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@repo/core';
@@ -125,6 +131,30 @@ const WalletPage = lazy(() =>
 const ZaloPage = lazy(() =>
   import('@/pages/vendor/zalo-page').then((m) => ({ default: m.ZaloPage })),
 );
+const AuditLogPage = lazy(() =>
+  import('@/pages/audit/audit-log-page').then((m) => ({ default: m.AuditLogPage })),
+);
+const UserDetailPage = lazy(() =>
+  import('@/pages/platform/user-detail-page').then((m) => ({ default: m.UserDetailPage })),
+);
+const PayoutsPage = lazy(() =>
+  import('@/pages/platform/payouts-page').then((m) => ({ default: m.PayoutsPage })),
+);
+const TaxPage = lazy(() =>
+  import('@/pages/platform/tax-page').then((m) => ({ default: m.TaxPage })),
+);
+const CategoriesPage = lazy(() =>
+  import('@/pages/platform/categories-page').then((m) => ({ default: m.CategoriesPage })),
+);
+const PlatformCouponsPage = lazy(() =>
+  import('@/pages/platform/coupons-page').then((m) => ({ default: m.PlatformCouponsPage })),
+);
+const VendorCouponsPage = lazy(() =>
+  import('@/pages/vendor/coupons-page').then((m) => ({ default: m.VendorCouponsPage })),
+);
+const ShopProfilePage = lazy(() =>
+  import('@/pages/vendor/shop-profile-page').then((m) => ({ default: m.ShopProfilePage })),
+);
 
 /**
  * One entry = one sidebar link + one route under the portal. `roles` narrows access within the
@@ -203,6 +233,26 @@ export const VENDOR_PORTAL: PortalConfig = {
       roles: VENDOR_OWNER_ROLES,
       element: <StaffPage />,
     },
+    {
+      path: 'coupons',
+      labelKey: 'admin.content.nav.coupons',
+      icon: Ticket,
+      element: <VendorCouponsPage />,
+    },
+    {
+      path: 'settings',
+      labelKey: 'admin.content.nav.shop',
+      icon: Store,
+      roles: VENDOR_OWNER_ROLES,
+      element: <ShopProfilePage />,
+    },
+    {
+      path: 'audit',
+      labelKey: 'admin.audit.nav',
+      icon: ScrollText,
+      roles: VENDOR_OWNER_ROLES,
+      element: <AuditLogPage scope="vendor" />,
+    },
   ],
   subRoutes: [
     { path: 'products/new', element: <ProductEditPage /> },
@@ -268,7 +318,41 @@ export const PLATFORM_PORTAL: PortalConfig = {
       roles: PLATFORM_ADMIN_ROLES,
       element: <UsersPage />,
     },
+    {
+      path: 'payouts',
+      labelKey: 'admin.payouts.nav',
+      icon: Banknote,
+      roles: PLATFORM_ADMIN_ROLES,
+      element: <PayoutsPage />,
+    },
+    {
+      path: 'tax',
+      labelKey: 'admin.payouts.tax.nav',
+      icon: Receipt,
+      roles: PLATFORM_ADMIN_ROLES,
+      element: <TaxPage />,
+    },
+    {
+      path: 'categories',
+      labelKey: 'admin.content.nav.categories',
+      icon: FolderTree,
+      element: <CategoriesPage />,
+    },
+    {
+      path: 'coupons',
+      labelKey: 'admin.content.nav.coupons',
+      icon: Tag,
+      element: <PlatformCouponsPage />,
+    },
+    {
+      path: 'audit',
+      labelKey: 'admin.audit.nav',
+      icon: ScrollText,
+      roles: PLATFORM_ADMIN_ROLES,
+      element: <AuditLogPage scope="platform" />,
+    },
   ],
+  subRoutes: [{ path: 'users/:id', roles: PLATFORM_ADMIN_ROLES, element: <UserDetailPage /> }],
 };
 
 export const PORTALS: Readonly<Record<Portal, PortalConfig>> = {

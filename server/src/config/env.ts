@@ -129,6 +129,22 @@ export const EnvSchema = z
     CLOUDFLARE_STREAM_WEBHOOK_SECRET: z.string().min(1).optional(),
     /** Notifications webhook (`cf-webhook-auth`). Unset → the webhook rejects everything. */
     CLOUDFLARE_NOTIFICATIONS_WEBHOOK_SECRET: z.string().min(1).optional(),
+
+    /**
+     * Admin 2FA (decision G9): 32-byte key, base64 (`openssl rand -base64 32`), encrypting TOTP
+     * secrets at rest (AES-256-GCM) and keying the recovery-code HMAC. Required in production;
+     * unset elsewhere → enrolment answers 503 `auth.error.mfa-unavailable`. Rotating it voids
+     * every enrolled factor and recovery code (admins reset them).
+     */
+    MFA_ENCRYPTION_KEY: z
+      .string()
+      .refine((v) => Buffer.from(v, 'base64').length === 32, 'Must be 32 bytes, base64-encoded')
+      .optional(),
+    /**
+     * `true` → `/v1/platform/*` refuses PLATFORM_STAFF / PLATFORM_ADMIN sessions that did not pass
+     * the second factor. Unset → on in production, off elsewhere (dev, tests, e2e).
+     */
+    ADMIN_MFA_REQUIRED: z.enum(['true', 'false']).optional(),
   })
   .refine((env) => env.JWT_ACCESS_SECRET !== env.JWT_REFRESH_SECRET, {
     message: 'JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must differ',
@@ -208,6 +224,11 @@ export const EnvSchema = z
     message: 'LIVE_STREAM_PROVIDER=fake is not allowed in production',
     path: ['LIVE_STREAM_PROVIDER'],
   })
+  // Platform staff must be able to enrol in 2FA in production (ADMIN_MFA_REQUIRED defaults on there).
+  .refine((env) => env.NODE_ENV !== 'production' || env.MFA_ENCRYPTION_KEY !== undefined, {
+    message: 'MFA_ENCRYPTION_KEY is required in production',
+    path: ['MFA_ENCRYPTION_KEY'],
+  })
   .superRefine((env, ctx) => {
     if (env.LIVE_STREAM_PROVIDER !== 'cloudflare') return;
     for (const key of CLOUDFLARE_STREAM_KEYS) {
@@ -219,7 +240,15 @@ export const EnvSchema = z
         });
       }
     }
-  });
+  })
+  .transform((env) => ({
+    ...env,
+    /** Resolved default: on in production, off elsewhere (see the field above). */
+    ADMIN_MFA_REQUIRED:
+      env.ADMIN_MFA_REQUIRED === undefined
+        ? env.NODE_ENV === 'production'
+        : env.ADMIN_MFA_REQUIRED === 'true',
+  }));
 
 export type Env = z.infer<typeof EnvSchema>;
 

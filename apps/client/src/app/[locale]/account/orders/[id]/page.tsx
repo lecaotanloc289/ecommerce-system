@@ -24,6 +24,7 @@ import { RequireAuth } from '@/components/auth/require-auth';
 import { AddressLines } from '@/components/address/address-lines';
 import { OrderSummary } from '@/components/checkout/order-summary';
 import { usePaymentFlow } from '@/components/checkout/use-payment-flow';
+import { CancelSubOrder, RefundReasonNote } from '@/components/order/cancel-sub-order';
 import { OrderTimeline } from '@/components/order/order-timeline';
 import {
   OrderStatusBadge,
@@ -36,7 +37,13 @@ import { useLocale } from '@/i18n/use-locale';
 import { cancelOrder, confirmReceived, fetchOrder } from '@/lib/api/commerce';
 import { describeError } from '@/lib/api/error-message';
 import { attributesLabel } from '@/lib/cart';
-import { canCancelOrder, canConfirmReceived, canPayOrder, reviewHref } from '@/lib/order-status';
+import {
+  canCancelOrder,
+  canCancelSubOrder,
+  canConfirmReceived,
+  canPayOrder,
+  reviewHref,
+} from '@/lib/order-status';
 import { useAuth } from '@/store/auth-provider';
 
 function SubOrderCard({
@@ -73,6 +80,7 @@ function SubOrderCard({
       </div>
 
       <OrderTimeline subOrder={subOrder} />
+      <RefundReasonNote subOrder={subOrder} />
 
       {subOrder.carrier || subOrder.trackingNumber ? (
         <p className="text-body-s text-text-muted">
@@ -130,6 +138,11 @@ function SubOrderCard({
           <Button loading={busy} onClick={() => void onConfirm()}>
             {busy ? t('orders.confirming') : t('orders.confirmReceived')}
           </Button>
+        </div>
+      ) : null}
+      {canCancelSubOrder(subOrder) ? (
+        <div>
+          <CancelSubOrder order={order} subOrder={subOrder} onUpdated={onUpdated} />
         </div>
       ) : null}
     </Card>

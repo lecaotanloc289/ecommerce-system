@@ -25,6 +25,10 @@ export function stepForError(errorCode: string | null): CheckoutStepName | null 
     case 'payment.error.provider-currency-unsupported':
       // The provider is picked together with shipping.
       return 'shipping';
+    // Decision G7: the review step asks to accept the current terms.
+    case 'terms.error.not-accepted':
+    case 'terms.error.version-mismatch':
+      return 'review';
     default:
       // Coupon errors (`coupon.error.*`) are fixed on the review step itself. The unpaid-order caps
       // (`too-many-unpaid-orders`, `too-many-recent-unpaid-orders`) stay there too: no step fixes them.

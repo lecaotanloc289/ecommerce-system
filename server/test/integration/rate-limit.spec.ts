@@ -61,6 +61,36 @@ describe('rate limit', () => {
     expect((await me('203.0.113.4')).statusCode).toBe(401);
   });
 
+  it.each([
+    ['PUT', '/v1/platform/vendors/01ARZ3NDEKTSV4RRFFQ69G5FAV/taxpayer-type'],
+    ['POST', '/v1/vendor/withdrawals/01ARZ3NDEKTSV4RRFFQ69G5FAV/cancel'],
+    ['POST', '/v1/platform/withdrawals/01ARZ3NDEKTSV4RRFFQ69G5FAV/transfer-failed'],
+  ] as const)('money-affecting payout route %s %s is strict-limited', async (method, url) => {
+    // The limiter runs before auth: 2 (strict) unauthenticated tries, then 429 — the default
+    // bucket (3) would still answer 401 to the third.
+    const client = `203.0.113.${method === 'PUT' ? 20 : url.includes('/vendor/') ? 21 : 22}`;
+    for (let i = 0; i < 2; i += 1) {
+      expect((await t.app.inject({ method, url, ...via(client) })).statusCode).toBe(401);
+    }
+    expect((await t.app.inject({ method, url, ...via(client) })).statusCode).toBe(429);
+  });
+
+  it('limits the checkout price preview like checkout (strict bucket)', async () => {
+    // The limiter runs before auth: unauthenticated calls count (401) until the bucket is full.
+    const previewPrice = () =>
+      t.app.inject({
+        method: 'POST',
+        url: '/v1/cart/price-preview',
+        payload: {},
+        ...via('203.0.113.7'),
+      });
+    expect((await previewPrice()).statusCode).toBe(401);
+    expect((await previewPrice()).statusCode).toBe(401);
+    expect((await previewPrice()).statusCode).toBe(429);
+    // The default bucket of the same client is untouched.
+    expect((await me('203.0.113.7')).statusCode).toBe(401);
+  });
+
   it('never limits the liveness probe', async () => {
     for (let i = 0; i < 5; i += 1) {
       const res = await t.app.inject({ method: 'GET', url: '/v1/health', ...via('203.0.113.5') });

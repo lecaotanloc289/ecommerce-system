@@ -10,6 +10,7 @@ import { AuthModule } from '../../src/auth/auth.module';
 import { RefreshTokenStore } from '../../src/auth/refresh-token.store';
 import { TokenService } from '../../src/auth/token.service';
 import { GoogleStrategy } from '../../src/auth/strategies/google.strategy';
+import { type BlockedAccountState, UserAccessStore } from '../../src/auth/user-access.store';
 import { DomainErrorFilter } from '../../src/common/domain-error.filter';
 import { ENV } from '../../src/config/config.module';
 import { PrismaService } from '../../src/prisma/prisma.service';
@@ -48,6 +49,8 @@ const prisma = {
         name: 'Alice',
         avatarUrl: null,
         primaryLocale: 'EN',
+        status: 'ACTIVE',
+        termsVersion: null,
         roles: [{ role: 'CUSTOMER', vendorId: null, vendor: null }],
       }),
     },
@@ -69,6 +72,14 @@ function cookieNamed(cookies: SetCookie[], name: string): SetCookie | undefined 
   return cookies.find((c) => c.name === name);
 }
 
+/** In-memory stand-in for the Redis user flags read by JwtAuthGuard. */
+const blocked = new Map<string, BlockedAccountState>();
+const accessStore: Pick<UserAccessStore, 'block' | 'unblock' | 'blockedState'> = {
+  block: (userId, state) => Promise.resolve(void blocked.set(userId, state)),
+  unblock: (userId) => Promise.resolve(void blocked.delete(userId)),
+  blockedState: (userId) => Promise.resolve(blocked.get(userId) ?? null),
+};
+
 describe('Auth HTTP flow', () => {
   let app: NestFastifyApplication;
   let store: InMemoryRefreshTokenStore;
@@ -84,6 +95,8 @@ describe('Auth HTTP flow', () => {
     })
       .overrideProvider(RefreshTokenStore)
       .useValue(store)
+      .overrideProvider(UserAccessStore)
+      .useValue(accessStore)
       .compile();
 
     app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
@@ -99,6 +112,7 @@ describe('Auth HTTP flow', () => {
   afterEach(() => passport.use('google', app.get(GoogleStrategy)));
 
   beforeEach(() => {
+    blocked.clear();
     store.families.clear();
     store.now = () => Date.now();
     tx.oAuthIdentity.findUnique.mockResolvedValue({ userId: USER_ID });
@@ -291,6 +305,8 @@ describe('Auth HTTP flow', () => {
         name: 'Alice',
         avatarUrl: null,
         primaryLocale: 'EN',
+        status: 'ACTIVE',
+        termsVersion: null,
         roles: [{ role: 'CUSTOMER', vendorId: null, vendor: null }],
       });
     }
@@ -401,5 +417,87 @@ describe('Auth HTTP flow', () => {
     });
     expect(forged.statusCode).toBe(401);
     expect(forged.json()).toEqual({ errorCode: 'auth.error.token-invalid', params: {} });
+  });
+
+  describe('banned and deleted accounts (G7)', () => {
+    const activeUser = {
+      id: USER_ID,
+      email: 'alice@example.com',
+      name: 'Alice',
+      avatarUrl: null,
+      primaryLocale: 'EN',
+      status: 'ACTIVE',
+      termsVersion: null,
+      roles: [{ role: 'CUSTOMER', vendorId: null, vendor: null }],
+    };
+    afterEach(() => prisma.client.user.findUnique.mockResolvedValue(activeUser));
+
+    it('a banned user’s OAuth login returns to the app with account-banned and no session', async () => {
+      stubGoogleExchange();
+      prisma.client.user.findUnique.mockResolvedValue({ ...activeUser, status: 'BANNED' });
+      const { value } = await startLogin();
+      const res = await providerReturn(value, { oauth_state_web: value });
+      expect(res.statusCode).toBe(302);
+      expect(res.headers.location).toBe(
+        'http://localhost:3000/auth/callback?error=auth.error.account-banned',
+      );
+      expect(cookieNamed(res.cookies, 'refresh_token')).toBeUndefined();
+      expect(store.families.size).toBe(0);
+    });
+
+    it('refresh of a banned user is refused (403) and revokes the session; deleted → 401', async () => {
+      stubGoogleExchange();
+      const token = await login();
+      prisma.client.user.findUnique.mockResolvedValue({ ...activeUser, status: 'BANNED' });
+      const banned = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/refresh',
+        cookies: { refresh_token: token },
+      });
+      expect(banned.statusCode).toBe(403);
+      expect(banned.json()).toEqual({ errorCode: 'auth.error.account-banned', params: {} });
+      expect(cookieNamed(banned.cookies, 'refresh_token')?.value).toBe('');
+      expect(store.families.size).toBe(0);
+
+      prisma.client.user.findUnique.mockResolvedValue(activeUser);
+      const second = await login();
+      prisma.client.user.findUnique.mockResolvedValue({ ...activeUser, status: 'DELETED' });
+      const deleted = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/refresh',
+        cookies: { refresh_token: second },
+      });
+      expect(deleted.statusCode).toBe(401);
+      expect(deleted.json()).toEqual({ errorCode: 'auth.error.refresh-revoked', params: {} });
+    });
+
+    it('a live access token stops working once the user is flagged', async () => {
+      stubGoogleExchange();
+      const token = await login();
+      const refreshed = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/refresh',
+        cookies: { refresh_token: token },
+      });
+      const { accessToken } = refreshed.json<{ accessToken: string }>();
+      const me = () =>
+        app.inject({
+          method: 'GET',
+          url: '/v1/auth/me',
+          headers: { authorization: `Bearer ${accessToken}` },
+        });
+      expect((await me()).statusCode).toBe(200);
+
+      await accessStore.block(USER_ID, 'BANNED');
+      const banned = await me();
+      expect(banned.statusCode).toBe(403);
+      expect(banned.json()).toEqual({ errorCode: 'auth.error.account-banned', params: {} });
+
+      await accessStore.block(USER_ID, 'DELETED');
+      expect((await me()).json()).toEqual({ errorCode: 'common.error.unauthorized', params: {} });
+
+      await accessStore.unblock(USER_ID);
+      expect((await me()).statusCode).toBe(200);
+    });
   });
 });

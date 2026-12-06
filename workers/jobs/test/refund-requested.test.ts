@@ -97,7 +97,7 @@ describe('refund.requested handler', () => {
 
   it('calls the provider with the refund + payment data and marks it SUCCEEDED', async () => {
     const vnpay = fakeProvider();
-    const { refunds, payment, customer } = await refundedOrder(1);
+    const { refunds, payment, customer, order } = await refundedOrder(1);
     const [{ refund, event }] = refunds as [(typeof refunds)[number]];
     const ledgerBefore = await prisma.ledgerEntry.count();
 
@@ -123,6 +123,13 @@ describe('refund.requested handler', () => {
     expect((await paymentRow(payment?.id ?? '')).status).toBe('REFUNDED');
     expect(await prisma.ledgerEntry.count()).toBe(ledgerBefore);
     expect((await eventRow(event.id)).processedAt).not.toBeNull();
+    // T11.2: buyer email queued with the SUCCEEDED mark.
+    const succeeded = await prisma.outboxEvent.findMany({
+      where: { eventType: 'refund.succeeded' },
+    });
+    expect(succeeded.map((e) => e.payload)).toEqual([
+      { refundId: refund.id, orderId: order.id, subOrderId: refund.subOrderId },
+    ]);
   });
 
   it('keeps the payment CONFIRMED while another sub-order is not refunded', async () => {
@@ -159,6 +166,7 @@ describe('refund.requested handler', () => {
     expect(await prisma.ledgerEntry.findMany()).toEqual(ledgerBefore);
     expect((await paymentRow(payment?.id ?? '')).status).toBe('CONFIRMED');
     expect((await eventRow(event.id)).processedAt).not.toBeNull();
+    expect(await prisma.outboxEvent.count({ where: { eventType: 'refund.succeeded' } })).toBe(0);
   });
 
   it('PENDING at the provider → stays PENDING with providerRefundId; redelivery does not call again', async () => {

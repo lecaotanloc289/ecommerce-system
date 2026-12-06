@@ -9,6 +9,8 @@ import { CheckoutProvider } from '@/store/checkout-store';
 import { AppearanceProvider } from '@/store/appearance-store';
 import { SeasonalRibbon } from '@/components/seasonal/seasonal-ribbon';
 import { Toaster } from '@repo/ui';
+import { TermsPrompt } from '@/components/legal/terms-prompt';
+import { CookieConsentBanner } from './cookie-consent-banner';
 import { Navbar } from './navbar';
 import { Footer } from './footer';
 
@@ -45,6 +47,8 @@ export function StorefrontShell({ locale, children }: { locale: AppLocale; child
                   <SeasonalRibbon />
                   <main className="flex-1">{children}</main>
                   <Footer />
+                  <TermsPrompt />
+                  <CookieConsentBanner />
                   <Toaster />
                 </CheckoutProvider>
               </CartProvider>

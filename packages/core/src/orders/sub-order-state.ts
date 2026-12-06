@@ -3,10 +3,11 @@ import { DomainError } from '../errors';
 
 /**
  * Who moves a sub-order (roadmap D11):
- * - `CUSTOMER` — the buyer (cancel unpaid, confirm received)
- * - `VENDOR`   — owner/staff of the sub-order's vendor (accept, ship, deliver)
+ * - `CUSTOMER` — the buyer (cancel unpaid, cancel a paid sub-order not yet accepted, confirm received)
+ * - `VENDOR`   — owner/staff of the sub-order's vendor (accept, reject, ship, deliver)
  * - `PLATFORM` — platform admin (refund, T3.5)
- * - `SYSTEM`   — webhook / jobs (payment confirmed, payment expired, auto-complete)
+ * - `SYSTEM`   — webhook / jobs (payment confirmed, payment expired, SLA refund / auto-deliver,
+ *                auto-complete)
  */
 export const SUB_ORDER_ACTORS = ['CUSTOMER', 'VENDOR', 'PLATFORM', 'SYSTEM'] as const;
 export type SubOrderActor = (typeof SUB_ORDER_ACTORS)[number];
@@ -21,6 +22,11 @@ export interface SubOrderTransition {
  * The sub-order state machine (D11) — the ONE place that says which status change is legal.
  * COMPLETED, REFUNDED and CANCELLED are terminal. REFUNDED is reachable from PAID..DELIVERED only
  * (whether the payout already happened is the refund service's check, not a status).
+ *
+ * Plan 2026-11-30 G5 (orders never get stuck): the shop rejects a PAID / PROCESSING sub-order and
+ * the buyer cancels a PAID one (both → REFUNDED, whole sub-order, D12); the SLA job refunds a
+ * sub-order not accepted / not shipped in time (SYSTEM) and marks a SHIPPED one DELIVERED after
+ * `autoDeliverDays` (SYSTEM).
  */
 export const SUB_ORDER_TRANSITIONS: Readonly<
   Record<SubOrderStatus, readonly SubOrderTransition[]>
@@ -31,14 +37,14 @@ export const SUB_ORDER_TRANSITIONS: Readonly<
   ],
   PAID: [
     { to: 'PROCESSING', actors: ['VENDOR'] },
-    { to: 'REFUNDED', actors: ['PLATFORM'] },
+    { to: 'REFUNDED', actors: ['PLATFORM', 'VENDOR', 'CUSTOMER', 'SYSTEM'] },
   ],
   PROCESSING: [
     { to: 'SHIPPED', actors: ['VENDOR'] },
-    { to: 'REFUNDED', actors: ['PLATFORM'] },
+    { to: 'REFUNDED', actors: ['PLATFORM', 'VENDOR', 'SYSTEM'] },
   ],
   SHIPPED: [
-    { to: 'DELIVERED', actors: ['VENDOR'] },
+    { to: 'DELIVERED', actors: ['VENDOR', 'SYSTEM'] },
     { to: 'COMPLETED', actors: ['CUSTOMER'] },
     { to: 'REFUNDED', actors: ['PLATFORM'] },
   ],

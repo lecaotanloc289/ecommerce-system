@@ -5,7 +5,8 @@ import {
   PlatformSettingsSchema,
   type PlatformSettingsUpdate,
 } from '@repo/core';
-import type { Prisma } from '@repo/db';
+import { type Prisma, toDbAmount, toMoney } from '@repo/db';
+import { type AuditEntry, insertAuditLog } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertPlatformAdmin } from './platform-admin-guard';
 
@@ -26,7 +27,13 @@ function toSettings(row: SettingsRow): PlatformSettings {
     crmVipMinOrders: row.crmVipMinOrders,
     crmMaxCampaignsPerWeek: row.crmMaxCampaignsPerWeek,
     crmMaxMarketingPerCustomerPerWeek: row.crmMaxMarketingPerCustomerPerWeek,
+    vendorAcceptHours: row.vendorAcceptHours,
+    vendorShipHours: row.vendorShipHours,
+    autoDeliverDays: row.autoDeliverDays,
     updatedAt: row.updatedAt.toISOString(),
+    vatWithholdBps: row.vatWithholdBps,
+    pitWithholdBps: row.pitWithholdBps,
+    minWithdrawal: toMoney(row.minWithdrawalAmount, row.minWithdrawalCurrency),
   });
 }
 
@@ -48,7 +55,11 @@ export class PlatformSettingsService {
    * the merged result must keep `defaultCurrency` inside `supportedCurrencies` (the schema can only
    * check that when both are sent).
    */
-  async update(adminId: string, body: PlatformSettingsUpdate): Promise<PlatformSettings> {
+  async update(
+    adminId: string,
+    body: PlatformSettingsUpdate,
+    audit: AuditEntry,
+  ): Promise<PlatformSettings> {
     const updated = await this.prisma.client.$transaction(async (tx) => {
       await assertPlatformAdmin(tx, adminId);
       const locked = await tx.$queryRaw<{ id: string }[]>`
@@ -99,8 +110,19 @@ export class PlatformSettingsService {
         ...(body.crmMaxMarketingPerCustomerPerWeek !== undefined && {
           crmMaxMarketingPerCustomerPerWeek: body.crmMaxMarketingPerCustomerPerWeek,
         }),
+        ...(body.vatWithholdBps !== undefined && { vatWithholdBps: body.vatWithholdBps }),
+        ...(body.pitWithholdBps !== undefined && { pitWithholdBps: body.pitWithholdBps }),
+        ...(body.minWithdrawal !== undefined && {
+          minWithdrawalAmount: toDbAmount(body.minWithdrawal),
+          minWithdrawalCurrency: body.minWithdrawal.currency,
+        }),
+        ...(body.vendorAcceptHours !== undefined && { vendorAcceptHours: body.vendorAcceptHours }),
+        ...(body.vendorShipHours !== undefined && { vendorShipHours: body.vendorShipHours }),
+        ...(body.autoDeliverDays !== undefined && { autoDeliverDays: body.autoDeliverDays }),
       };
-      return tx.platformSettings.update({ where: { id }, data });
+      const saved = await tx.platformSettings.update({ where: { id }, data });
+      await insertAuditLog(tx, audit);
+      return saved;
     });
     this.logger.log({ adminId, fields: Object.keys(body) }, 'platform settings updated');
     return toSettings(updated);

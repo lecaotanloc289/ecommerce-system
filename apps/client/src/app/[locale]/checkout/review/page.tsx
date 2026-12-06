@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { Link, useRouter } from '@/i18n/navigation';
 import { ArrowLeft, CreditCard, MapPin, Pencil } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle, Button, Card, Checkbox } from '@repo/ui';
-import type { Address } from '@repo/core';
+import { TERMS_VERSION, type Address } from '@repo/core';
 import { Container } from '@/components/layout/container';
 import { ButtonLink } from '@/components/common/button-link';
 import { AddressLines } from '@/components/address/address-lines';
@@ -14,11 +14,12 @@ import { CouponInput } from '@/components/checkout/coupon-input';
 import { OrderSummary } from '@/components/checkout/order-summary';
 import { useCheckoutGuard } from '@/components/checkout/use-checkout-guard';
 import { usePaymentFlow } from '@/components/checkout/use-payment-flow';
+import { usePricePreview } from '@/components/checkout/use-price-preview';
 import { ProductImage } from '@/components/product/product-image';
 import { useLocale } from '@/i18n/use-locale';
 import { formatMoney } from '@repo/i18n';
 import { placeOrder } from '@/lib/api/commerce';
-import { listAddresses } from '@/lib/api/account';
+import { acceptTerms, listAddresses } from '@/lib/api/account';
 import { ApiError } from '@/lib/api/errors';
 import { describeError, errorCodeOfThrown } from '@/lib/api/error-message';
 import { attributesLabel, lineTotal, payableLines } from '@/lib/cart';
@@ -27,10 +28,15 @@ import {
   cartCurrency,
   checkoutFingerprint,
   methodsForVendor,
+  pricePreviewBody,
+  previewTotals,
   vendorIdsOf,
 } from '@/lib/checkout';
 import { STEP_PATH, stepForError } from '@/lib/checkout-errors';
 import { newIdempotencyKey as newUlid } from '@/lib/idempotency';
+import { LEGAL_PAGES } from '@/lib/legal';
+import { needsTermsAcceptance } from '@/lib/terms';
+import { useAuth } from '@/store/auth-provider';
 import { useCart } from '@/store/cart-store';
 import { useCheckout, useOrderTotals } from '@/store/checkout-store';
 
@@ -71,6 +77,11 @@ export default function CheckoutReviewPage() {
   const router = useRouter();
   const { refresh } = useCart();
   const { choices, reset, setNotice, setZaloOptIn } = useCheckout();
+  const { user, refreshUser } = useAuth();
+  // Decision G7: an order needs the current terms accepted; the box only shows when they are not.
+  const termsNeeded = needsTermsAcceptance(user);
+  const [termsAgreed, setTermsAgreed] = React.useState(false);
+  const termsKeyRef = React.useRef<string | null>(null);
   const [placedOrderId, setPlacedOrderId] = React.useState<string | null>(null);
   // The guard stops once the order exists: the cart and the choices are consumed by then.
   const { ready, shippingOptions } = useCheckoutGuard('review', {
@@ -110,9 +121,22 @@ export default function CheckoutReviewPage() {
   const payable = payableLines(lines);
   const currency = cartCurrency(lines);
   const body = buildCheckoutBody(lines, choices);
+  // Exact price from the server (T11.3) — coupons included; the client estimate is only a
+  // fallback while it loads or when it fails.
+  const price = usePricePreview(
+    ready && placedOrderId === null ? pricePreviewBody(lines, choices) : null,
+    lines,
+  );
+  const exactTotals = price.preview ? previewTotals(price.preview, lines) : null;
+  const priceErrorCode = errorCodeOfThrown(price.error);
+  const couponRejected =
+    priceErrorCode?.startsWith('coupon.error.') === true
+      ? describeError(locale, price.error)
+      : null;
+  const priceFailed = price.error && !couponRejected ? describeError(locale, price.error) : null;
 
   const onPlace = async () => {
-    if (!body || placing) return;
+    if (!body || placing || (termsNeeded && !termsAgreed)) return;
     const fingerprint = checkoutFingerprint(body);
     const current = keyRef.current;
     if (current.fingerprint !== null && current.fingerprint !== fingerprint) {
@@ -123,6 +147,12 @@ export default function CheckoutReviewPage() {
     setPlacing(true);
     setError(null);
     try {
+      if (termsNeeded) {
+        termsKeyRef.current ??= newUlid();
+        await acceptTerms(TERMS_VERSION, termsKeyRef.current);
+        termsKeyRef.current = null;
+        await refreshUser();
+      }
       const order = await placeOrder(body, keyRef.current.key);
       setPlacedOrderId(order.id);
       reset();
@@ -130,6 +160,8 @@ export default function CheckoutReviewPage() {
       void flow.follow(order.id);
     } catch (e) {
       const code = errorCodeOfThrown(e);
+      // The profile in memory was stale (terms changed meanwhile): re-read it so the box shows.
+      if (code === 'terms.error.not-accepted') void refreshUser();
       const step = stepForError(code);
       if (step && step !== 'review' && code) {
         setNotice({
@@ -299,6 +331,13 @@ export default function CheckoutReviewPage() {
             </div>
 
             <CouponInput />
+            {couponRejected ? (
+              <Alert variant="danger">
+                <AlertDescription>
+                  {t('checkout.couponRejected', { reason: couponRejected })}
+                </AlertDescription>
+              </Alert>
+            ) : null}
 
             <label
               htmlFor="zaloOptIn"
@@ -318,6 +357,38 @@ export default function CheckoutReviewPage() {
               </span>
             </label>
 
+            {termsNeeded ? (
+              <div className="flex items-start gap-3 rounded-lg border border-border-default bg-bg-elevated p-4">
+                <Checkbox
+                  id="termsAgree"
+                  className="mt-0.5"
+                  checked={termsAgreed}
+                  onCheckedChange={(checked) => setTermsAgreed(checked === true)}
+                />
+                <span className="flex flex-col gap-1">
+                  <label
+                    htmlFor="termsAgree"
+                    className="cursor-pointer text-body-m font-medium text-text-primary"
+                  >
+                    {t('terms.checkoutAgree')}
+                  </label>
+                  <span className="flex flex-wrap gap-x-4 text-body-s">
+                    <Link href={LEGAL_PAGES.terms} className="text-brand-text underline">
+                      {t('legal.nav.terms')}
+                    </Link>
+                    <Link href={LEGAL_PAGES.privacy} className="text-brand-text underline">
+                      {t('legal.nav.privacy')}
+                    </Link>
+                  </span>
+                  {!termsAgreed ? (
+                    <span className="text-body-s text-text-muted">
+                      {t('terms.checkoutRequired')}
+                    </span>
+                  ) : null}
+                </span>
+              </div>
+            ) : null}
+
             <ButtonLink href="/checkout/shipping" variant="outline" size="lg" className="w-fit">
               <ArrowLeft className="size-4" />
               {t('common.back')}
@@ -327,21 +398,51 @@ export default function CheckoutReviewPage() {
           <div className="lg:sticky lg:top-24 lg:self-start">
             <OrderSummary
               lines={payable}
-              totals={totals}
+              totals={exactTotals ?? totals}
               showItems
-              estimate
+              estimate={exactTotals === null}
               footer={
                 <Button
                   size="lg"
                   fullWidth
-                  disabled={!body || placing}
+                  disabled={
+                    !body || placing || couponRejected !== null || (termsNeeded && !termsAgreed)
+                  }
                   aria-busy={placing}
                   onClick={() => void onPlace()}
                 >
                   {placing ? t('checkout.placing') : t('checkout.placeOrder')}
                 </Button>
               }
-            />
+            >
+              {price.preview && price.preview.coupons.length > 0 ? (
+                <ul className="flex flex-col gap-1 text-body-s">
+                  {price.preview.coupons.map((coupon) => (
+                    <li
+                      key={`${coupon.code}-${coupon.vendorId ?? 'platform'}`}
+                      className="flex justify-between"
+                    >
+                      <span className="text-text-muted">
+                        {t('checkout.couponDiscount', { code: coupon.code })}
+                      </span>
+                      <span className="text-success-fg">
+                        − {formatMoney(coupon.discount, locale)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {price.loading ? (
+                <p role="status" className="text-body-s text-text-muted">
+                  {t('checkout.priceLoading')}
+                </p>
+              ) : null}
+              {priceFailed ? (
+                <p role="alert" className="text-body-s text-danger-fg">
+                  {t('checkout.priceFailed', { reason: priceFailed })}
+                </p>
+              ) : null}
+            </OrderSummary>
           </div>
         </div>
       )}

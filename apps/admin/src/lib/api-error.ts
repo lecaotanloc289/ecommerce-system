@@ -89,6 +89,12 @@ const ROLE_REASON_KEYS: Readonly<Record<string, MessageKey>> = {
   'not-platform-admin': 'admin.platform.users.notPlatformAdmin',
   'self-moderation': 'admin.platform.forbiddenReason.selfModeration',
   'platform-role-revoked': 'admin.platform.forbiddenReason.platformRoleRevoked',
+  // Ban / unban (decision G7).
+  'self-ban': 'admin.platform.users.selfBan',
+  'target-is-admin': 'admin.platform.users.targetIsAdmin',
+  'account-deleted': 'admin.platform.users.accountDeleted',
+  // Admin 2FA reset of one's own factor.
+  'self-mfa-reset': 'admin.mfaReset.self',
 };
 
 /**

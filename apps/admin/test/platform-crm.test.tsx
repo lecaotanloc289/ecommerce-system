@@ -64,6 +64,8 @@ const routes = {
           ownerEmail: null,
           createdAt: AT,
           updatedAt: AT,
+          taxpayerType: 'HOUSEHOLD',
+          bankAccountStatus: 'NONE',
         },
       ],
       nextCursor: null,

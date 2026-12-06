@@ -1,4 +1,7 @@
 import {
+  AcceptTermsSchema,
+  AccountDeleteSchema,
+  AccountExportSchema,
   AddressInputSchema,
   AddressParamsSchema,
   AddressSchema,
@@ -15,3 +18,6 @@ export class AddressInputDto extends createZodDto(AddressInputSchema) {}
 export class AddressUpdateDto extends createZodDto(AddressUpdateSchema) {}
 export class AddressParamsDto extends createZodDto(AddressParamsSchema) {}
 export class ProfileUpdateDto extends createZodDto(ProfileUpdateSchema) {}
+export class AcceptTermsDto extends createZodDto(AcceptTermsSchema) {}
+export class AccountDeleteDto extends createZodDto(AccountDeleteSchema) {}
+export class AccountExportDto extends createZodDto(AccountExportSchema) {}

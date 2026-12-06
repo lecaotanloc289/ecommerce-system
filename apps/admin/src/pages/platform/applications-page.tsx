@@ -213,16 +213,20 @@ export function ApplicationDialog({ id, onClose }: { id: string; onClose: () => 
               <p className="text-body-s text-text-muted">
                 {t('admin.platform.applications.documentsHint')}
               </p>
-              <div className="flex flex-wrap gap-2">
-                <DocumentLink
-                  href={app.businessLicenseUrl}
-                  label={t('admin.platform.applications.businessLicense')}
-                />
-                <DocumentLink
-                  href={app.nationalIdUrl}
-                  label={t('admin.platform.applications.nationalIdDocument')}
-                />
-              </div>
+              {app.businessLicenseUrl === null && app.nationalIdUrl === null ? (
+                <p className="text-body-s">{t('admin.platform.applications.documentsErased')}</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <DocumentLink
+                    href={app.businessLicenseUrl}
+                    label={t('admin.platform.applications.businessLicense')}
+                  />
+                  <DocumentLink
+                    href={app.nationalIdUrl}
+                    label={t('admin.platform.applications.nationalIdDocument')}
+                  />
+                </div>
+              )}
             </section>
             {app.status === 'PENDING' ? (
               <DialogFooter>
@@ -275,9 +279,9 @@ export function ApplicationDialog({ id, onClose }: { id: string; onClose: () => 
   );
 }
 
-function DocumentLink({ href, label }: { href: string; label: string }) {
+function DocumentLink({ href, label }: { href: string | null; label: string }) {
   // Defence in depth: only ever link to http(s) URLs, whatever the server sent.
-  if (!HttpUrlSchema.safeParse(href).success) return null;
+  if (href === null || !HttpUrlSchema.safeParse(href).success) return null;
   return (
     <a
       className={buttonVariants({ variant: 'secondary', size: 'sm' })}

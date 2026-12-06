@@ -1,56 +1,65 @@
 import { Injectable } from '@nestjs/common';
 import {
   DomainError,
+  NotificationDataSchema,
   NotificationSchema,
   type Notification,
-  type PageQuery,
+  type NotificationAudience,
+  type NotificationListQuery,
   type UnreadCount,
 } from '@repo/core';
+import type { Prisma } from '@repo/db';
 import { cursorPageArgs, toPage } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 
-interface NotificationRow {
-  id: string;
-  vendorId: string | null;
-  title: string;
-  body: string;
-  linkPath: string | null;
-  readAt: Date | null;
-  createdAt: Date;
-}
+type NotificationRow = Prisma.NotificationGetPayload<object>;
 
 function toNotification(row: NotificationRow): Notification {
+  // A payload that no longer parses must not break the whole list: read it as null.
+  const data = row.data === null ? null : NotificationDataSchema.safeParse(row.data);
   return NotificationSchema.parse({
     id: row.id,
+    type: row.type,
+    audience: row.audience,
     vendorId: row.vendorId,
     title: row.title,
     body: row.body,
     linkPath: row.linkPath,
+    data: data?.success ? data.data : null,
     readAt: row.readAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   });
 }
 
-/** In-app notifications of the signed-in user; every query is scoped by `userId` from the JWT. */
+/** `?audience=` filter: absent = every notification of the user. */
+const byAudience = (audience: NotificationAudience | undefined) =>
+  audience === undefined ? {} : { audience };
+
+/**
+ * In-app notifications of the signed-in user; every query is scoped by `userId` from the JWT.
+ * The storefront reads `audience=CUSTOMER`, the vendor portal `audience=VENDOR` (G6).
+ */
 @Injectable()
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(
     userId: string,
-    query: PageQuery,
+    query: NotificationListQuery,
   ): Promise<{ items: Notification[]; nextCursor: string | null }> {
     const args = cursorPageArgs(query);
     const rows = await this.prisma.client.notification.findMany({
       ...args,
-      where: { userId, ...args.where },
+      where: { userId, ...byAudience(query.audience), ...args.where },
     });
     const page = toPage(rows, query);
     return { items: page.items.map(toNotification), nextCursor: page.nextCursor };
   }
 
-  async unreadCount(userId: string): Promise<UnreadCount> {
-    const count = await this.prisma.client.notification.count({ where: { userId, readAt: null } });
+  async unreadCount(userId: string, audience?: NotificationAudience): Promise<UnreadCount> {
+    const count = await this.prisma.client.notification.count({
+      where: { userId, readAt: null, ...byAudience(audience) },
+    });
     return { count };
   }
 
@@ -66,9 +75,9 @@ export class NotificationsService {
     return toNotification(row);
   }
 
-  async markAllRead(userId: string): Promise<void> {
+  async markAllRead(userId: string, audience?: NotificationAudience): Promise<void> {
     await this.prisma.client.notification.updateMany({
-      where: { userId, readAt: null },
+      where: { userId, readAt: null, ...byAudience(audience) },
       data: { readAt: new Date() },
     });
   }

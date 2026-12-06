@@ -52,6 +52,12 @@ const coreEnums: Record<string, z.ZodEnum> = {
   ZaloMessageStatus: enums.ZaloMessageStatusSchema,
   LiveSessionStatus: enums.LiveSessionStatusSchema,
   LiveEndReason: enums.LiveEndReasonSchema,
+  TaxpayerType: enums.TaxpayerTypeSchema,
+  WithdrawalStatus: enums.WithdrawalStatusSchema,
+  SubOrderRefundReason: enums.SubOrderRefundReasonSchema,
+  NotificationType: enums.NotificationTypeSchema,
+  NotificationAudience: enums.NotificationAudienceSchema,
+  UserStatus: enums.UserStatusSchema,
 };
 
 describe('enums mirror Prisma', () => {

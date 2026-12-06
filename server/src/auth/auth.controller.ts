@@ -30,11 +30,13 @@ import {
   clearRefreshCookie,
   oauthRedirectUrl,
   readRefreshCookie,
+  sessionMeta,
   setRefreshCookie,
 } from './auth.http';
 import type { AuthUser, OAuthProfile } from './auth.schemas';
 import { AuthService } from './auth.service';
 import { CurrentOAuthProfile, CurrentUser } from './decorators/current-user.decorator';
+import { MfaExempt } from './decorators/mfa-exempt.decorator';
 import { ALL_ROLES, Roles } from './decorators/roles.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { OAuthCallbackGuard, OAuthStartGuard } from './guards/oauth.guards';
@@ -121,7 +123,7 @@ export class AuthController {
     const presented = readRefreshCookie(request);
     if (!presented) throw new DomainError('auth.error.token-invalid');
     try {
-      const session = await this.tokens.rotate(presented);
+      const session = await this.tokens.rotate(presented, sessionMeta(request, this.env));
       if (session.refreshToken) setRefreshCookie(reply, session.refreshToken, this.env);
       return session.access;
     } catch (error) {
@@ -153,6 +155,7 @@ export class AuthController {
   @Get('me')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(...ALL_ROLES)
+  @MfaExempt()
   me(@CurrentUser() user: AuthUser): Promise<MeResponse> {
     return this.auth.getMe(user.id);
   }
@@ -164,7 +167,11 @@ export class AuthController {
   ): Promise<void> {
     // Set by OAuthCallbackGuard after the state check.
     const app = request.oauthApp ?? 'web';
-    const refreshToken = await this.auth.loginWithOAuth(profile, app);
+    const refreshToken = await this.auth.loginWithOAuth(
+      profile,
+      app,
+      sessionMeta(request, this.env),
+    );
     setRefreshCookie(reply, refreshToken, this.env);
     await reply.redirect(oauthRedirectUrl(this.env, app), 302);
   }

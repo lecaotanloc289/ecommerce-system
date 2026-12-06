@@ -3,8 +3,11 @@ import type {} from '@fastify/cookie';
 import type { CookieSerializeOptions } from '@fastify/cookie';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { trustedProxyHops } from '../common/api-proxy';
+import { clientIp } from '../common/rate-limit';
 import type { Env } from '../config/env';
 import { type AuthApp, AuthAppSchema } from './auth.schemas';
+import { type SessionMeta, truncateUserAgent } from './session-index';
 
 /** Cookies are scoped to the auth routes so they are never sent to the rest of the API. */
 const AUTH_COOKIE_PATH = '/v1/auth';
@@ -104,4 +107,12 @@ export function oauthRedirectUrl(env: Env, app: AuthApp, error?: string): string
   const url = new URL(app === 'admin' ? env.AUTH_REDIRECT_URL_ADMIN : env.AUTH_REDIRECT_URL_WEB);
   if (error) url.searchParams.set('error', error);
   return url.toString();
+}
+
+/** Client IP (same rules as the rate limiter) + user agent, recorded on the login session. */
+export function sessionMeta(request: FastifyRequest, env: Env): SessionMeta {
+  return {
+    ip: clientIp(request, trustedProxyHops(request, env)),
+    userAgent: truncateUserAgent(request.headers['user-agent']),
+  };
 }

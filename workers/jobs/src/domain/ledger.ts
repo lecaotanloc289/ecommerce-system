@@ -7,7 +7,7 @@ export interface Posting {
   account: LedgerAccount;
   /** Signed: negative = debit out of the account. */
   amount: Money;
-  /** Set on `VENDOR_WALLET` postings only. */
+  /** Set on `VENDOR_WALLET` postings (and on the vendor's `TAX_PAYABLE` posting, G2). */
   vendorId?: string;
 }
 

@@ -1,10 +1,12 @@
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ShieldCheck } from 'lucide-react';
+import { Link } from 'react-router';
 import {
   Avatar,
   AvatarFallback,
   AvatarImage,
   Badge,
   Button,
+  buttonVariants,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -54,6 +56,10 @@ export function UserMenu() {
             </Badge>
           ))}
         </div>
+        <Link to="/security" className={buttonVariants({ variant: 'ghost', fullWidth: true })}>
+          <ShieldCheck aria-hidden />
+          {t('admin.security.menuLink')}
+        </Link>
         <SignOutButton fullWidth />
       </PopoverContent>
     </Popover>

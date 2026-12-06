@@ -155,6 +155,17 @@ Both call `proxyApiRequest` (`@repo/sdk/proxy`): only `/v1/*`, only to that fixe
 
 `API_PROXY_SECRET` is what lets the API see the end user's IP: the proxy writes `X-Forwarded-For: <CF-Connecting-IP>` and presents the secret; the API then counts the proxy as one more trusted hop on top of `TRUSTED_PROXY_HOPS=1` (Fly edge, `server/fly.toml` — do **not** raise it to 2: direct callers would then choose their own rate-limit bucket). If a frontend's value is missing or differs from the API's, requests still work, but all browser traffic of that frontend shares the rate-limit buckets of Cloudflare's egress IPs (429s under real load) and VNPay receives that egress IP as `vnp_IpAddr`. After the first deploy, check one proxied request in the API log: its `x-forwarded-for` must read `<your IP>, <Cloudflare egress IP>` (two entries; a third would mean another hop sits in between and the count needs revisiting).
 
+### Admin 2FA (T11.5, decision G9)
+
+The API encrypts admins' TOTP secrets and keys the recovery-code HMAC with `MFA_ENCRYPTION_KEY` (32 bytes, base64). It is **required in production** (boot fails without it) and optional elsewhere (unset → enrolment answers 503 `auth.error.mfa-unavailable`). One value per environment, API only (no frontend or worker reads it); rotating it voids every enrolled factor and recovery code (admins reset each other's factor, or everyone enrols again):
+
+```bash
+fly secrets set --app elma-api-dev MFA_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+fly secrets set --app elma-api-prod MFA_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+```
+
+`ADMIN_MFA_REQUIRED` (optional, `true` / `false`) decides whether `/v1/platform/*` refuses PLATFORM_STAFF / PLATFORM_ADMIN sessions that did not pass the second factor; unset = on when `NODE_ENV=production` (both Fly apps), off in dev, tests and e2e. Before the first production deploy of this change, every platform user must be able to enrol at their next sign-in (the admin app shows the enrolment screen), so no extra step is needed — but keep one admin able to sign in to reset a colleague's lost factor (`/platform/users` → "Reset 2FA").
+
 ### OAuth redirect URIs (Google + Facebook consoles)
 
 The provider sends the browser back to the origin of the app that started the login, so **each app origin of each environment** needs its callback registered — "Authorised redirect URIs" of the Google OAuth client, "Valid OAuth Redirect URIs" of Facebook Login:
@@ -386,6 +397,7 @@ JWT_REFRESH_SECRET_DEV
 JWT_REFRESH_SECRET_PROD
 
 CRM_UNSUBSCRIBE_SECRET_DEV / _PROD   (API + worker, same value per env)
+MFA_ENCRYPTION_KEY_DEV / _PROD       (API only; 32 bytes base64; required by the prod API — see "Admin 2FA")
 GOOGLE_OAUTH_CLIENT_ID_DEV
 GOOGLE_OAUTH_CLIENT_ID_PROD
 GOOGLE_OAUTH_CLIENT_SECRET_DEV

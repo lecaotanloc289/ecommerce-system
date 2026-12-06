@@ -10,6 +10,7 @@ import {
   VendorApplicationIdSchema,
   VendorIdSchema,
   VendorInvitationIdSchema,
+  VendorWithdrawalIdSchema,
 } from '../ids';
 
 // Payloads of `outbox_events` rows (Golden Rule #9). Written by the API inside the business
@@ -83,11 +84,22 @@ export const SubOrderShippedEventSchema = z.object({
 });
 export type SubOrderShippedEvent = z.infer<typeof SubOrderShippedEventSchema>;
 
-/** `sub-order.delivered` — vendor marked the parcel delivered (customer: "confirm or report"). */
+/**
+ * Who marked a sub-order DELIVERED: the shop (`VENDOR`) or the SLA job after `autoDeliverDays` with
+ * no carrier confirmation (`SYSTEM`, G5) — the buyer copy differs ("not received yet?").
+ */
+export const SubOrderDeliverySourceSchema = z.enum(['VENDOR', 'SYSTEM']);
+export type SubOrderDeliverySource = z.infer<typeof SubOrderDeliverySourceSchema>;
+
+/**
+ * `sub-order.delivered` — the parcel was marked delivered (customer: "confirm or report"). `source`
+ * defaults to `VENDOR` so rows written before the field existed still parse.
+ */
 export const SubOrderDeliveredEventSchema = z.object({
   orderId: OrderIdSchema,
   subOrderId: SubOrderIdSchema,
   customerId: UserIdSchema,
+  source: SubOrderDeliverySourceSchema.default('VENDOR'),
 });
 export type SubOrderDeliveredEvent = z.infer<typeof SubOrderDeliveredEventSchema>;
 
@@ -152,6 +164,55 @@ export const CrmCampaignScheduledEventSchema = z.object({
 });
 export type CrmCampaignScheduledEvent = z.infer<typeof CrmCampaignScheduledEventSchema>;
 
+export const VENDOR_WITHDRAWAL_AGGREGATE_TYPE = 'vendor-withdrawal';
+
+/**
+ * `vendor.withdrawal.paid` / `vendor.withdrawal.rejected` (aggregateId = withdrawalId, T11.1 G3):
+ * a PLATFORM_ADMIN marked the withdrawal paid (bank transfer done) or rejected it (money back in
+ * the wallet); the worker emails the shop owner.
+ */
+export const VendorWithdrawalEventSchema = z.object({
+  withdrawalId: VendorWithdrawalIdSchema,
+  vendorId: VendorIdSchema,
+});
+export type VendorWithdrawalEvent = z.infer<typeof VendorWithdrawalEventSchema>;
+/**
+ * `sub-order.accepted` — the shop accepted a paid sub-order (PAID → PROCESSING, plan 2026-11-30
+ * G6: buyer notification). Order aggregate.
+ */
+export const SubOrderAcceptedEventSchema = z.object({
+  orderId: OrderIdSchema,
+  subOrderId: SubOrderIdSchema,
+  customerId: UserIdSchema,
+});
+export type SubOrderAcceptedEvent = z.infer<typeof SubOrderAcceptedEventSchema>;
+
+/**
+ * `sub-order.refunded` — a whole sub-order became REFUNDED (shop reject, buyer cancel, SLA job or
+ * admin refund; D12). The worker notifies the buyer and the shop and emails the buyer; the reason
+ * is re-read from `SubOrder.refundReason`. Written next to `refund.requested` (which only exists
+ * when money must move). Order aggregate.
+ */
+export const SubOrderRefundedEventSchema = z.object({
+  orderId: OrderIdSchema,
+  subOrderId: SubOrderIdSchema,
+  customerId: UserIdSchema,
+  vendorId: VendorIdSchema,
+});
+export type SubOrderRefundedEvent = z.infer<typeof SubOrderRefundedEventSchema>;
+
+/**
+ * `refund.succeeded` — the provider confirmed a refund (Refund PENDING → SUCCEEDED; written by
+ * whichever settles it: the worker's refund handler, `reconcile-pending-refunds` or the API's
+ * Stripe refund webhook). Buyer email. `subOrderId` null = order-level refund. Order aggregate.
+ */
+export const RefundSucceededEventSchema = z.object({
+  refundId: RefundIdSchema,
+  orderId: OrderIdSchema,
+  subOrderId: SubOrderIdSchema.nullable(),
+});
+export type RefundSucceededEvent = z.infer<typeof RefundSucceededEventSchema>;
+
 /** Event type → payload schema, for the dispatcher's handler table. */
 export const OUTBOX_EVENT_SCHEMAS = {
   'order.created': OrderCreatedEventSchema,
@@ -167,5 +228,10 @@ export const OUTBOX_EVENT_SCHEMAS = {
   'vendor.application.rejected': VendorApplicationRejectedEventSchema,
   'vendor.invitation.created': VendorInvitationCreatedEventSchema,
   'crm.campaign.scheduled': CrmCampaignScheduledEventSchema,
+  'vendor.withdrawal.paid': VendorWithdrawalEventSchema,
+  'vendor.withdrawal.rejected': VendorWithdrawalEventSchema,
+  'sub-order.accepted': SubOrderAcceptedEventSchema,
+  'sub-order.refunded': SubOrderRefundedEventSchema,
+  'refund.succeeded': RefundSucceededEventSchema,
 } as const;
 export type OutboxEventType = keyof typeof OUTBOX_EVENT_SCHEMAS;

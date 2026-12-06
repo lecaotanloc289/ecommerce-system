@@ -5,6 +5,8 @@ import {
   PaymentStatusSchema,
   ProductStatusSchema,
   RoleSchema,
+  TaxpayerTypeSchema,
+  UserStatusSchema,
   VendorStatusSchema,
 } from '../enums';
 import {
@@ -18,6 +20,7 @@ import { HttpUrlSchema, PageQuerySchema, PageSchema, SlugSchema } from './common
 import { IsoDateTimeSchema } from './datetime';
 import { NonNegativeMoneySchema } from './money';
 import { OrderSchema } from './order';
+import { BankAccountStatusSchema } from './payout';
 import { RefundSchema } from './refund';
 import { LedgerEntrySchema } from './wallet';
 
@@ -55,6 +58,13 @@ export const PlatformVendorSchema = z.object({
   ownerEmail: z.string().nullable(),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
+  /**
+   * Who files the shop's taxes (G2); HOUSEHOLD / INDIVIDUAL have tax withheld at payout. `null` =
+   * not confirmed yet (shops that predate T11.1): payouts are held until an admin sets it.
+   */
+  taxpayerType: TaxpayerTypeSchema.nullable(),
+  /** Payout bank account: none entered, entered but unverified, or verified (G3). */
+  bankAccountStatus: BankAccountStatusSchema,
 });
 export type PlatformVendor = z.infer<typeof PlatformVendorSchema>;
 
@@ -159,6 +169,8 @@ export const PlatformUserSchema = z.object({
   /** Distinct roles held (a vendor role appears once even when held on several vendors). */
   roles: z.array(RoleSchema),
   createdAt: IsoDateTimeSchema,
+  /** Account state (G7): BANNED users cannot sign in; DELETED ones were anonymised. */
+  status: UserStatusSchema,
 });
 export type PlatformUser = z.infer<typeof PlatformUserSchema>;
 
@@ -168,3 +180,28 @@ export type PlatformUserPage = z.infer<typeof PlatformUserPageSchema>;
 /** Body of `POST /v1/platform/users/:id/roles` (admin only). */
 export const PlatformRoleGrantSchema = z.object({ role: PlatformRoleSchema });
 export type PlatformRoleGrant = z.infer<typeof PlatformRoleGrantSchema>;
+
+/**
+ * `GET /v1/platform/users/:id` (G7): the list row plus ban details, terms acceptance and counts.
+ * `bannedBy*` / `ban*` are null unless the user is BANNED.
+ */
+export const PlatformUserDetailSchema = PlatformUserSchema.extend({
+  avatarUrl: z.string().nullable(),
+  bannedAt: IsoDateTimeSchema.nullable(),
+  bannedReason: z.string().nullable(),
+  bannedById: UserIdSchema.nullable(),
+  bannedByName: z.string().nullable(),
+  deletedAt: IsoDateTimeSchema.nullable(),
+  termsVersion: z.string().nullable(),
+  termsAcceptedAt: IsoDateTimeSchema.nullable(),
+  orderCount: z.number().int().nonnegative(),
+  /** Shops this user owns (any status). */
+  ownedVendors: z.array(
+    z.object({ id: VendorIdSchema, displayName: z.string(), status: VendorStatusSchema }),
+  ),
+});
+export type PlatformUserDetail = z.infer<typeof PlatformUserDetailSchema>;
+
+/** Body of `POST /v1/platform/users/:id/ban` (admin only). */
+export const PlatformUserBanSchema = z.object({ reason: requiredText(500) });
+export type PlatformUserBan = z.infer<typeof PlatformUserBanSchema>;

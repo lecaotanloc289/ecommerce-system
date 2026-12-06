@@ -12,9 +12,14 @@ import {
   ORDER_AGGREGATE_TYPE,
   OrderCreatedEventSchema,
   PaymentRequestedEventSchema,
+  type PricePreview,
+  type PricePreviewRequest,
+  PricePreviewSchema,
+  type PricedOrder,
   type PricingSubOrderInput,
   ShippingAddressSnapshotSchema,
   UNPAID_ORDERS_WINDOW_MS,
+  TERMS_VERSION,
   VendorIdSchema,
   priceOrder,
   providerSupportsCurrency,
@@ -60,6 +65,18 @@ interface Line {
 interface VendorGroup {
   vendorId: string;
   lines: Line[];
+}
+
+type Settings = Prisma.PlatformSettingsGetPayload<object>;
+type ShippingMethodRow = Prisma.ShippingMethodGetPayload<object>;
+
+/** What steps 5-7 produce: the groups, their shipping methods and the pricing result. */
+interface PricedCart {
+  groups: VendorGroup[];
+  methodByVendor: Map<string, ShippingMethodRow>;
+  priced: PricedOrder;
+  /** Coupon id → stored code (for the preview's coupon list). */
+  couponCodes: Map<string, string>;
 }
 
 /**
@@ -165,8 +182,14 @@ export class CheckoutService {
     if (locked.length === 0) throw new DomainError('common.error.unauthorized');
     const user = await tx.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { primaryLocale: true },
+      select: { primaryLocale: true, status: true, termsVersion: true },
     });
+    // Decision G7: only an ACTIVE account that accepted the current terms may order (the lock
+    // above also orders this against a concurrent account deletion).
+    if (user.status !== 'ACTIVE') throw new DomainError('common.error.unauthorized');
+    if (user.termsVersion !== TERMS_VERSION) {
+      throw new DomainError('terms.error.not-accepted', { current: TERMS_VERSION });
+    }
 
     // Rolling cap (decision H12) on the unpaid orders created in the last 24 h: still awaiting
     // payment, or cancelled (by the buyer or the expiry job) without the money ever arriving.
@@ -185,33 +208,12 @@ export class CheckoutService {
       });
     }
 
-    // 2. Variants + product + vendor + categories; every line must be sellable.
-    const variants = await tx.productVariant.findMany({
-      where: { id: { in: input.items.map((i) => i.variantId) } },
-      ...VARIANT_ARGS,
-    });
-    const byId = new Map(variants.map((v) => [v.id, v]));
-    const lines: Line[] = input.items.map(({ variantId, quantity }) => {
-      const variant = byId.get(variantId);
-      if (!variant) throw new DomainError('product.error.variant-not-found', { variantId });
-      if (variant.product.status !== 'ACTIVE' || variant.product.vendor.status !== 'ACTIVE') {
-        throw new DomainError('product.error.not-available', { variantId });
-      }
-      return { variant, quantity };
-    });
+    // 2-3. Sellable lines in one supported currency.
+    const { lines, currency } = await loadLines(tx, input, settings);
 
-    // 2b. Vendor-set per-customer purchase limits (decision H12), still under the buyer-row lock.
+    // Vendor-set per-customer purchase limits (decision H12), still under the buyer-row lock.
     await assertPurchaseLimits(tx, userId, lines);
 
-    // 3. One order = one currency (D6), and the platform must support it.
-    const currencies = new Set(lines.map((l) => l.variant.priceCurrency));
-    const [currency] = currencies;
-    if (currency === undefined || currencies.size > 1) {
-      throw new DomainError('checkout.error.currency-mismatch');
-    }
-    if (!settings.supportedCurrencies.includes(currency)) {
-      throw new DomainError('checkout.error.currency-mismatch', { currency });
-    }
     if (!providerSupportsCurrency(input.provider, currency)) {
       throw new DomainError('payment.error.provider-currency-unsupported', {
         provider: input.provider,
@@ -233,47 +235,15 @@ export class CheckoutService {
       country: address.country,
     });
 
-    // 5. Group by vendor (first-appearance order) and pick exactly one shipping method each.
-    const groups = groupByVendor(lines);
-    await assertVendorWalletCurrency(tx, groups, currency);
-    const methodByVendor = await this.resolveShippingMethods(tx, input, groups, currency);
-
-    // 6. Coupons, locked so usage counts cannot race (maxRedemptions / perUserLimit).
-    const { vendorCoupons, platformCoupons } = await this.resolveCoupons(
-      tx,
+    // 5-7. Vendor groups, shipping methods, coupons (locked), pricing.
+    const { groups, methodByVendor, priced } = await this.priceLines(tx, {
       userId,
-      input.couponCodes,
-      groups.map((g) => g.vendorId),
+      input,
+      settings,
+      lines,
       currency,
-    );
-
-    // 7. Price it (D5-D8): commission bps per line, then the pure pricing engine.
-    const subOrderInputs: PricingSubOrderInput[] = groups.map((group) => {
-      const method = methodByVendor.get(group.vendorId);
-      if (!method) throw new DomainError('checkout.error.shipping-method-missing');
-      return {
-        vendorId: VendorIdSchema.parse(group.vendorId),
-        shipping: toMoney(method.priceAmount, method.priceCurrency),
-        lines: group.lines.map(({ variant, quantity }) => ({
-          unitPrice: toMoney(variant.priceAmount, variant.priceCurrency),
-          qty: quantity,
-          commissionBps: resolveCommissionBps({
-            vendorOverride: variant.product.vendor.commissionBpsOverride,
-            categoryOverrides: variant.product.categories.map(
-              (c) => c.category.commissionBpsOverride,
-            ),
-            platformBps: settings.commissionBps,
-          }),
-        })),
-      };
-    });
-    const priced = priceOrder({
-      currency,
-      subOrders: subOrderInputs,
-      vendorCoupons,
-      platformCoupons,
-      maxCouponStack: settings.maxCouponStack,
       now,
+      lockCoupons: true,
     });
 
     // 8. Reserve stock (D4), in variant-id order so concurrent checkouts never deadlock. A miss
@@ -426,13 +396,139 @@ export class CheckoutService {
   }
 
   /**
+   * `POST /v1/cart/price-preview` (T11.3): the exact numbers checkout would charge right now for
+   * these items, shipping methods and coupon codes — steps 2, 3 and 5-7 of the checkout, the same
+   * `priceOrder` inputs and the same errors, in one REPEATABLE READ snapshot. Writes nothing:
+   * coupons are read without `FOR UPDATE` (a concurrent checkout may still take the last use),
+   * stock is checked but not reserved (`checkout.error.out-of-stock` as checkout would answer).
+   * Address, provider, the unpaid-order cap and the per-customer purchase limits (H12) do not
+   * change the price and are not checked: a limit refusal comes from the checkout itself.
+   */
+  async previewPrice(userId: string, input: PricePreviewRequest): Promise<PricePreview> {
+    return this.prisma.client.$transaction(
+      async (tx) => {
+        const now = new Date();
+        const settings = await tx.platformSettings.findFirst({ orderBy: { createdAt: 'asc' } });
+        if (!settings) throw new Error('PlatformSettings row is missing (run the seed)');
+        const { lines, currency } = await loadLines(tx, input, settings);
+        const { priced, couponCodes } = await this.priceLines(tx, {
+          userId,
+          input,
+          settings,
+          lines,
+          currency,
+          now,
+          lockCoupons: false,
+        });
+        for (const { variant, quantity } of [...lines].sort((a, b) =>
+          compareIds(a.variant.id, b.variant.id),
+        )) {
+          if (variant.stockOnHand - variant.stockReserved < quantity) {
+            throw new DomainError('checkout.error.out-of-stock', { variantId: variant.id });
+          }
+        }
+        return PricePreviewSchema.parse({
+          currency,
+          subOrders: priced.subOrders.map((p) => ({
+            vendorId: p.vendorId,
+            subtotal: p.subtotal,
+            shipping: p.shipping,
+            vendorDiscount: p.vendorDiscount,
+            platformDiscount: p.platformDiscount,
+            total: p.paid,
+          })),
+          coupons: priced.redemptions.map((r) => ({
+            code: couponCodes.get(r.couponId) ?? r.couponId,
+            scope: r.scope,
+            vendorId: r.vendorId,
+            discount: r.discount,
+          })),
+          itemsTotal: priced.itemsTotal,
+          shippingTotal: priced.shippingTotal,
+          discountTotal: priced.discountTotal,
+          grandTotal: priced.grandTotal,
+        });
+      },
+      { isolationLevel: 'RepeatableRead', timeout: CHECKOUT_TX_TIMEOUT_MS },
+    );
+  }
+
+  /**
+   * Steps 5-7, shared by checkout and the price preview so both price an order identically:
+   * group by vendor (first-appearance order), wallet currency, one shipping method per vendor,
+   * coupons (row-locked for checkout only), commission bps per line, then `priceOrder` (D5-D8).
+   */
+  private async priceLines(
+    tx: Tx,
+    args: {
+      userId: string;
+      input: PricePreviewRequest;
+      settings: Settings;
+      lines: Line[];
+      currency: Currency;
+      now: Date;
+      lockCoupons: boolean;
+    },
+  ): Promise<PricedCart> {
+    const { userId, input, settings, lines, currency, now, lockCoupons } = args;
+
+    // 5. Group by vendor (first-appearance order) and pick exactly one shipping method each.
+    const groups = groupByVendor(lines);
+    await assertVendorWalletCurrency(tx, groups, currency);
+    const methodByVendor = await this.resolveShippingMethods(tx, input, groups, currency);
+
+    // 6. Coupons; checkout locks them so usage counts cannot race (maxRedemptions / perUserLimit).
+    const { vendorCoupons, platformCoupons } = await this.resolveCoupons(
+      tx,
+      userId,
+      input.couponCodes,
+      groups.map((g) => g.vendorId),
+      currency,
+      lockCoupons,
+    );
+
+    // 7. Price it (D5-D8): commission bps per line, then the pure pricing engine.
+    const subOrderInputs: PricingSubOrderInput[] = groups.map((group) => {
+      const method = methodByVendor.get(group.vendorId);
+      if (!method) throw new DomainError('checkout.error.shipping-method-missing');
+      return {
+        vendorId: VendorIdSchema.parse(group.vendorId),
+        shipping: toMoney(method.priceAmount, method.priceCurrency),
+        lines: group.lines.map(({ variant, quantity }) => ({
+          unitPrice: toMoney(variant.priceAmount, variant.priceCurrency),
+          qty: quantity,
+          commissionBps: resolveCommissionBps({
+            vendorOverride: variant.product.vendor.commissionBpsOverride,
+            categoryOverrides: variant.product.categories.map(
+              (c) => c.category.commissionBpsOverride,
+            ),
+            platformBps: settings.commissionBps,
+          }),
+        })),
+      };
+    });
+    const priced = priceOrder({
+      currency,
+      subOrders: subOrderInputs,
+      vendorCoupons,
+      platformCoupons,
+      maxCouponStack: settings.maxCouponStack,
+      now,
+    });
+    const couponCodes = new Map<string, string>(
+      [...vendorCoupons, ...platformCoupons].map((a) => [a.coupon.id, a.coupon.code]),
+    );
+    return { groups, methodByVendor, priced, couponCodes };
+  }
+
+  /**
    * One active shipping method per vendor of the order, owned by that vendor, in the order
    * currency. Unknown / inactive / foreign / duplicate-per-vendor ids → `-invalid`; a vendor
    * without one → `-missing`.
    */
   private async resolveShippingMethods(
     tx: Tx,
-    input: Checkout,
+    input: PricePreviewRequest,
     groups: readonly VendorGroup[],
     currency: Currency,
   ) {
@@ -476,15 +572,23 @@ export class CheckoutService {
     codes: readonly string[],
     vendorIds: readonly string[],
     currency: Currency,
+    lock: boolean,
   ): Promise<{ vendorCoupons: AppliedCoupon[]; platformCoupons: AppliedCoupon[] }> {
     if (codes.length === 0) return { vendorCoupons: [], platformCoupons: [] };
 
-    const locked = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM coupons
-      WHERE upper(code) = ANY(${codes}::text[])
-        AND ((scope = 'PLATFORM' AND vendor_id IS NULL) OR vendor_id = ANY(${vendorIds}::text[]))
-      ORDER BY id
-      FOR UPDATE`;
+    // The price preview reads the same rows without locking them (it must not block checkouts).
+    const locked = lock
+      ? await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM coupons
+          WHERE upper(code) = ANY(${codes}::text[])
+            AND ((scope = 'PLATFORM' AND vendor_id IS NULL) OR vendor_id = ANY(${vendorIds}::text[]))
+          ORDER BY id
+          FOR UPDATE`
+      : await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM coupons
+          WHERE upper(code) = ANY(${codes}::text[])
+            AND ((scope = 'PLATFORM' AND vendor_id IS NULL) OR vendor_id = ANY(${vendorIds}::text[]))
+          ORDER BY id`;
     const ids = locked.map((r) => r.id);
     // id order: deterministic pick if legacy rows differ only by case (no migration this wave).
     const rows = await tx.coupon.findMany({ where: { id: { in: ids } }, orderBy: { id: 'asc' } });
@@ -552,6 +656,40 @@ function toCoupon(row: CouponRow, currency: Currency, redemptionCount: number): 
     redemptionCount,
     ...discount,
   });
+}
+
+/**
+ * Steps 2-3: variants + product + vendor + categories, every line sellable (unknown → 404
+ * `product.error.variant-not-found`, not ACTIVE → 409 `product.error.not-available`), and one
+ * order = one currency the platform supports (D6) → else 422 `checkout.error.currency-mismatch`.
+ */
+async function loadLines(
+  tx: Tx,
+  input: Pick<PricePreviewRequest, 'items'>,
+  settings: Settings,
+): Promise<{ lines: Line[]; currency: Currency }> {
+  const variants = await tx.productVariant.findMany({
+    where: { id: { in: input.items.map((i) => i.variantId) } },
+    ...VARIANT_ARGS,
+  });
+  const byId = new Map(variants.map((v) => [v.id, v]));
+  const lines: Line[] = input.items.map(({ variantId, quantity }) => {
+    const variant = byId.get(variantId);
+    if (!variant) throw new DomainError('product.error.variant-not-found', { variantId });
+    if (variant.product.status !== 'ACTIVE' || variant.product.vendor.status !== 'ACTIVE') {
+      throw new DomainError('product.error.not-available', { variantId });
+    }
+    return { variant, quantity };
+  });
+  const currencies = new Set(lines.map((l) => l.variant.priceCurrency));
+  const [currency] = currencies;
+  if (currency === undefined || currencies.size > 1) {
+    throw new DomainError('checkout.error.currency-mismatch');
+  }
+  if (!settings.supportedCurrencies.includes(currency)) {
+    throw new DomainError('checkout.error.currency-mismatch', { currency });
+  }
+  return { lines, currency };
 }
 
 function groupByVendor(lines: readonly Line[]): VendorGroup[] {

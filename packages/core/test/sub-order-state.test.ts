@@ -25,9 +25,15 @@ const ALLOWED = new Set([
   'AWAITING_PAYMENT>CANCELLED:SYSTEM',
   'PAID>PROCESSING:VENDOR',
   'PAID>REFUNDED:PLATFORM',
+  'PAID>REFUNDED:VENDOR',
+  'PAID>REFUNDED:CUSTOMER',
+  'PAID>REFUNDED:SYSTEM',
   'PROCESSING>SHIPPED:VENDOR',
   'PROCESSING>REFUNDED:PLATFORM',
+  'PROCESSING>REFUNDED:VENDOR',
+  'PROCESSING>REFUNDED:SYSTEM',
   'SHIPPED>DELIVERED:VENDOR',
+  'SHIPPED>DELIVERED:SYSTEM',
   'SHIPPED>COMPLETED:CUSTOMER',
   'SHIPPED>REFUNDED:PLATFORM',
   'DELIVERED>COMPLETED:CUSTOMER',
@@ -86,7 +92,11 @@ describe('sub-order state machine (D11)', () => {
       'SHIPPED',
       'DELIVERED',
     ]);
-    expect(transitionSources('REFUNDED', 'VENDOR')).toEqual([]);
+    // G5: shop reject (PAID / PROCESSING), buyer cancel (PAID only), SLA refund + auto-deliver.
+    expect(transitionSources('REFUNDED', 'VENDOR')).toEqual(['PAID', 'PROCESSING']);
+    expect(transitionSources('REFUNDED', 'CUSTOMER')).toEqual(['PAID']);
+    expect(transitionSources('REFUNDED', 'SYSTEM')).toEqual(['PAID', 'PROCESSING']);
+    expect(transitionSources('DELIVERED', 'SYSTEM')).toEqual(['SHIPPED']);
   });
 });
 

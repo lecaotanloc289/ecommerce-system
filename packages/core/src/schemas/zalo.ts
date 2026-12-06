@@ -186,6 +186,8 @@ export const ZaloSkipReasonSchema = z.enum([
   'recipient-not-found',
   'account-unavailable',
   'order-status-changed',
+  /** The customer deleted their account (decision G7): pending messages are dropped. */
+  'customer-deleted',
 ]);
 export type ZaloSkipReason = z.infer<typeof ZaloSkipReasonSchema>;
 

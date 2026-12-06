@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { LoggerModule } from 'nestjs-pino';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
+import { AnalyticsModule } from './analytics/analytics.module';
 import { AuthModule } from './auth/auth.module';
 import { CartModule } from './cart/cart.module';
 import { CatalogModule } from './catalog/catalog.module';
@@ -29,6 +30,11 @@ import { VendorStaffModule } from './vendor-staff/vendor-staff.module';
 import { VendorModule } from './vendor/vendor.module';
 import { VendorOrdersModule } from './vendor-orders/vendor-orders.module';
 import { ZaloModule } from './zalo/zalo.module';
+import { PayoutsModule } from './payouts/payouts.module';
+import { CouponsModule } from './coupons/coupons.module';
+import { AuditModule } from './audit/audit.module';
+import { MfaModule } from './mfa/mfa.module';
+import { SessionsModule } from './sessions/sessions.module';
 
 const isDev = process.env.NODE_ENV !== 'production';
 
@@ -62,6 +68,12 @@ const isDev = process.env.NODE_ENV !== 'production';
     ZaloModule,
     SeasonalEventsModule,
     LiveModule.register({ devRoutes: devLiveRoutesEnabled(process.env) }),
+    PayoutsModule,
+    CouponsModule,
+    AuditModule,
+    MfaModule,
+    SessionsModule,
+    AnalyticsModule,
   ],
   providers: [
     { provide: APP_PIPE, useClass: ZodValidationPipe },

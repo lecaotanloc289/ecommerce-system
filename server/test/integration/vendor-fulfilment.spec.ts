@@ -255,13 +255,20 @@ describe('vendor fulfilment + wallet (Testcontainers)', () => {
 
     const events = await t.db.outboxEvent.findMany({ orderBy: { id: 'asc' } });
     expect(events.map((e) => [e.eventType, e.aggregateType, e.aggregateId])).toEqual([
+      ['sub-order.accepted', 'order', orderId],
       ['sub-order.shipped', 'order', orderId],
       ['sub-order.delivered', 'order', orderId],
       ['sub-order.completed', 'order', orderId],
     ]);
     expect(nth(events, 0).payload).toEqual({ orderId, subOrderId: id, customerId: customer.id });
     expect(nth(events, 1).payload).toEqual({ orderId, subOrderId: id, customerId: customer.id });
-    expect(nth(events, 2).payload).toEqual({ orderId, subOrderId: id, vendorId });
+    expect(nth(events, 2).payload).toEqual({
+      orderId,
+      subOrderId: id,
+      customerId: customer.id,
+      source: 'VENDOR',
+    });
+    expect(nth(events, 3).payload).toEqual({ orderId, subOrderId: id, vendorId });
   });
 
   it('confirm-received straight from SHIPPED also sets deliveredAt', async () => {
@@ -333,7 +340,7 @@ describe('vendor fulfilment + wallet (Testcontainers)', () => {
     expect(await t.db.outboxEvent.count({ where: { eventType: 'sub-order.completed' } })).toBe(1);
   });
 
-  it('accept emits no outbox event; a same-key retry replays without a second write', async () => {
+  it('accept emits sub-order.accepted + starts the ship window; a same-key retry replays without a second write', async () => {
     const { subOrderIds } = await makeOrder(t.db, customer.id, [
       { vendorId, variantId, status: 'PROCESSING' },
     ]);
@@ -355,8 +362,18 @@ describe('vendor fulfilment + wallet (Testcontainers)', () => {
     expect(await t.db.outboxEvent.count({ where: { eventType: 'sub-order.shipped' } })).toBe(1);
 
     const paid = await makeOrder(t.db, customer.id, [{ vendorId, variantId, status: 'PAID' }]);
-    expect((await move(paid.orderId, nth(paid.subOrderIds, 0), 'PROCESSING')).statusCode).toBe(200);
-    expect(await t.db.outboxEvent.count({ where: { aggregateId: paid.orderId } })).toBe(0);
+    const accepted = await move(paid.orderId, nth(paid.subOrderIds, 0), 'PROCESSING');
+    expect(accepted.statusCode).toBe(200);
+    const events = await t.db.outboxEvent.findMany({ where: { aggregateId: paid.orderId } });
+    expect(events.map((e) => e.eventType)).toEqual(['sub-order.accepted']);
+    const row = await t.db.subOrder.findUniqueOrThrow({ where: { id: nth(paid.subOrderIds, 0) } });
+    expect(row.acceptedAt).not.toBeNull();
+    // The vendor view now carries the ship deadline (acceptedAt + vendorShipHours, default 72 h).
+    const view = VendorSubOrderSchema.parse(accepted.json());
+    expect(view.slaDeadline?.kind).toBe('SHIP');
+    expect(new Date(view.slaDeadline?.dueAt ?? 0).getTime()).toBe(
+      (row.acceptedAt?.getTime() ?? 0) + 72 * 3_600_000,
+    );
   });
 
   describe('vendor scope', () => {

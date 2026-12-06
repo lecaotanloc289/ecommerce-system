@@ -7,9 +7,11 @@ import {
   type Currency,
   type Money,
   type PaymentProvider,
+  type PricePreview,
+  type PricePreviewRequest,
   type ShippingMethod,
 } from '@repo/core';
-import { payableLines, type CartLineView } from './cart';
+import { cartItemCount, payableLines, type CartLineView, type OrderTotals } from './cart';
 
 export type CheckoutStepName = 'cart' | 'info' | 'shipping' | 'review';
 
@@ -217,4 +219,49 @@ export function checkoutFingerprint(body: Checkout): string {
     provider: body.provider,
     zaloOptIn: body.zaloOptIn,
   });
+}
+
+/** The pricing part of the checkout body (`POST /v1/cart/price-preview`), or null while incomplete. */
+export function pricePreviewBody(
+  lines: readonly CartLineView[],
+  choices: CheckoutChoices,
+): PricePreviewRequest | null {
+  const body = buildCheckoutBody(lines, choices);
+  return body
+    ? {
+        items: body.items,
+        shippingMethodIds: body.shippingMethodIds,
+        couponCodes: body.couponCodes,
+      }
+    : null;
+}
+
+/**
+ * Identity of a preview: a new one is fetched only when it changes — the request itself, plus the
+ * current unit prices of the cart lines, so a cart refresh that brings a new price re-prices too.
+ * Address, provider and the Zalo opt-in do not change the price and are not part of it.
+ */
+export function pricePreviewKey(
+  body: PricePreviewRequest,
+  lines: readonly CartLineView[] = [],
+): string {
+  return JSON.stringify({
+    items: [...body.items].sort((a, b) => a.variantId.localeCompare(b.variantId)),
+    shippingMethodIds: [...body.shippingMethodIds].sort(),
+    couponCodes: [...body.couponCodes].sort(),
+    prices: payableLines(lines)
+      .map((l) => `${l.variantId}:${l.unitPrice.amount}:${l.unitPrice.currency}`)
+      .sort(),
+  });
+}
+
+/** The server's exact price → the totals the order summary shows (no longer an estimate). */
+export function previewTotals(preview: PricePreview, lines: readonly CartLineView[]): OrderTotals {
+  return {
+    itemCount: cartItemCount(payableLines(lines)),
+    subtotal: preview.itemsTotal,
+    shipping: preview.shippingTotal,
+    discount: preview.discountTotal,
+    total: preview.grandTotal,
+  };
 }

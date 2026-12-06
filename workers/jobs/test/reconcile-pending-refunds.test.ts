@@ -141,6 +141,11 @@ describe('reconcile-pending-refunds', () => {
     expect((await paymentRow(paymentId)).status).toBe('REFUNDED');
     // D12: the ledger was written when the refund was created — never here.
     expect(await prisma.ledgerEntry.findMany()).toEqual(ledgerBefore);
+    // T11.2: buyer email queued with the SUCCEEDED mark.
+    const succeeded = await prisma.outboxEvent.findMany({
+      where: { eventType: 'refund.succeeded' },
+    });
+    expect(succeeded.map((e) => (e.payload as { refundId: string }).refundId)).toEqual([refund.id]);
 
     // Nothing left to do on the next run.
     expect((await run({ VNPAY: vnpay })).candidates).toBe(0);

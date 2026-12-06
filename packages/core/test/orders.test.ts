@@ -107,12 +107,17 @@ describe('outbox payload schemas', () => {
       'payment.requested',
       'payout.released',
       'refund.requested',
+      'refund.succeeded',
+      'sub-order.accepted',
       'sub-order.completed',
       'sub-order.delivered',
+      'sub-order.refunded',
       'sub-order.shipped',
       'vendor.application.approved',
       'vendor.application.rejected',
       'vendor.invitation.created',
+      'vendor.withdrawal.paid',
+      'vendor.withdrawal.rejected',
     ]);
   });
 });

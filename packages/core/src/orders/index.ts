@@ -45,3 +45,4 @@ export function deriveOrderStatus(subOrderStatuses: readonly SubOrderStatus[]): 
 }
 
 export * from './sub-order-state';
+export * from './sla';

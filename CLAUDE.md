@@ -10,16 +10,16 @@ Build a **multi-vendor marketplace** with international reach (vi + en, VND + US
 - **Vendor** — a regular user who applies to sell; only ACTIVE after admin approval. Manages their own products, sub-orders, and payouts.
 - **Platform** — approves vendors, runs the marketplace, holds escrow, charges commission, releases payouts to vendors after the hold period.
 
-A single order may contain products from multiple vendors → the backend automatically splits it into **sub-orders per vendor** inside one DB transaction. Funds flow through the **platform's escrow**; only after a sub-order is COMPLETED and the hold period has elapsed are funds released to the vendor (minus commission).
+A single order may contain products from multiple vendors → the backend automatically splits it into **sub-orders per vendor** inside one DB transaction. Funds flow through the **platform's escrow**; only after a sub-order is COMPLETED and the hold period has elapsed are funds released to the vendor's wallet (minus commission, and minus the VAT + PIT the platform withholds for household / individual shops — decision G2). The vendor owner then withdraws from the wallet to a platform-verified bank account; a platform admin approves, transfers outside the system and marks it paid (decision G3, manual — no automatic bank transfer).
 
 This file is the **constitution**. Every PR must respect the Golden Rules and NEVER DO list. Any deviation must be justified in the PR description and the file updated accordingly.
 
 ### Implementation status (as of 2026-11-30)
 
-- `packages/db` — done: Prisma schema (43 models, 28 enums) incl. ops fields (payment redirect/expiry, sub-order fulfilment and platform discount, `OutboxEvent.nextAttemptAt`), `Refund`, `VendorInvitation` the Zalo, vendor CRM and live-shopping tables; migrations, idempotent seed, ledger/money tests (see `packages/db/CLAUDE.md`).
+- `packages/db` — done: Prisma schema (49 models, 34 enums) incl. ops fields (payment redirect/expiry, sub-order fulfilment and platform discount, `OutboxEvent.nextAttemptAt`), `Refund`, `VendorInvitation` the Zalo, vendor CRM and live-shopping tables, and the wave 11 tables (vendor bank accounts / withdrawals / tax withholdings, audit log, MFA factors + recovery codes); migrations, idempotent seed, ledger/money tests (see `packages/db/CLAUDE.md`).
 - `apps/client` (`@apps/web`) — storefront on the API: catalog, search and vendor pages in RSC, SSR on Cloudflare Workers via OpenNext (D1), OAuth sign-in with in-memory session, guest + server cart (merged on sign-in), checkout (per-vendor shipping, VNPay/Stripe, coupons, payment-session polling), order pages, account, seller application and product reviews; live list/watch pages (`/live`: SSE realtime, chat, reactions, line-up products with add-to-cart); appearance panel (mode / accent / radius / text size), seasonal theming and the `/events` calendar; `/design-system` showcase (see `apps/client/CLAUDE.md`).
-- `apps/admin` (`@apps/admin`) — Vite 6 + React Router 7: in-memory auth session + role guards, `@repo/sdk` with `useApiMutation` (stable Idempotency-Key), `admin.*` i18n; vendor portal (`/vendor/*`: dashboard, products, orders with fulfilment actions, shipping, live studio, CRM, Zalo, wallet, staff + invitations) and platform console (`/platform/*`: applications, vendors, products, orders, refunds, live oversight, CRM campaigns, seasonal events, settings, users); ESLint + Vitest (see `apps/admin/CLAUDE.md`).
-- `server` (`@server/api`) — NestJS 11 + Fastify API: OAuth + JWT + rotating refresh, `@Idempotent()`, Redis rate limit, cursor pagination, Zod env, OpenAPI export; modules for me/addresses, cart, public catalog, vendor catalog + shipping methods, vendor applications (KYC), checkout + customer orders, vendor fulfilment + wallet, presigned uploads, payment webhooks + confirmation, refunds, reviews, vendor staff, platform admin, Zalo, vendor CRM and live sessions (Cloudflare Stream webhooks, SSE realtime chat / reactions / viewers); ESLint, Jest with a Testcontainers harness (see `server/CLAUDE.md`).
+- `apps/admin` (`@apps/admin`) — Vite 6 + React Router 7: in-memory auth session + role guards, `@repo/sdk` with `useApiMutation` (stable Idempotency-Key), `admin.*` i18n; vendor portal (`/vendor/*`: dashboard, products, orders with fulfilment actions, shipping, live studio, CRM, Zalo, wallet, staff + invitations) and platform console (`/platform/*`: applications, vendors, products, orders, refunds, live oversight, CRM campaigns, seasonal events, settings, users, audit log); 2FA gate after sign-in + `/security` (own 2FA, login sessions), shop audit log for owners; ESLint + Vitest (see `apps/admin/CLAUDE.md`).
+- `server` (`@server/api`) — NestJS 11 + Fastify API: OAuth + JWT + rotating refresh, `@Idempotent()`, Redis rate limit, cursor pagination, Zod env, OpenAPI export; modules for me/addresses, cart, public catalog, vendor catalog + shipping methods, vendor applications (KYC), checkout + customer orders, vendor fulfilment + wallet, presigned uploads, payment webhooks + confirmation, refunds, reviews, vendor staff, platform admin, Zalo, vendor CRM and live sessions (Cloudflare Stream webhooks, SSE realtime chat / reactions / viewers), append-only audit log of every platform / vendor mutation, admin TOTP 2FA and login-session management (T11.5); ESLint, Jest with a Testcontainers harness (see `server/CLAUDE.md`).
 - `workers/jobs` (`@workers/jobs`) — outbox dispatcher (claims only event types it has a handler for, `FOR UPDATE SKIP LOCKED`, exponential backoff, dead-letter after 10 attempts) with handlers for `payment.requested` (provider session via `@repo/payments`, or the zero-amount confirmation), `refund.requested` (provider refund → Refund SUCCEEDED / FAILED / PENDING, Payment REFUNDED when fully refunded) and transactional emails (nodemailer, vi/en via `@repo/i18n`); BullMQ repeatable jobs `expire-unpaid-orders`, `auto-complete-sub-orders`, `release-payouts` (D7 payout ledger + wallet credit), `reconcile-pending-refunds` (provider lookup of PENDING refunds), `outbox-retention`, plus `run-job` for one-off runs; Vitest + Testcontainers; own Dockerfile / Fly app `elma-worker-dev`, prod on the VPS compose stack (`deploy/vps/`, `deploy-vps.yml`) (see `workers/jobs/CLAUDE.md`).
 - `packages/core` — Money utility, branded ULID ids, Prisma-mirrored enums, error catalog, Zod schemas for every MVP shape, pricing engine (D5–D8), escrow/refund ledger postings (D3/D7/D12), sub-order state machine (D11), seasonal event calendar with Vietnamese lunar dates, Vitest (see `packages/core/CLAUDE.md`).
 - `packages/i18n` — vi/en catalogs (storefront, admin, transactional emails), typed translator, error-code translations for every core code, money/date formatters; consumed by the storefront, admin and `workers/jobs` (see `packages/i18n/CLAUDE.md`).
@@ -33,6 +33,11 @@ This file is the **constitution**. Every PR must respect the Golden Rules and NE
 - Vendor CRM (wave 7) — backend done: customer 360 / segments / tags / notes, post-purchase automations config, segment campaigns with coupons, customer notifications + per-shop consent + unsubscribe (see `docs/superpowers/plans/2026-11-23-vendor-crm.md`). Delivery (K5) runs in `@workers/jobs`: automation scheduling on `sub-order.delivered` / `.completed`, campaign start, per-message send with send-time re-checks (in-app; email behind `CRM_EMAIL_ENABLED`, default off, may be turned on; RFC 8058 one-click unsubscribe). Storefront (T9.3): navbar notification bell, `/account/notifications`, `/account/preferences` (per-shop opt-in / opt-out) and the public `/{locale}/unsubscribe` page (see `apps/client/CLAUDE.md` "Customer CRM"). Admin CRM screens: `/vendor/crm/*` (customers, segments, automations, campaigns) and `/platform/crm` (see `apps/admin/CLAUDE.md` "Vendor CRM").
 - Seasonal events (T8.8, decision H8) — admin-managed: table `seasonal_event_settings` (`SeasonalEventSetting`, 43rd model; on/off + featured category ids per calendar event, no row = on with nothing featured), `GET /v1/seasonal-events` (public) + `GET/PUT /v1/platform/seasonal-events[/:eventId]` (PLATFORM_ADMIN) in `server/src/seasonal-events/`, admin page `/platform/seasonal-events`; the storefront only themes enabled events and takes its picks from the featured categories (top-rated products when none).
 - Hardening (wave 10, `docs/superpowers/plans/2026-11-26-completion-and-hardening.md` T10.1–T10.4, decisions H10–H13): real ESLint (`--max-warnings 0`) in every workspace; every `/v1/platform/*` route re-checks the caller's platform role in the DB (`PlatformRoleGuard`), moderation of one's own shop is refused, Zalo routes re-check vendor membership, sessions are scoped to the app that started them (admin users sign in again once after deploy); commission takes the **highest** category override (H13); stock hoarding is capped (5 unpaid orders / 24 h per account + vendor-set `Product.maxPerCustomer`, H12); auto-complete and payouts hold for suspended vendors (vendor row locked); request log keeps allow-listed headers only and never the query; security headers on both frontends; daily presign quotas; `SSR_CLIENT_KEY` and `API_PROXY_SECRET` required in production; non-root, digest-pinned Docker images and SHA-pinned GitHub Actions; graceful SIGTERM drain + bounded Redis / outbound calls; indexes and rating counters for search, rating sort and payouts; storefront fonts self-hosted and admin portals code-split. Known gaps: no OAuth PKCE yet, multi-account hoarding on products without a limit, no orphan cleanup for unused uploads (see each workspace's `CLAUDE.md`).
+- Payouts + tax withholding (T11.1, decisions G2 / G3 of `docs/superpowers/plans/2026-11-30-marketplace-gaps.md`; D15 partly replaced) — `release-payouts` withholds VAT + PIT (settings bps, half-even, base = subtotal − vendor discount) for HOUSEHOLD / INDIVIDUAL shops in its own zero-sum `TAX_WITHHOLDING` group and records it in `vendor_tax_withholdings`; manual withdrawals (`server/src/payouts/`: owner bank account + request / cancel; admin approve / reject / mark paid / transfer-failed (APPROVED → back to the wallet, with an explicit "nothing was transferred"), transfer CSV, versioned bank verification, taxpayer type, tax report + CSV); admin screens `/vendor/wallet`, `/platform/payouts`, `/platform/tax`, payout settings on `/platform/vendors`. Shops that predate T11.1 have no confirmed taxpayer type (NULL): their payouts are held until an admin sets it (new shops default to HOUSEHOLD). Rates and base await the owner's accountant; no e-invoice, no automatic bank transfer.
+- Order lifecycle (plan 2026-11-30 T11.2, decisions G5 / G6 — orders never get stuck, typed notifications): the shop rejects a PAID / PROCESSING sub-order (`POST /v1/vendor/sub-orders/:id/reject`) and the buyer cancels a PAID one (`POST /v1/orders/:orderId/sub-orders/:id/cancel`), both with a fixed reason code (`SubOrderRefundReason`) + note, both refunding the whole sub-order through the ONE shared D12 refund (`@repo/db` `refundSubOrderInTx`, also used by the admin refund and the worker). SLA windows in `PlatformSettings` (`vendorAcceptHours` 48, `vendorShipHours` 72, `autoDeliverDays` 14) are enforced by the worker job `enforce-sub-order-sla` (SYSTEM refund past accept / ship, one "accept soon" reminder, SHIPPED → DELIVERED). `Notification.type` (CRM / ORDER / PAYOUT / SYSTEM) + `audience` (CUSTOMER / VENDOR) + `data`; order notifications (buyer: status changes; shop owner + staff: new order, deadline soon, refunded) and emails (new order → shop, rejected / cancelled / refund succeeded → buyer) are written by `@workers/jobs` from outbox events. Vendor portal: reject dialog, deadline countdown, notification bell; storefront: cancel dialog, refund reason, buyer-only notifications.
+- Content admin (T11.3, plan `docs/superpowers/plans/2026-11-30-marketplace-gaps.md`): platform category tree management (`/v1/platform/categories`: create, vi/en texts + commission override, move with cycle check, archive / restore — archived categories leave the storefront —, delete when empty), per-vendor commission override (`PUT /v1/platform/vendors/:id/commission`), coupon management for the platform (`/v1/platform/coupons`) and shops (`/v1/vendor/coupons`, owner writes; value fields frozen once redeemed), exact checkout price preview (`POST /v1/cart/price-preview`, same `priceOrder` path as checkout, no stock / coupon writes) and the shop profile (`GET/PUT /v1/vendor/profile`: banner via upload purpose `vendor-banner`, return / shipping policies vi + en, support hours) shown on the storefront shop page; admin pages `/platform/categories`, `/platform/coupons`, `/vendor/coupons`, `/vendor/settings` and a CRM voucher picker; migration `20261130120000_add_catalog_admin_fields` (`categories.archived_at` + vendor profile columns).
+- Accounts & legal (T11.4, decisions G7 / G8) — `User.status` `ACTIVE` / `BANNED` / `DELETED` (enum `UserStatus`) + `termsVersion` / `termsAcceptedAt`, `VendorApplication.sellerAgreementVersion`; `TERMS_VERSION` / `SELLER_AGREEMENT_VERSION` in `@repo/core`. Ban / unban + user detail (`/v1/platform/users/:id[/ban|/unban]`, PLATFORM_ADMIN, admin page `/platform/users/:id`): a banned user is refused at OAuth login and refresh, and live access tokens are cut off by a Redis flag checked in `JwtAuthGuard`. `POST /v1/me/delete` anonymises the account in place (orders + snapshots kept for accounting; refused while orders / refunds are open, a shop is owned, an application is pending or a platform role is held), `GET /v1/me/export` (JSON), `POST /v1/me/accept-terms` (checkout requires the current version). Storefront: draft legal / help pages (`/terms`, `/privacy`, `/cookies`, `/returns-policy`, `/shipping-policy`, `/seller-agreement`, `/about`, `/contact`, `/faq` — **drafts, a lawyer must review them before launch**), cookie banner, terms prompt, account data section (see `server/CLAUDE.md` "Accounts & legal", `apps/client/CLAUDE.md` "Legal pages, cookies, terms, account data").
+- Analytics (T11.6, decision G11) — reports computed on read from Postgres (no warehouse; 60 s Redis cache; Vietnam calendar days; one currency per response): `GET /v1/platform/analytics/summary|timeseries|top-vendors|top-categories|queues`, `GET /v1/vendor/analytics/summary|timeseries|top-products` (wallet / payout figures owner only) and `GET /v1/vendor/sub-orders/counts` in `server/src/analytics/`; the `/platform` and `/vendor` dashboards show KPIs, a daily SVG chart, rankings and CSV export, and exact queue counts (see `server/CLAUDE.md` "Analytics", `apps/admin/CLAUDE.md` "Analytics dashboards").
 
 Same-origin API (decision H3): the deployed frontends and the API are different sites, so each frontend serves the API under its own origin — browsers call relative `/v1/*`, which the storefront route handler (`apps/client/src/app/v1/[...path]/route.ts`) and the admin Pages Function (`apps/admin/functions/v1/[[path]].ts`) forward to the API via `@repo/sdk/proxy`; the refresh and OAuth state cookies are first-party and the OAuth callback returns to the origin of the app that started the login. Sign-in on the deployed apps still depends on configuration outside the repo: `OAUTH_CALLBACK_ORIGIN_WEB|ADMIN` + `API_PROXY_SECRET` on the API / Worker / Pages project and the redirect URIs in the Google / Facebook consoles (see `docs/ci-cd-plan.md` "Same-origin `/v1` proxies").
 
@@ -176,7 +181,16 @@ Worked example: **a customer checks out a cart containing items from 2 vendors**
 [Hold period elapses (cron / scheduler)]
    │  16. Job scans SubOrders that are COMPLETED past the hold window
    │      → computes net = subtotal + shipping − vendor discount − commission (roadmap D7).
-   │  17. Writes LedgerEntry (escrow OUT → vendor wallet, PAYOUT_OUT) + wallet credit; outbox payout.released.
+   │  17. Writes LedgerEntry (escrow OUT → vendor wallet, PAYOUT_OUT) + for household / individual
+   │      shops a TAX_WITHHOLDING group (wallet → TAX_PAYABLE, G2) + wallet credit (net − tax);
+   │      outbox payout.released.
+   ▼
+[Withdrawal (vendor owner → platform admin, G3)]
+   │  18. POST /v1/vendor/withdrawals: wallet locked, ≤ balance, verified bank account, one open
+   │      request → LedgerEntry WITHDRAWAL (wallet → PAYOUT_CLEARING) + wallet debit.
+   │  19. Admin approves, transfers outside the platform, marks paid with the transfer reference
+   │      → WITHDRAWAL_PAID (PAYOUT_CLEARING → VENDOR_BANK); reject / cancel / transfer failed
+   │      → WITHDRAWAL_REVERSAL (back to the wallet). Outbox vendor.withdrawal.paid / .rejected → owner email.
 ```
 
 **Principles enforced by this flow:**
@@ -401,6 +415,7 @@ The 10-step storefront feature spec (OAuth sign-in, browse, search, product deta
 
 ```
 User ─── OAuthIdentity[]            (provider, providerUserId, emailVerified)
+     ─── status ACTIVE / BANNED / DELETED (G7; DELETED = anonymised in place), termsVersion
      ─── Address[]
      ─── Cart ─── CartItem[]
      ─── Order[]
@@ -409,7 +424,11 @@ User ─── OAuthIdentity[]            (provider, providerUserId, emailVerifi
 
 Vendor ─── Product[]
        ─── ShippingMethod[]
-       ─── Wallet                   (balance from released escrow)
+       ─── Wallet                   (balance from released escrow, net of withheld tax; = Σ VENDOR_WALLET ledger)
+       ─── VendorBankAccount?       (payout account: copied from the application, verified by an admin)
+       ─── VendorWithdrawal[]       (REQUESTED → APPROVED → PAID, or REJECTED / CANCELLED; bank snapshot)
+       ─── VendorTaxWithholding[]   (one per payout of a HOUSEHOLD / INDIVIDUAL shop: base, VAT, PIT)
+       ─── taxpayerType             (HOUSEHOLD default / INDIVIDUAL / COMPANY; NULL = not confirmed, payouts held — G2)
        ─── SubOrder[]
        ─── VendorApplication        (PENDING → APPROVED / REJECTED)
        ─── VendorInvitation[]       (staff invite: email lowercased, tokenHash, expiresAt; accepted / revoked)
@@ -435,14 +454,23 @@ Order (parent, customer-facing)
   │     │                             SKIPPED / FAILED; opt-in orders only)
   │     └── status: AWAITING_PAYMENT → PAID → PROCESSING → SHIPPED
   │                  → DELIVERED → COMPLETED / REFUNDED / CANCELLED
+  │                  (paidAt / acceptedAt start the SLA windows; refundReason + refundNote when the
+  │                   shop rejected, the buyer cancelled or the SLA expired — state machine in
+  │                   packages/core/src/orders/sub-order-state.ts)
   ├── CouponRedemption[]             (platform-scoped coupons)
   ├── Payment[]                      (one row per attempt; latest = current; refunds reference it)
   ├── Refund[]                       (order-level: admin refund of a whole duplicate payment, tied to
   │                                   no sub-order; at most one non-FAILED per payment)
-  └── LedgerEntry[]                  (escrow IN, payout OUT, refund, fees)
+  └── LedgerEntry[]                  (escrow IN, payout OUT, refund, fees, tax withheld; withdrawal
+                                      groups carry withdrawalId instead of an order. Accounts:
+                                      CUSTOMER, PLATFORM_ESCROW, VENDOR_WALLET, PLATFORM_REVENUE,
+                                      TAX_PAYABLE, PAYOUT_CLEARING, VENDOR_BANK; every txn group
+                                      sums to zero)
 
 PlatformSettings (singleton row)
-  commission_bps, hold_period_days, refund_window_days, supported_currencies, ...
+  commission_bps, hold_period_days, refund_window_days, supported_currencies,
+  vat_withhold_bps / pit_withhold_bps (G2, accountant to confirm), min_withdrawal_amount + _currency, ...,
+  vendor_accept_hours, vendor_ship_hours, auto_deliver_days (order SLA, G5)
 
 SeasonalEventSetting (optional row per calendar event id from @repo/core SEASONAL_EVENT_IDS)
   event_id, is_enabled, category_ids[]   (no row = enabled, nothing featured)
@@ -453,6 +481,9 @@ OutboxEvent
 
 Vendor ─── VendorCustomer (tags) / VendorCustomerNote / CrmAutomation / CrmCampaign
 User ─── CustomerVendorPreference (consent) / CrmConsentEvent (append-only) / Notification
+         (type CRM / ORDER / PAYOUT / SYSTEM, audience CUSTOMER / VENDOR, data JSON)
+User ─── MfaFactor? (admin TOTP 2FA, encrypted secret) / MfaRecoveryCode[] (HMAC only, one use)
+AuditLog (append-only, no FKs: actor, roles, vendor, action, target, request id, IP, redacted metadata)
 CrmMessage (one row per scheduled send: SCHEDULED → SENT / SKIPPED / FAILED)
 ```
 

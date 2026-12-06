@@ -97,6 +97,10 @@ async function main(): Promise<void> {
         everyMs: env.JOB_CRM_DISPATCH_MESSAGES_EVERY_MS,
         run: jobs['crm-dispatch-messages'],
       },
+      'enforce-sub-order-sla': {
+        everyMs: env.JOB_ENFORCE_SUB_ORDER_SLA_EVERY_MS,
+        run: jobs['enforce-sub-order-sla'],
+      },
     } satisfies Record<keyof typeof jobs, unknown>,
     log,
   );

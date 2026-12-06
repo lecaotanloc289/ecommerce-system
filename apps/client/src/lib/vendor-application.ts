@@ -1,4 +1,5 @@
 import {
+  SELLER_AGREEMENT_VERSION,
   VendorApplicationCreateSchema,
   type VendorApplication,
   type VendorApplicationCreate,
@@ -47,7 +48,8 @@ export const APPLICATION_FIELDS = [
   'nationalIdKey',
   ...APPLICATION_TEXT_FIELDS,
 ] as const;
-export type ApplicationField = (typeof APPLICATION_FIELDS)[number];
+/** `sellerAgreement` is the acceptance checkbox (decision G7), not a schema field. */
+export type ApplicationField = (typeof APPLICATION_FIELDS)[number] | 'sellerAgreement';
 
 export interface ApplicationFormValues {
   /** Proposed shop name and URL slug; the platform may change both when approving. */
@@ -61,6 +63,8 @@ export interface ApplicationFormValues {
   /** Upload keys from presign; empty until the file is uploaded. */
   businessLicenseKey: string;
   nationalIdKey: string;
+  /** "I accept the Seller Agreement" — sent as `sellerAgreementVersion` = the current version. */
+  sellerAgreementAccepted: boolean;
 }
 
 export const EMPTY_APPLICATION_FORM: ApplicationFormValues = {
@@ -73,6 +77,7 @@ export const EMPTY_APPLICATION_FORM: ApplicationFormValues = {
   accountHolder: '',
   businessLicenseKey: '',
   nationalIdKey: '',
+  sellerAgreementAccepted: false,
 };
 
 /** Slug suggested from a shop name: Vietnamese diacritics stripped, lowercase, hyphen-separated (≤ 160). */
@@ -104,17 +109,31 @@ export type ApplicationValidation =
   | { ok: true; value: VendorApplicationCreate }
   | { ok: false; errors: FieldErrors<ApplicationField> };
 
-/** Validate with the core schema; the two document keys must be present and different. */
+/**
+ * Validate with the core schema; the two document keys must be present and different, and the
+ * Seller Agreement must be accepted (its current version is what the API records).
+ */
 export function validateApplication(values: ApplicationFormValues): ApplicationValidation {
-  const parsed = VendorApplicationCreateSchema.safeParse(values);
+  const { sellerAgreementAccepted, ...fields } = values;
+  const parsed = VendorApplicationCreateSchema.safeParse({
+    ...fields,
+    sellerAgreementVersion: SELLER_AGREEMENT_VERSION,
+  });
+  const agreement: FieldErrors<ApplicationField> = sellerAgreementAccepted
+    ? {}
+    : { sellerAgreement: 'form.required' };
   if (!parsed.success) {
-    const errors = fieldErrorsOf(parsed.error, APPLICATION_FIELDS);
+    const errors: FieldErrors<ApplicationField> = {
+      ...fieldErrorsOf(parsed.error, APPLICATION_FIELDS),
+      ...agreement,
+    };
     // An empty slug fails the slug pattern before the length check: report it as missing.
     if (errors.slug !== undefined && values.slug === '') errors.slug = 'form.required';
     return { ok: false, errors };
   }
   if (parsed.data.businessLicenseKey === parsed.data.nationalIdKey) {
-    return { ok: false, errors: { nationalIdKey: 'form.invalid' } };
+    return { ok: false, errors: { nationalIdKey: 'form.invalid', ...agreement } };
   }
+  if (!sellerAgreementAccepted) return { ok: false, errors: agreement };
   return { ok: true, value: parsed.data };
 }

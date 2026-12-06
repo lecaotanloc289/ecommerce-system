@@ -123,6 +123,38 @@ export const ERROR_CODES = [
   'live.error.chat-muted',
   'live.error.webhook-signature-invalid',
   'live.error.stream-provider-unavailable',
+  // vendor withdrawals (T11.1, G3)
+  'withdrawal.error.not-found',
+  'withdrawal.error.invalid-status',
+  'withdrawal.error.open-request-exists',
+  'withdrawal.error.insufficient-balance',
+  'withdrawal.error.below-minimum',
+  'withdrawal.error.bank-account-missing',
+  'withdrawal.error.bank-account-not-verified',
+  'withdrawal.error.bank-account-changed',
+  // content admin (plan 2026-11-30 T11.3)
+  'category.error.not-found',
+  'category.error.cycle',
+  'category.error.archived',
+  'category.error.has-active-children',
+  'category.error.in-use',
+  'coupon.error.in-use',
+  // accounts & legal (G7)
+  'auth.error.account-banned',
+  'account.error.open-orders',
+  'account.error.owns-vendor',
+  'account.error.pending-vendor-application',
+  'account.error.platform-role',
+  'terms.error.not-accepted',
+  'terms.error.version-mismatch',
+  // admin 2FA + sessions (T11.5, decision G9)
+  'auth.error.mfa-required',
+  'auth.error.mfa-code-invalid',
+  'auth.error.mfa-locked',
+  'auth.error.mfa-not-enrolled',
+  'auth.error.mfa-already-enabled',
+  'auth.error.mfa-unavailable',
+  'auth.error.session-not-found',
 ] as const;
 
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
@@ -230,6 +262,38 @@ export const ERROR_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   'live.error.chat-muted': 403,
   'live.error.webhook-signature-invalid': 401,
   'live.error.stream-provider-unavailable': 503,
+  // vendor withdrawals
+  'withdrawal.error.not-found': 404,
+  'withdrawal.error.invalid-status': 409,
+  'withdrawal.error.open-request-exists': 409,
+  'withdrawal.error.insufficient-balance': 409,
+  'withdrawal.error.below-minimum': 422,
+  'withdrawal.error.bank-account-missing': 409,
+  'withdrawal.error.bank-account-not-verified': 409,
+  'withdrawal.error.bank-account-changed': 409,
+  'category.error.not-found': 404,
+  'category.error.cycle': 422,
+  'category.error.archived': 409,
+  'category.error.has-active-children': 409,
+  'category.error.in-use': 409,
+  'coupon.error.in-use': 409,
+  // accounts & legal
+  'auth.error.account-banned': 403,
+  'account.error.open-orders': 409,
+  'account.error.owns-vendor': 409,
+  'account.error.pending-vendor-application': 409,
+  'account.error.platform-role': 409,
+  'terms.error.not-accepted': 409,
+  'terms.error.version-mismatch': 409,
+  // admin 2FA + sessions (T11.5). A wrong code is 422, never 401: the SDK answers a 401 with a
+  // token refresh and a retry, which would replay the wrong code.
+  'auth.error.mfa-required': 403,
+  'auth.error.mfa-code-invalid': 422,
+  'auth.error.mfa-locked': 429,
+  'auth.error.mfa-not-enrolled': 409,
+  'auth.error.mfa-already-enabled': 409,
+  'auth.error.mfa-unavailable': 503,
+  'auth.error.session-not-found': 404,
 };
 
 /** Interpolation values for the translated message (e.g. `{ sku, available }`). */

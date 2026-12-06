@@ -235,7 +235,7 @@ export const en = {
     couponRemove: 'Remove code {code}',
     couponInvalid: 'This code format is not valid.',
     couponDuplicate: 'You already added this code.',
-    couponNote: 'Codes are checked and applied by the server when you place the order.',
+    couponNote: 'Codes are checked right away; the summary shows the exact discount.',
     estimateTitle: 'Estimated total',
     estimateNote:
       'This is an estimate from your cart and the chosen shipping. Vouchers and the final amounts are calculated when you place the order.',
@@ -255,6 +255,10 @@ export const en = {
     emptyCart: 'Your cart has nothing to check out.',
     backToCart: 'Back to cart',
     paidInstantly: 'Your order is confirmed — no payment is needed.',
+    priceLoading: 'Calculating the exact price…',
+    priceFailed: 'We couldn’t calculate the exact price: {reason}',
+    couponRejected: 'This voucher cannot be used: {reason}',
+    couponDiscount: 'Voucher {code}',
   },
   payment: {
     vnpay: 'VNPay',
@@ -392,6 +396,10 @@ export const en = {
   vendor: {
     products: 'Products from this shop',
     metaDescription: 'Shop {name} on Elma.',
+    policies: 'Shop policies',
+    returnPolicy: 'Returns',
+    shippingPolicy: 'Shipping',
+    supportHours: 'Support hours',
   },
   auth: {
     registerTitle: 'Register to Elma',
@@ -434,9 +442,7 @@ export const en = {
     cart: 'Shopping cart',
     trackOrder: 'Track an order',
     about: 'About us',
-    careers: 'Careers',
     contact: 'Contact',
-    blog: 'Blog',
     faq: 'FAQ',
     shipping: 'Shipping',
     returns: 'Returns',
@@ -778,6 +784,10 @@ export const en = {
       intro: '{vendor} marked your items as delivered.',
       confirm:
         'Received everything in good condition? Confirm receipt on the order page. If something is wrong, contact us before the order is completed automatically.',
+      autoIntro:
+        'Your items from {vendor} shipped a while ago, so they are now marked as delivered automatically.',
+      autoConfirm:
+        'Not received them yet, or something is wrong? Contact us before the order is completed automatically. If everything arrived in good condition, confirm receipt on the order page.',
     },
     vendorApplicationApproved: {
       subject: 'Your seller application was approved',
@@ -799,6 +809,43 @@ export const en = {
     payoutReleased: {
       subject: 'Payout released for order {orderId}',
       intro: '{amount} for order {orderId} has been added to the {vendor} wallet.',
+      taxWithheld:
+        'Tax withheld and paid to the tax authority on your behalf: {tax} (of a {gross} payout).',
+    },
+    withdrawalPaid: {
+      subject: 'Your withdrawal of {amount} has been paid',
+      intro: 'We transferred {amount} from the {vendor} wallet to {bank} account {account}.',
+      reference: 'Transfer reference: {reference}.',
+    },
+    withdrawalRejected: {
+      subject: 'Your withdrawal of {amount} was not approved',
+      intro:
+        'Your withdrawal of {amount} from the {vendor} wallet was rejected; the money is back in the wallet.',
+      reason: 'Reason: {reason}',
+    },
+    viewWallet: 'Open your wallet',
+    vendorNewOrder: {
+      subject: 'New order {orderCode} for {vendor}',
+      intro: '{vendor} has a new paid order of {amount}.',
+      deadline:
+        'Accept it before {deadline}, otherwise it is refunded to the customer automatically.',
+      open: 'Open the order',
+    },
+    subOrderRefunded: {
+      subject: 'Part of your order {orderId} was cancelled',
+      rejected: '{vendor} could not fulfil your items and cancelled them.',
+      cancelled: 'Your items from {vendor} were cancelled at your request.',
+      expired:
+        'Your items from {vendor} were cancelled because the shop did not process them in time.',
+      platform: 'Your items from {vendor} were refunded by Elma.',
+      reason: 'Reason: {reason}',
+      refund: 'A refund of {amount} is on its way to your original payment method.',
+      noRefund: 'Nothing was charged for these items, so there is nothing to refund.',
+    },
+    refundSucceeded: {
+      subject: 'Your refund for order {orderId} is complete',
+      intro:
+        'We refunded {amount} to your original payment method. Depending on your bank it may take a few days to appear.',
     },
   },
   /** Shared form field problems (core schema issues are mapped to one of these). */
@@ -900,6 +947,9 @@ export const en = {
     historyTitle: 'Previous applications',
     submittedOn: 'Submitted {date}',
     loadFailed: 'We couldn’t load your application status.',
+    sellerAgreement: 'I have read and accept the Seller Agreement.',
+    sellerAgreementLink: 'Read the Seller Agreement',
+    sellerAgreementRequired: 'Please accept the Seller Agreement to apply.',
   },
   review: {
     title: 'Write a review',
@@ -945,6 +995,397 @@ export const en = {
     viewProduct: 'View product',
     playerUnavailable: 'Video is not available yet',
     reconnecting: 'Connection lost — reconnecting…',
+  },
+  orderLifecycle: {
+    reason: {
+      vendorOutOfStock: 'Out of stock',
+      vendorCannotShip: 'Cannot ship to this address',
+      vendorPricingError: 'Pricing error',
+      vendorOther: 'Other',
+      customerChangedMind: 'Changed my mind',
+      customerOrderedByMistake: 'Ordered by mistake',
+      customerFoundBetterPrice: 'Found a better price',
+      customerOther: 'Other',
+      slaAcceptExpired: 'The shop did not accept the order in time',
+      slaShipExpired: 'The shop did not ship the order in time',
+    },
+    notification: {
+      orderPaidTitle: 'Payment confirmed',
+      orderPaidBody:
+        'We received the payment for order {orderCode}. The shops are preparing your items.',
+      processingTitle: 'Order accepted',
+      processingBody: '{vendor} accepted order {orderCode} and is preparing your items.',
+      shippedTitle: 'Order shipped',
+      shippedBody: '{vendor} shipped your items from order {orderCode}.',
+      deliveredTitle: 'Order delivered',
+      deliveredBody:
+        'Your items from {vendor} (order {orderCode}) were delivered. Confirm receipt on the order page.',
+      autoDeliveredBody:
+        'Your items from {vendor} (order {orderCode}) shipped a while ago and are now marked delivered automatically. Not received them yet? Contact us before the order is completed; otherwise confirm receipt on the order page.',
+      completedTitle: 'Order completed',
+      completedBody:
+        'Your items from {vendor} (order {orderCode}) are completed. Thanks for shopping!',
+      refundedTitle: 'Order cancelled',
+      refundedBody:
+        'Your items from {vendor} (order {orderCode}) were cancelled; {amount} is refunded.',
+      refundedBodyFree:
+        'Your items from {vendor} (order {orderCode}) were cancelled. Nothing was charged for them.',
+      reason: 'Reason: {reason}',
+      vendorNewOrderTitle: 'New order {orderCode}',
+      vendorNewOrderBody: 'A paid order of {amount} is waiting. Accept it before {deadline}.',
+      vendorNewOrderBodyNoDeadline: 'A paid order of {amount} was placed.',
+      vendorDeadlineSoonTitle: 'Accept order {orderCode} soon',
+      vendorDeadlineSoonBody:
+        'Order {orderCode} is refunded to the customer automatically if it is not accepted before {deadline}.',
+      vendorRefundedTitle: 'Order {orderCode} cancelled',
+      vendorRefundedBody: 'Order {orderCode} was refunded to the customer.',
+    },
+    storefront: {
+      cancel: 'Cancel these items',
+      cancelTitle: 'Cancel these items?',
+      cancelBody:
+        'The shop has not accepted them yet. You get a full refund of {amount} to your original payment method.',
+      reasonLabel: 'Reason',
+      noteLabel: 'Note',
+      noteRequired: 'Add a note for this reason.',
+      cancelConfirm: 'Cancel and refund',
+      cancelKeep: 'Keep them',
+      cancelled: 'Cancelled. Your refund is on its way.',
+      rejectedByShop: 'The shop could not fulfil these items.',
+      cancelledByYou: 'You cancelled these items.',
+      cancelledBySystem: 'Cancelled automatically.',
+      reason: 'Reason: {reason}',
+    },
+  },
+  /**
+   * Legal and help pages (decision G8). DRAFT copy: it must be reviewed by a lawyer before launch.
+   * Each page: `title`, `description` (meta), `intro`, `sections.<id>.{title, body}` — the section
+   * order is the key order; paragraphs in `body` are separated by a blank line.
+   */
+  legal: {
+    draftNotice:
+      'Draft — this page has not been reviewed by a lawyer yet and may change before Elma launches.',
+    updated: 'Last updated: 30 November 2026',
+    onThisPage: 'On this page',
+    related: 'Related pages',
+    nav: {
+      terms: 'Terms of Service',
+      privacy: 'Privacy Policy',
+      cookies: 'Cookie Policy',
+      returnsPolicy: 'Returns & refunds',
+      shippingPolicy: 'Shipping',
+      sellerAgreement: 'Seller Agreement',
+      about: 'About us',
+      contact: 'Contact',
+      faq: 'FAQ',
+    },
+    terms: {
+      title: 'Terms of Service',
+      description: 'The rules for buying on the Elma marketplace.',
+      intro:
+        'These terms govern your use of the Elma marketplace. By creating an account or placing an order you agree to them.',
+      sections: {
+        about: {
+          title: 'Who we are',
+          body: 'Elma operates an online marketplace where independent shops (sellers) list and sell their products. Unless a listing says otherwise, the seller — not Elma — is the seller of record for the goods you buy.',
+        },
+        account: {
+          title: 'Your account',
+          body: 'You sign in with Google or Facebook; we do not store passwords. Keep access to that account secure: actions taken while you are signed in are treated as yours.\n\nWe may suspend or close an account that breaks these terms, the law, or puts other users at risk.',
+        },
+        orders: {
+          title: 'Orders and prices',
+          body: 'Prices are shown in the listed currency and include the taxes the seller is required to charge. An order is confirmed when the payment succeeds. One order may contain items from several shops; each shop ships and handles its own part.',
+        },
+        payments: {
+          title: 'Payments',
+          body: 'Payments are processed by our payment partners (VNPay, Stripe). Elma holds the money until the seller has fulfilled the order and the hold period has passed, then releases it to the seller.',
+        },
+        returns: {
+          title: 'Cancellations, returns and refunds',
+          body: 'You can cancel an unpaid order at any time. Refunds of paid orders follow the Returns & refunds policy and are paid back to the original payment method.',
+        },
+        conduct: {
+          title: 'Acceptable use',
+          body: 'Do not misuse the marketplace: no fraud, no fake reviews, no harassment of sellers or other customers, and no attempts to break or overload our systems.',
+        },
+        liability: {
+          title: 'Liability',
+          body: 'Sellers are responsible for their products and listings. To the extent the law allows, Elma is not liable for indirect losses. Nothing in these terms limits your rights as a consumer under Vietnamese law.',
+        },
+        changes: {
+          title: 'Changes to these terms',
+          body: 'We may update these terms. When the change matters, we ask you to accept the new version the next time you sign in, and you cannot place new orders until you do.',
+        },
+        law: {
+          title: 'Governing law',
+          body: 'These terms are governed by the laws of Vietnam. Disputes are first handled through our support team, then by the competent courts of Vietnam.',
+        },
+      },
+    },
+    privacy: {
+      title: 'Privacy Policy',
+      description: 'What personal data Elma collects, why, and your rights over it.',
+      intro:
+        'This policy explains how Elma processes your personal data, in line with Decree 13/2023/ND-CP on personal data protection.',
+      sections: {
+        collect: {
+          title: 'Data we collect',
+          body: 'Account data from your sign-in provider (name, email if verified, profile picture), the addresses you save, your orders and payments (we never see full card numbers), reviews, notifications and your consent choices.\n\nSellers who apply also provide business documents, tax and bank details for verification.',
+        },
+        use: {
+          title: 'How we use it',
+          body: 'To run your account, deliver and support your orders, pay sellers, prevent fraud, meet legal and accounting duties, and — only if you opt in per shop — send you that shop’s promotions.',
+        },
+        share: {
+          title: 'Who we share it with',
+          body: 'The shop you buy from receives the shipping name, phone and address of that order — never your email. Payment partners receive what they need to process a payment. We do not sell personal data.',
+        },
+        retention: {
+          title: 'How long we keep it',
+          body: 'We keep account data while your account exists. Orders, payments and invoices are kept for the period accounting and tax law requires, even after you delete your account.',
+        },
+        rights: {
+          title: 'Your rights',
+          body: 'You can view and correct your profile and addresses, download all your data as a JSON file, withdraw marketing consent per shop, and delete your account from My account. Deleting anonymises your profile; orders stay for accounting under an anonymous owner.',
+        },
+        security: {
+          title: 'Security',
+          body: 'Data is encrypted in transit, sign-in tokens are short-lived and kept out of browser storage, and seller documents are stored privately and only shown to our review team.',
+        },
+        contact: {
+          title: 'Contact',
+          body: 'For privacy questions or requests, use the Contact page. We answer within the time limits set by law.',
+        },
+      },
+    },
+    cookies: {
+      title: 'Cookie Policy',
+      description: 'The cookies and browser storage Elma uses.',
+      intro:
+        'Elma uses a small number of first-party cookies and browser storage entries. We do not use advertising or third-party tracking cookies.',
+      sections: {
+        essential: {
+          title: 'Essential cookies',
+          body: 'refresh_token keeps you signed in (HttpOnly, sent only to our sign-in endpoint); oauth_state_web protects the sign-in flow; NEXT_LOCALE remembers your language; cookie_consent remembers your choice on the cookie banner. These cannot be turned off because the site does not work without them.',
+        },
+        storage: {
+          title: 'Browser storage',
+          body: 'Your guest cart, appearance settings and checkout progress are kept in your browser’s local or session storage. They never leave your device unless you sign in and check out.',
+        },
+        optional: {
+          title: 'Optional cookies',
+          body: 'We do not set any optional (analytics or marketing) cookies today. If we add them, they will only be set after you choose “Accept all” on the cookie banner.',
+        },
+        manage: {
+          title: 'Managing your choice',
+          body: 'You can delete cookies in your browser settings at any time; the banner then asks for your choice again. Blocking essential cookies signs you out.',
+        },
+      },
+    },
+    returnsPolicy: {
+      title: 'Returns & refunds',
+      description: 'How cancellations, returns and refunds work on Elma.',
+      intro:
+        'Each shop handles its own part of your order. Elma holds your payment until the order is completed, so refunds come from the platform, not from the shop.',
+      sections: {
+        cancel: {
+          title: 'Cancelling an order',
+          body: 'An order that is still awaiting payment can be cancelled from the order page. Reserved stock and coupons are released immediately.',
+        },
+        window: {
+          title: 'Return window',
+          body: 'You can ask for a return within the return window shown on your order after delivery. Items must be unused and in their original packaging unless they arrived damaged or not as described.',
+        },
+        request: {
+          title: 'How to request a refund',
+          body: 'Contact our support team with your order number and the reason. We review the request with the shop; when it is accepted, the whole shop’s part of the order is refunded.',
+        },
+        payout: {
+          title: 'Where the money goes',
+          body: 'Refunds are paid to the original payment method. Depending on the bank or card issuer, it can take several working days to appear.',
+        },
+        exceptions: {
+          title: 'Exceptions',
+          body: 'Perishable goods, personalised items and digital products may not be returnable unless they are faulty. The shop’s own policy on its page may add conditions but cannot remove your legal rights.',
+        },
+      },
+    },
+    shippingPolicy: {
+      title: 'Shipping',
+      description: 'How shops ship your Elma orders and what it costs.',
+      intro:
+        'Every shop on Elma ships its own products. When your cart has items from several shops, you receive one parcel per shop.',
+      sections: {
+        methods: {
+          title: 'Shipping methods and fees',
+          body: 'Each shop sets its own shipping methods, prices and estimated delivery times. You choose one per shop at checkout, and the fee is shown before you pay.',
+        },
+        times: {
+          title: 'Delivery times',
+          body: 'The estimate starts when the shop accepts your order. Public holidays, remote areas and carrier delays can make it longer.',
+        },
+        tracking: {
+          title: 'Tracking',
+          body: 'When the shop ships, the carrier and tracking number appear on your order page. You can confirm receipt there once the parcel arrives.',
+        },
+        problems: {
+          title: 'Lost or damaged parcels',
+          body: 'If a parcel is late, lost or arrives damaged, contact our support team with photos. We follow up with the shop and refund you when the parcel cannot be delivered.',
+        },
+      },
+    },
+    sellerAgreement: {
+      title: 'Seller Agreement',
+      description: 'The terms for selling on the Elma marketplace.',
+      intro:
+        'This agreement applies to every shop on Elma. You accept it when you submit a seller application; the version you accepted is recorded with the application.',
+      sections: {
+        eligibility: {
+          title: 'Eligibility and verification',
+          body: 'You must provide accurate business, tax and bank details. Elma reviews every application and may ask for more documents, reject an application or suspend a shop that provided false information.',
+        },
+        listings: {
+          title: 'Listings',
+          body: 'You are responsible for your products, prices, descriptions and stock. Prohibited, counterfeit or unsafe goods are not allowed and can be blocked without notice.',
+        },
+        fulfilment: {
+          title: 'Fulfilment',
+          body: 'Accept and ship paid orders promptly with the method the customer chose, and add tracking when you ship. Customer contact details may only be used to fulfil that order.',
+        },
+        fees: {
+          title: 'Commission and payouts',
+          body: 'Elma collects customer payments and keeps them in escrow. After an order is completed and the hold period has passed, the order amount minus Elma’s commission (and any tax Elma must withhold) is credited to your shop wallet.',
+        },
+        refunds: {
+          title: 'Refunds',
+          body: 'Refunds approved by Elma are paid from escrow before your payout. A refunded order earns no payout.',
+        },
+        termination: {
+          title: 'Suspension and termination',
+          body: 'Elma may suspend a shop that breaks this agreement or the law. Money owed for completed orders is settled under the agreement in force at that time.',
+        },
+      },
+    },
+    about: {
+      title: 'About Elma',
+      description:
+        'Elma is a multi-vendor marketplace connecting independent shops with customers.',
+      intro:
+        'Elma brings independent shops from Vietnam and beyond into one marketplace, with one cart, one checkout and protected payments.',
+      sections: {
+        mission: {
+          title: 'What we do',
+          body: 'We give small and growing shops the tools to sell online — catalogue, orders, live shopping, customer care — and give customers a safe place to discover them.',
+        },
+        trust: {
+          title: 'Protected payments',
+          body: 'Your payment is held by Elma until your order is completed, so a shop is only paid for orders that reached you.',
+        },
+        sellers: {
+          title: 'Sell with us',
+          body: 'Have a shop? Apply from the Sell on Elma page. Our team reviews every application before a shop goes live.',
+        },
+      },
+    },
+    contact: {
+      title: 'Contact us',
+      description: 'How to reach the Elma support team.',
+      intro: 'We are happy to help with orders, refunds, your account or selling on Elma.',
+      sections: {
+        support: {
+          title: 'Customer support',
+          body: 'Email support@elma.example with your order number if your question is about an order. We reply within one working day.',
+        },
+        privacy: {
+          title: 'Privacy requests',
+          body: 'For data access or deletion requests you cannot complete from My account, write to privacy@elma.example.',
+        },
+        sellers: {
+          title: 'Sellers',
+          body: 'Shop owners can reach the seller team at sellers@elma.example or from the seller portal.',
+        },
+        company: {
+          title: 'Company details',
+          body: 'Company name, registration number and address will be published here before launch.',
+        },
+      },
+    },
+    faq: {
+      title: 'Frequently asked questions',
+      description: 'Answers to common questions about shopping on Elma.',
+      intro: 'Can’t find your answer? Visit the Contact page.',
+      sections: {
+        account: {
+          title: 'Do I need an account to shop?',
+          body: 'You can browse and fill your cart as a guest. To check out, sign in with Google or Facebook — your cart comes with you.',
+        },
+        payments: {
+          title: 'Which payment methods can I use?',
+          body: 'VNPay (domestic cards, bank apps and QR) for orders in VND, and international cards through Stripe for VND and USD orders.',
+        },
+        multipleShops: {
+          title: 'Why did my order arrive in several parcels?',
+          body: 'Each shop ships its own items, so an order with products from several shops arrives as one parcel per shop.',
+        },
+        tracking: {
+          title: 'How do I track my order?',
+          body: 'Open My account → Orders. Each shop’s part shows its status and, once shipped, the carrier and tracking number.',
+        },
+        refund: {
+          title: 'How do refunds work?',
+          body: 'See the Returns & refunds page. Approved refunds go back to your original payment method.',
+        },
+        data: {
+          title: 'Can I download or delete my data?',
+          body: 'Yes. In My account → Profile you can download all your data as a JSON file or delete your account.',
+        },
+      },
+    },
+  },
+  cookieConsent: {
+    label: 'Cookie consent',
+    message:
+      'Elma uses essential cookies to keep you signed in and remember your settings. We would only set optional cookies with your consent.',
+    acceptAll: 'Accept all',
+    essentialOnly: 'Essential only',
+    learnMore: 'Cookie Policy',
+  },
+  terms: {
+    promptTitle: 'Our terms have been updated',
+    promptBody:
+      'Please read and accept the Terms of Service and the Privacy Policy to keep shopping on Elma. You need to accept them before placing an order.',
+    accept: 'I agree',
+    accepting: 'Saving…',
+    later: 'Not now',
+    checkoutRequired: 'Accept the Terms of Service to place your order.',
+    checkoutAgree: 'I have read and agree to the Terms of Service and the Privacy Policy.',
+  },
+  accountData: {
+    title: 'Your data',
+    exportTitle: 'Download your data',
+    exportBody:
+      'Get a JSON file with your profile, addresses, orders, reviews, notifications and consent choices.',
+    exportButton: 'Download my data',
+    exporting: 'Preparing…',
+    deleteTitle: 'Delete account',
+    deleteBody:
+      'Your profile, addresses, cart and notifications are erased and your sign-in is unlinked. Orders are kept for accounting under an anonymous owner, and your reviews stay without your name. This cannot be undone.',
+    deleteButton: 'Delete my account',
+    deleteConfirmTitle: 'Delete your account?',
+    deleteConfirmCheckbox: 'I understand that this cannot be undone.',
+    deleteConfirmButton: 'Delete permanently',
+    deleting: 'Deleting…',
+    cancel: 'Cancel',
+    deleted: 'Your account was deleted.',
+  },
+  /** In-app PAYOUT notifications to the shop owner (T11.1 G3 + G6). */
+  payoutNotification: {
+    withdrawalPaidTitle: 'Withdrawal paid',
+    withdrawalPaidBody: '{amount} from the {vendor} wallet was transferred to your bank account.',
+    withdrawalRejectedTitle: 'Withdrawal not paid',
+    withdrawalRejectedBody:
+      'Your withdrawal of {amount} from the {vendor} wallet was not paid; the money is back in the wallet.',
   },
 } as const;
 

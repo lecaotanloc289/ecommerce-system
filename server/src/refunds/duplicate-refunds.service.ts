@@ -14,6 +14,7 @@ import {
 } from '@repo/core';
 import { assertZeroSum, toDbAmount, toMoney } from '@repo/db';
 import { ulid } from 'ulid';
+import { type AuditEntry, insertAuditLog, withAuditResult } from '../audit/audit.service';
 import { toPage } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -80,10 +81,20 @@ export class DuplicateRefundsService {
     });
   }
 
-  async refundDuplicate(adminId: string, paymentId: string, input: RefundCreate): Promise<Refund> {
+  /** `audit` = the request's `@PendingAudit()` entry, written in the same transaction. */
+  async refundDuplicate(
+    adminId: string,
+    paymentId: string,
+    input: RefundCreate,
+    audit: AuditEntry,
+  ): Promise<Refund> {
     try {
       const refund = await this.prisma.client.$transaction(
-        (tx) => this.refundInTx(tx, adminId, paymentId, input.reason),
+        async (tx) => {
+          const created = await this.refundInTx(tx, adminId, paymentId, input.reason);
+          await insertAuditLog(tx, withAuditResult(audit, { refundId: created.id }));
+          return created;
+        },
         { timeout: REFUND_TX_TIMEOUT_MS },
       );
       this.logger.log({ refundId: refund.id, paymentId, adminId }, 'duplicate payment refunded');
@@ -197,8 +208,8 @@ export class DuplicateRefundsService {
    *   starts from those rare ledger rows, not from every CONFIRMED payment;
    * - it is not the sale payment: another payment of the order served the sub-order refunds
    *   (that one is the sale payment, even once REFUNDED), or it differs from the pick of
-   *   `RefundsService.salePayment` — among CONFIRMED payments, the first-confirmed one equal to
-   *   the order total, else the latest attempt. Keep that ORDER BY in step with `salePayment`.
+   *   `@repo/db` `findSalePayment` — among CONFIRMED payments, the first-confirmed one equal to
+   *   the order total, else the latest attempt. Keep that ORDER BY in step with `findSalePayment`.
    *
    * An unallocated payment that is the order's only confirmed one (an inconsistent order) is
    * therefore not listed: it stays a manual case.

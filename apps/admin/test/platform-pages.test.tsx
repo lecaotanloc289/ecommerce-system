@@ -117,6 +117,30 @@ describe('applications: detail, approve, reject', () => {
     expect(license.getAttribute('rel')).toContain('noopener');
   });
 
+  it('says the documents were erased when the applicant deleted their account', async () => {
+    signInAs(['PLATFORM_STAFF']);
+    fakeApi({
+      'GET /v1/platform/vendor-applications/APP1': () =>
+        json({
+          ...APPLICATION,
+          status: 'REJECTED',
+          taxId: '',
+          nationalIdNumber: '',
+          bankAccountNumber: '',
+          businessLicenseUrl: null,
+          nationalIdUrl: null,
+        }),
+    });
+    renderAt('/platform/applications?id=APP1');
+
+    expect(
+      await screen.findByText(
+        'The documents and identity numbers were erased when the applicant deleted their account.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Business licence' })).toBeNull();
+  });
+
   it('suggests a slug from the name and validates before sending', async () => {
     signInAs(['PLATFORM_STAFF']);
     const api = fakeApi(APPLICATION_ROUTES);
@@ -244,9 +268,14 @@ const VENDOR = {
   displayName: 'Gốm Việt',
   status: 'ACTIVE',
   suspendedReason: null,
+  commissionBpsOverride: null,
+  ownerId: '01JC0000000000000000000002',
   ownerName: 'An',
   ownerEmail: 'an@example.com',
   createdAt: '2026-11-20T03:00:00.000Z',
+  updatedAt: '2026-11-20T03:00:00.000Z',
+  taxpayerType: 'HOUSEHOLD',
+  bankAccountStatus: 'NONE',
 };
 const VENDORS_LIST = 'GET /v1/platform/vendors';
 const SUSPEND_VENDOR = 'POST /v1/platform/vendors/V1/suspend';
@@ -565,9 +594,15 @@ const SETTINGS = {
   refundWindowDays: 14,
   maxCouponStack: 2,
   paymentTimeoutMinutes: 30,
+  vendorAcceptHours: 48,
+  vendorShipHours: 72,
+  autoDeliverDays: 14,
   supportedCurrencies: ['VND', 'USD'],
   defaultCurrency: 'VND',
   updatedAt: '2026-11-20T03:00:00.000Z',
+  vatWithholdBps: 100,
+  pitWithholdBps: 50,
+  minWithdrawal: { amount: 100000, currency: 'VND' },
 };
 
 describe('settings page', () => {
@@ -621,8 +656,14 @@ describe('settings page', () => {
 describe('users page: role changes', () => {
   const USERS = {
     items: [
-      { id: 'U2', email: 'ann@example.com', name: 'Ann', roles: ['PLATFORM_ADMIN'] },
-      { id: 'U3', email: 'bob@example.com', name: 'Bob', roles: ['CUSTOMER'] },
+      {
+        id: 'U2',
+        email: 'ann@example.com',
+        name: 'Ann',
+        roles: ['PLATFORM_ADMIN'],
+        status: 'ACTIVE',
+      },
+      { id: 'U3', email: 'bob@example.com', name: 'Bob', roles: ['CUSTOMER'], status: 'BANNED' },
     ],
     nextCursor: null,
   };
@@ -701,12 +742,150 @@ describe('forbidden reasons: own shop, removed platform role', () => {
   });
 });
 
+describe('users: ban / unban (G7)', () => {
+  const NOW = '2026-11-30T03:00:00.000Z';
+  const detail = (overrides: Record<string, unknown> = {}) => ({
+    id: '01JC0000000000000000000009',
+    email: 'bob@example.com',
+    name: 'Bob',
+    roles: ['CUSTOMER'],
+    createdAt: NOW,
+    status: 'ACTIVE',
+    avatarUrl: null,
+    bannedAt: null,
+    bannedReason: null,
+    bannedById: null,
+    bannedByName: null,
+    deletedAt: null,
+    termsVersion: '2026-11-30',
+    termsAcceptedAt: NOW,
+    orderCount: 3,
+    ownedVendors: [],
+    ...overrides,
+  });
+  const PATH = '/v1/platform/users/01JC0000000000000000000009';
+
+  it('the list shows the status and links to the detail page', async () => {
+    signInAs(['PLATFORM_ADMIN']);
+    fakeApi({
+      'GET /v1/platform/users': () =>
+        json({ items: [{ ...detail(), status: 'BANNED' }], nextCursor: null }),
+      [`GET ${PATH}`]: () => json(detail({ status: 'BANNED' })),
+    });
+    const router = renderAt('/platform/users');
+    const user = ui();
+    expect(await screen.findByText('Banned')).toBeTruthy();
+    await user.click(screen.getByRole('link', { name: 'Bob' }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/platform/users/01JC0000000000000000000009'),
+    );
+  });
+
+  it('bans with a reason and an Idempotency-Key, then shows the ban details', async () => {
+    signInAs(['PLATFORM_ADMIN']);
+    let banned = false;
+    const api = fakeApi({
+      [`GET ${PATH}`]: () =>
+        json(
+          banned
+            ? detail({
+                status: 'BANNED',
+                bannedAt: NOW,
+                bannedReason: 'fraud',
+                bannedByName: 'Lan',
+              })
+            : detail(),
+        ),
+      [`POST ${PATH}/ban`]: () => {
+        banned = true;
+        return json(detail({ status: 'BANNED', bannedAt: NOW, bannedReason: 'fraud' }));
+      },
+    });
+    renderAt('/platform/users/01JC0000000000000000000009');
+    const user = ui();
+
+    expect(await screen.findByText('Version 2026-11-30 on', { exact: false })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Ban user' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox'), 'fraud');
+    await user.click(within(dialog).getByRole('button', { name: 'Ban' }));
+
+    await waitFor(() => expect(api.posts(`POST ${PATH}/ban`)).toHaveLength(1));
+    const post = nth(api.posts(`POST ${PATH}/ban`), 0);
+    expect(JSON.parse(await post.text())).toEqual({ reason: 'fraud' });
+    expect(post.headers.get('Idempotency-Key')).toMatch(/^[0-9A-Z]{26}$/);
+    expect(await screen.findByText('fraud')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Lift ban' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ban user' })).toBeNull();
+  });
+
+  it('lifts a ban after confirming', async () => {
+    signInAs(['PLATFORM_ADMIN']);
+    const api = fakeApi({
+      [`GET ${PATH}`]: () => json(detail({ status: 'BANNED', bannedReason: 'spam' })),
+      [`POST ${PATH}/unban`]: () => json(detail()),
+    });
+    renderAt('/platform/users/01JC0000000000000000000009');
+    const user = ui();
+    await user.click(await screen.findByRole('button', { name: 'Lift ban' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Lift ban' }));
+    await waitFor(() => expect(api.posts(`POST ${PATH}/unban`)).toHaveLength(1));
+  });
+
+  it('offers no ban for a platform admin or a deleted account, and maps the API reasons', async () => {
+    signInAs(['PLATFORM_ADMIN']);
+    fakeApi({
+      [`GET ${PATH}`]: () => json(detail({ roles: ['CUSTOMER', 'PLATFORM_ADMIN'] })),
+    });
+    renderAt('/platform/users/01JC0000000000000000000009');
+    expect(await screen.findByText('bob@example.com')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ban user' })).toBeNull();
+
+    expect(
+      errorMessage(
+        'en',
+        new ApiError(403, 'common.error.forbidden', { reason: 'target-is-admin' }),
+      ),
+    ).toBe('Remove the platform admin role first, then ban the user.');
+    expect(
+      errorMessage('en', new ApiError(403, 'common.error.forbidden', { reason: 'self-ban' })),
+    ).toBe('You cannot ban yourself.');
+    expect(
+      errorMessage('en', new ApiError(409, 'common.error.conflict', { reason: 'account-deleted' })),
+    ).toMatch(/deleted/);
+  });
+
+  it('a deleted account shows the anonymisation notice', async () => {
+    signInAs(['PLATFORM_ADMIN']);
+    fakeApi({
+      [`GET ${PATH}`]: () =>
+        json(detail({ status: 'DELETED', email: null, name: '', roles: [], deletedAt: NOW })),
+    });
+    renderAt('/platform/users/01JC0000000000000000000009');
+    expect(await screen.findByText(/deleted their account/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ban user' })).toBeNull();
+  });
+
+  it('staff are sent back to the dashboard', async () => {
+    signInAs(['PLATFORM_STAFF']);
+    fakeApi();
+    const router = renderAt('/platform/users/01JC0000000000000000000009');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/platform'));
+  });
+});
+
 describe('dashboard', () => {
-  it('shows pending counts and recent orders', async () => {
+  it('shows exact queue counts (no 100 cap) and recent orders', async () => {
     signInAs(['PLATFORM_STAFF']);
     fakeApi({
-      'GET /v1/platform/vendor-applications': () =>
-        json({ items: [{ id: 'A1' }, { id: 'A2' }], nextCursor: null }),
+      'GET /v1/platform/analytics/queues': () =>
+        json({
+          pendingApplications: 137,
+          pendingRefunds: 2,
+          failedRefunds: 1,
+          openWithdrawals: null,
+        }),
       'GET /v1/platform/orders': () =>
         json({
           items: [
@@ -727,6 +906,23 @@ describe('dashboard', () => {
 
     expect(await screen.findByText('ORD9')).toBeTruthy();
     const card = screen.getByRole('link', { name: /Applications to review/ });
-    await waitFor(() => expect(card.textContent).toContain('2'));
+    await waitFor(() => expect(card.textContent).toContain('137'));
+    expect(screen.getByRole('link', { name: /Refunds to retry/ }).textContent).toContain('1');
+    // The withdrawals queue is admin only.
+    expect(screen.queryByRole('link', { name: /Withdrawals to pay/ })).toBeNull();
+  });
+
+  it('shows admins the open withdrawals card linking to the payouts queue', async () => {
+    signInAs(['PLATFORM_ADMIN']);
+    fakeApi({
+      'GET /v1/platform/analytics/queues': () =>
+        json({ pendingApplications: 0, pendingRefunds: 0, failedRefunds: 0, openWithdrawals: 3 }),
+      'GET /v1/platform/orders': () => json({ items: [], nextCursor: null }),
+    });
+    renderAt('/platform');
+
+    const card = await screen.findByRole('link', { name: /Withdrawals to pay/ });
+    await waitFor(() => expect(card.textContent).toContain('3'));
+    expect(card.getAttribute('href')).toBe('/platform/payouts');
   });
 });

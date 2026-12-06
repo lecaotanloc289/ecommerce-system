@@ -8,5 +8,7 @@ import { OrdersService } from './orders.service';
   imports: [AuthModule],
   controllers: [OrdersController],
   providers: [CheckoutService, OrdersService],
+  // The cart's price preview (T11.3) prices through the same checkout code.
+  exports: [CheckoutService],
 })
 export class OrdersModule {}

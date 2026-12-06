@@ -2,6 +2,7 @@ import type { CrmDispatchDeps } from '../crm/dispatch';
 import type { Logger } from '../logger';
 import { autoCompleteSubOrders } from './auto-complete-sub-orders';
 import { dispatchDueCrmMessages, startDueCampaigns } from './crm';
+import { enforceSubOrderSla } from './enforce-sub-order-sla';
 import { expireUnpaidOrders } from './expire-unpaid-orders';
 import { pruneOutbox } from './outbox-retention';
 import { reconcilePendingRefunds, type ReconcileRefundsConfig } from './reconcile-pending-refunds';
@@ -17,6 +18,7 @@ export const JOB_NAMES = [
   'outbox-retention',
   'crm-start-campaigns',
   'crm-dispatch-messages',
+  'enforce-sub-order-sla',
 ] as const;
 
 export type JobName = (typeof JOB_NAMES)[number];
@@ -60,5 +62,6 @@ export function createJobs(config: JobsConfig, log: Logger): Record<JobName, Job
     'crm-start-campaigns': (signal) => startDueCampaigns(ctx('crm-start-campaigns', signal)),
     'crm-dispatch-messages': (signal) =>
       dispatchDueCrmMessages(ctx('crm-dispatch-messages', signal), config.crm),
+    'enforce-sub-order-sla': (signal) => enforceSubOrderSla(ctx('enforce-sub-order-sla', signal)),
   };
 }

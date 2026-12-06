@@ -123,6 +123,45 @@ export const errorsEn: ErrorMessages = {
   'live.error.webhook-signature-invalid': 'We couldn’t verify this request from the video service.',
   'live.error.stream-provider-unavailable':
     'The video service is temporarily unavailable. Please try again later.',
+  'withdrawal.error.not-found': 'Withdrawal not found.',
+  'withdrawal.error.invalid-status': 'This withdrawal can no longer be changed this way.',
+  'withdrawal.error.open-request-exists':
+    'You already have a withdrawal in progress. Wait until it is paid or cancel it first.',
+  'withdrawal.error.insufficient-balance': 'The amount is more than your wallet balance.',
+  'withdrawal.error.below-minimum': 'The amount is below the minimum withdrawal.',
+  'withdrawal.error.bank-account-missing': 'Add a bank account before withdrawing.',
+  'withdrawal.error.bank-account-not-verified':
+    'Your bank account has not been verified by the platform yet.',
+  'withdrawal.error.bank-account-changed':
+    'The bank account was changed after you opened it. Review the new details and try again.',
+  'category.error.not-found': 'This category does not exist.',
+  'category.error.cycle': 'A category cannot be moved under itself or one of its subcategories.',
+  'category.error.archived': 'This category is archived. Restore it (or its parent) first.',
+  'category.error.has-active-children': 'Archive its subcategories first.',
+  'category.error.in-use':
+    'This category still has products or subcategories, so it can only be archived.',
+  'coupon.error.in-use':
+    'This voucher has already been used: only its end date, usage limits and on/off switch can change.',
+  'auth.error.account-banned':
+    'This account has been suspended by the platform. Contact support if you think this is a mistake.',
+  'account.error.open-orders':
+    'You still have orders or refunds in progress. Wait until they are finished, then try again.',
+  'account.error.owns-vendor':
+    'You own a shop on Elma. Contact support to close the shop before deleting your account.',
+  'account.error.pending-vendor-application':
+    'Your seller application is still under review. Wait for the decision, then try again.',
+  'account.error.platform-role':
+    'Platform staff accounts can’t be deleted here. Ask an administrator to remove your role first.',
+  'terms.error.not-accepted': 'Please accept the Terms of Service before placing an order.',
+  'terms.error.version-mismatch':
+    'The terms were updated while this page was open. Reload the page to see the latest version.',
+  'auth.error.mfa-required': 'Enter your two-step verification code to continue.',
+  'auth.error.mfa-code-invalid': 'That code is incorrect or has already been used.',
+  'auth.error.mfa-locked': 'Too many wrong codes. Please wait 15 minutes and try again.',
+  'auth.error.mfa-not-enrolled': 'Two-step verification is not set up for this account.',
+  'auth.error.mfa-already-enabled': 'Two-step verification is already turned on.',
+  'auth.error.mfa-unavailable': 'Two-step verification is temporarily unavailable.',
+  'auth.error.session-not-found': 'This session no longer exists.',
 };
 
 export const errorsVi: ErrorMessages = {
@@ -243,4 +282,43 @@ export const errorsVi: ErrorMessages = {
   'live.error.webhook-signature-invalid': 'Không thể xác thực yêu cầu từ dịch vụ video.',
   'live.error.stream-provider-unavailable':
     'Dịch vụ video tạm thời gián đoạn. Vui lòng thử lại sau.',
+  'withdrawal.error.not-found': 'Không tìm thấy yêu cầu rút tiền.',
+  'withdrawal.error.invalid-status': 'Yêu cầu rút tiền này không còn thay đổi theo cách này được.',
+  'withdrawal.error.open-request-exists':
+    'Bạn đang có một yêu cầu rút tiền chưa xong. Hãy chờ được chi hoặc huỷ yêu cầu đó trước.',
+  'withdrawal.error.insufficient-balance': 'Số tiền lớn hơn số dư ví.',
+  'withdrawal.error.below-minimum': 'Số tiền thấp hơn mức rút tối thiểu.',
+  'withdrawal.error.bank-account-missing': 'Hãy thêm tài khoản ngân hàng trước khi rút tiền.',
+  'withdrawal.error.bank-account-not-verified':
+    'Tài khoản ngân hàng của bạn chưa được sàn xác minh.',
+  'withdrawal.error.bank-account-changed':
+    'Tài khoản ngân hàng đã bị thay đổi sau khi bạn mở. Hãy xem lại thông tin mới rồi thử lại.',
+  'category.error.not-found': 'Danh mục không tồn tại.',
+  'category.error.cycle': 'Không thể chuyển danh mục vào chính nó hoặc danh mục con của nó.',
+  'category.error.archived':
+    'Danh mục đã được lưu trữ. Hãy khôi phục nó (hoặc danh mục cha) trước.',
+  'category.error.has-active-children': 'Hãy lưu trữ các danh mục con trước.',
+  'category.error.in-use': 'Danh mục vẫn còn sản phẩm hoặc danh mục con, chỉ có thể lưu trữ.',
+  'coupon.error.in-use':
+    'Mã giảm giá đã có lượt dùng: chỉ được đổi ngày kết thúc, giới hạn lượt dùng và trạng thái bật / tắt.',
+  'auth.error.account-banned':
+    'Tài khoản này đã bị sàn khoá. Liên hệ bộ phận hỗ trợ nếu bạn cho rằng có nhầm lẫn.',
+  'account.error.open-orders':
+    'Bạn vẫn còn đơn hàng hoặc yêu cầu hoàn tiền đang xử lý. Hãy chờ hoàn tất rồi thử lại.',
+  'account.error.owns-vendor':
+    'Bạn đang sở hữu một shop trên Elma. Liên hệ bộ phận hỗ trợ để đóng shop trước khi xoá tài khoản.',
+  'account.error.pending-vendor-application':
+    'Đơn đăng ký bán hàng của bạn đang được xét duyệt. Hãy chờ kết quả rồi thử lại.',
+  'account.error.platform-role':
+    'Không thể tự xoá tài khoản nhân sự sàn. Hãy nhờ quản trị viên gỡ vai trò của bạn trước.',
+  'terms.error.not-accepted': 'Vui lòng đồng ý Điều khoản sử dụng trước khi đặt hàng.',
+  'terms.error.version-mismatch':
+    'Điều khoản vừa được cập nhật khi trang đang mở. Tải lại trang để xem phiên bản mới nhất.',
+  'auth.error.mfa-required': 'Nhập mã xác minh hai bước để tiếp tục.',
+  'auth.error.mfa-code-invalid': 'Mã không đúng hoặc đã được dùng.',
+  'auth.error.mfa-locked': 'Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.',
+  'auth.error.mfa-not-enrolled': 'Tài khoản chưa bật xác minh hai bước.',
+  'auth.error.mfa-already-enabled': 'Xác minh hai bước đã được bật.',
+  'auth.error.mfa-unavailable': 'Xác minh hai bước tạm thời không khả dụng.',
+  'auth.error.session-not-found': 'Phiên đăng nhập này không còn tồn tại.',
 };

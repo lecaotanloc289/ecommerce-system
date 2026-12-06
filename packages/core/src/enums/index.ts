@@ -80,6 +80,9 @@ export const LedgerAccountSchema = z.enum([
   'PLATFORM_ESCROW',
   'VENDOR_WALLET',
   'PLATFORM_REVENUE',
+  'TAX_PAYABLE',
+  'PAYOUT_CLEARING',
+  'VENDOR_BANK',
 ]);
 export type LedgerAccount = z.infer<typeof LedgerAccountSchema>;
 export const LedgerAccount = LedgerAccountSchema.enum;
@@ -90,6 +93,10 @@ export const LedgerEntryTypeSchema = z.enum([
   'COMMISSION',
   'REFUND',
   'ADJUSTMENT',
+  'TAX_WITHHOLDING',
+  'WITHDRAWAL',
+  'WITHDRAWAL_REVERSAL',
+  'WITHDRAWAL_PAID',
 ]);
 export type LedgerEntryType = z.infer<typeof LedgerEntryTypeSchema>;
 export const LedgerEntryType = LedgerEntryTypeSchema.enum;
@@ -133,7 +140,12 @@ export const CrmMessageStatusSchema = z.enum(['SCHEDULED', 'SENT', 'SKIPPED', 'F
 export type CrmMessageStatus = z.infer<typeof CrmMessageStatusSchema>;
 export const CrmMessageStatus = CrmMessageStatusSchema.enum;
 
-export const ConsentSourceSchema = z.enum(['STOREFRONT', 'CHECKOUT', 'UNSUBSCRIBE_LINK']);
+export const ConsentSourceSchema = z.enum([
+  'STOREFRONT',
+  'CHECKOUT',
+  'UNSUBSCRIBE_LINK',
+  'ACCOUNT_DELETION',
+]);
 export type ConsentSource = z.infer<typeof ConsentSourceSchema>;
 export const ConsentSource = ConsentSourceSchema.enum;
 
@@ -173,3 +185,55 @@ export const LiveSessionStatus = LiveSessionStatusSchema.enum;
 export const LiveEndReasonSchema = z.enum(['VENDOR', 'DISCONNECT_TIMEOUT', 'TERMINATED']);
 export type LiveEndReason = z.infer<typeof LiveEndReasonSchema>;
 export const LiveEndReason = LiveEndReasonSchema.enum;
+
+// Vendor payouts + tax withholding (plan 2026-11-30 T11.1, G2 / G3).
+export const TaxpayerTypeSchema = z.enum(['HOUSEHOLD', 'INDIVIDUAL', 'COMPANY']);
+export type TaxpayerType = z.infer<typeof TaxpayerTypeSchema>;
+export const TaxpayerType = TaxpayerTypeSchema.enum;
+
+export const WithdrawalStatusSchema = z.enum([
+  'REQUESTED',
+  'APPROVED',
+  'PAID',
+  'REJECTED',
+  'CANCELLED',
+]);
+export type WithdrawalStatus = z.infer<typeof WithdrawalStatusSchema>;
+export const WithdrawalStatus = WithdrawalStatusSchema.enum;
+/**
+ * Why a sub-order was refunded before fulfilment (plan 2026-11-30 G5): a fixed code, optionally
+ * with a free-text note (`SubOrder.refundNote`). The prefix names who decided — the shop
+ * (`VENDOR_*`, reject), the buyer (`CUSTOMER_*`, cancel) or the SLA job (`SLA_*`). An admin refund
+ * (D12) carries none (its reason is free text on the Refund).
+ */
+export const SubOrderRefundReasonSchema = z.enum([
+  'VENDOR_OUT_OF_STOCK',
+  'VENDOR_CANNOT_SHIP',
+  'VENDOR_PRICING_ERROR',
+  'VENDOR_OTHER',
+  'CUSTOMER_CHANGED_MIND',
+  'CUSTOMER_ORDERED_BY_MISTAKE',
+  'CUSTOMER_FOUND_BETTER_PRICE',
+  'CUSTOMER_OTHER',
+  'SLA_ACCEPT_EXPIRED',
+  'SLA_SHIP_EXPIRED',
+]);
+export type SubOrderRefundReason = z.infer<typeof SubOrderRefundReasonSchema>;
+export const SubOrderRefundReason = SubOrderRefundReasonSchema.enum;
+
+/** What an in-app notification is about (G6). Transactional types need no CRM consent. */
+export const NotificationTypeSchema = z.enum(['CRM', 'ORDER', 'PAYOUT', 'SYSTEM']);
+export type NotificationType = z.infer<typeof NotificationTypeSchema>;
+export const NotificationType = NotificationTypeSchema.enum;
+
+/**
+ * Which surface a notification is for: the storefront (`CUSTOMER` — the user as a buyer) or the
+ * vendor portal (`VENDOR` — the user as shop owner / staff). One user can be both.
+ */
+export const NotificationAudienceSchema = z.enum(['CUSTOMER', 'VENDOR']);
+export type NotificationAudience = z.infer<typeof NotificationAudienceSchema>;
+export const NotificationAudience = NotificationAudienceSchema.enum;
+// Accounts & legal (decision G7).
+export const UserStatusSchema = z.enum(['ACTIVE', 'BANNED', 'DELETED']);
+export type UserStatus = z.infer<typeof UserStatusSchema>;
+export const UserStatus = UserStatusSchema.enum;

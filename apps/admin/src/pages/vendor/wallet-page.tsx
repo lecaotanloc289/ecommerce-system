@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/page-header';
 import { useLocale } from '@/i18n/use-locale';
 import { unwrap } from '@/lib/api-error';
 import { useCursorList } from '@/lib/use-cursor-list';
+import { WalletPayouts } from './wallet-payouts';
 
 export const WALLET_QUERY_KEY = ['vendor', 'wallet'];
 
@@ -48,6 +49,7 @@ export function WalletPage() {
     {
       key: 'order',
       header: t('admin.vendor.wallet.order'),
+      // Withdrawal lines (T11.1) have no sub-order: shown as "—".
       cell: (row) =>
         row.subOrderId ? (
           <Link to={`/vendor/orders/${row.subOrderId}`} className="text-text-link hover:underline">
@@ -94,9 +96,13 @@ export function WalletPage() {
                 ))}
               </ul>
             )}
+            {wallet.data.pending.length > 0 ? (
+              <p className="text-body-s text-text-muted">{t('admin.payouts.pendingBeforeTax')}</p>
+            ) : null}
           </div>
         </div>
       ) : null}
+      {wallet.data ? <WalletPayouts balance={wallet.data.balance} /> : null}
       <h2 className="mb-3 font-heading text-body-l font-semibold text-text-primary">
         {t('admin.vendor.wallet.ledger')}
       </h2>
